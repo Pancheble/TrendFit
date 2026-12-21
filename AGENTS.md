@@ -133,6 +133,21 @@
 - 시안을 골라야 끝나는 이슈에는 `ready-for-agent`를 붙이지 않는다.
 - main 디자인 페이지에 올라간 화면이 이후 개발의 화면 기준이다.
 
+디자인 페이지(Claude 아티팩트의 Design 캔버스, 비공개로 시작하고 공유는 @Pancheble이 정한다):
+
+- dev 디자인 페이지: https://claude.ai/artifact/ReDbmecTyv2qxL8CjEYaqQ (slug `c78d9cae-4f55-404a-a872-2e823e9c4cc3`). 화면마다 캔버스 페이지 하나, 시안마다 줄 하나(왼쪽 데스크톱, 오른쪽 모바일).
+- main 디자인 페이지: https://claude.ai/artifact/MNjWYsLTjsagBMsQLiWANi (slug `a4ff96fa-bcd4-4813-ad1e-c7f1ea3d1ce7`). 고른 화면이 장면 순서로 위 줄(데스크톱), 아래 줄(모바일)에 있다.
+
+시안 올리는 법(여러 세션이 같은 때에 올려도 서로 덮어쓰지 않는다):
+
+1. 화면 id: `shell`(#8) `search`(#12) `coordi`(#13) `tryon`(#14) `feedback`(#15) `checkout`(#17) `home`(#10) `trend`(#18) `shop`(#11). 시작하기 전에 `describe_type`(slug `bcd2878f-a88d-4094-a616-8e39d8a5fd8a`)으로 Design 타입의 `artifact-type/reference/format.md`를 읽는다.
+2. 자리는 미리 만들어 두었다. dev에는 `project/<화면 id>-<a|b|c|d>-<desktop|mobile>.dc.html`(데스크톱 1440 × 900, 모바일 390 × 844)이 빈 자리로 있으니 그 파일을 덮어쓴다. 시안은 a부터 채우고, 세 개면 d는 빈 자리로 둔다. 한 화면의 여러 상태(목록 → 상세, 입력 전 → 후)는 한 파일 안에서 `this.state`로 바꾼다.
+3. `project/canvas.json`은 고치지 않는다(모든 세션이 같이 쓰는 파일이라 덮어쓰면 남의 자리가 사라진다). 시안 이름이 필요하면 파일의 `<title>`에 쓴다. 자리가 더 필요하면 메인 세션에 알린다.
+4. 뼈대(헤더, 내비, 푸터, 자막 줄, "완성 예상 화면" 표시)는 main의 `project/shell-desktop.dc.html`, `shell-mobile.dc.html`에서 마크업과 `<style>`을 그대로 가져와 본문만 바꾼다. 글꼴은 `<helmet>`에 Pretendard 링크(뼈대 파일에 있다)를 둔다. 뼈대를 바꿀 게 있으면 메인 세션에 알린다.
+5. 올릴 때는 `list_files`로 있는 파일을 본 뒤, `publish_files`에 dev slug, `mode: "patch"`, 자기 화면의 `.dc.html`만 넣는다. 충돌로 거절되면 `get_artifact`로 새 version을 받아 같은 파일을 그대로 다시 보낸다.
+6. 올린 뒤 Chrome으로 `<dev 링크>#artboard-<파일 이름>`을 열어 두 크기가 깨지지 않는지 본다.
+7. @Pancheble이 고르면 그 시안의 두 파일을 main의 `project/<화면 id>-desktop.dc.html`, `<화면 id>-mobile.dc.html`로 같은 방법(`mode: "patch"`, 그 두 파일만)으로 올리고, `docs/design-log.md`에 한 줄을 남긴다. main에서 다른 화면으로 가는 버튼은 `<a href="<화면 id>-desktop.dc.html">`(모바일은 `-mobile`)로 잇는다.
+
 ### Issue tracker
 
 이슈와 PRD는 GitHub 이슈(`Pancheble/TrendFit`)에 둔다. See `docs/agents/issue-tracker.md`.
