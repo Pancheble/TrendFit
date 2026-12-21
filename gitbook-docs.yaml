@@ -1,0 +1,14 @@
+$schema: https://api.gitbook.com/gitbook-docs.yaml
+version: 1
+
+site:
+  title: TrendFit
+  structure:
+    - type: space
+      key: space-plan
+      title: TrendFit 기획안
+      path: plan
+      default: true
+      content:
+        directory: ./docs
+        language: ko
