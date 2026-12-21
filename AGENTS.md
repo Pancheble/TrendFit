@@ -117,6 +117,10 @@
 
 스킬은 `.agents/skills/`에 있고 `.claude/skills`가 그 폴더를 가리킨다.
 
+### 화면
+
+화면은 레포 루트의 `DESIGN.md`(잠긴 디자인 기준)를 따른다. 새 화면을 만들 때는 `hallmark` 스킬을 쓴다. 지금 단계의 방향은 `docs/idea.md`에 있다.
+
 ### Issue tracker
 
 이슈와 PRD는 GitHub 이슈(`Pancheble/TrendFit`)에 둔다. See `docs/agents/issue-tracker.md`.
