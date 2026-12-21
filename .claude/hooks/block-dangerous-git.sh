@@ -1,6 +1,8 @@
 #!/bin/bash
-# git-guardrails-claude-code 스킬의 스크립트에서 push 줄만 고쳤다:
-# 일반 push는 허용하고 강제 push만 막는다. 나머지는 스킬 기본값 그대로다.
+# git-guardrails-claude-code 스킬의 스크립트에서 두 곳을 고쳤다. 나머지는 스킬 기본값 그대로다.
+# - push: 일반 push는 허용하고 강제 push만 막는다.
+# - 브랜치 강제 삭제: 막지 않는다. 스쿼시 머지된 로컬 브랜치를 에이전트가 지울 수 있게
+#   2026-12-21에 @Pancheble이 그 줄을 뺐다.
 
 INPUT=$(cat)
 COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command')
@@ -10,7 +12,6 @@ DANGEROUS_PATTERNS=(
   "git reset --hard"
   "git clean -fd"
   "git clean -f"
-  "git branch -D"
   "git checkout \."
   "git restore \."
   "reset --hard"
