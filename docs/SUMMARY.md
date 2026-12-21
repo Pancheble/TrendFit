@@ -1,0 +1,35 @@
+# Table of contents
+
+* [TrendFit 기획안](README.md)
+
+## 개요
+
+* [방향](overview/direction.md)
+* [플랫폼 구조](overview/platform.md)
+* [리뷰 피드백과 대응](overview/review-feedback.md)
+
+## 제품
+
+* [전체 기능 지도](product/feature-map.md)
+* [핵심 기능](product/core-features.md)
+* [쇼핑몰 골격과 결제](product/commerce.md)
+
+## 기술
+
+* [개인화 엔진](tech/personalization.md)
+* [데이터 파이프라인](tech/data-pipeline.md)
+* [트렌드 알고리즘](tech/trend.md)
+* [기술 아키텍처](tech/architecture.md)
+* [기술 챌린지와 담당](tech/challenges.md)
+
+## 검증
+
+* [검증 지표](validation/metrics.md)
+* [과제 요건 대응](validation/requirements.md)
+
+## 진행
+
+* [MVP](roadmap/mvp.md)
+* [다음 회의에서 정할 것](roadmap/open-items.md)
+* [발표 구성안](presentation/outline.md)
+* [변경 기록](changelog.md)
