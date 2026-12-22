@@ -28,7 +28,7 @@ flowchart TB
 | 임베딩 | Nova Multimodal Embeddings | 이미지·텍스트 같은 공간 |
 | 이미지 생성·편집 | Stable Image Core·Ultra, Inpaint, VTON 검토 | 영역 단위 편집 |
 | 비전 | SAM 계열·Human Parsing, 의류 탐지 | 편집할 영역 분할, 의류 찾기 |
-| 데이터 | NAVER 데이터랩 API, 상품 API·피드, AI Hub | 검색량 시계열, 카탈로그, 학습 데이터 |
+| 데이터 | NAVER 데이터랩 API, 가상 입점사 상품·제휴 피드, AI Hub | 검색량 시계열, 카탈로그, 학습 데이터 |
 | 비동기·배치 | SQS, EventBridge, 워커 | 오래 걸리는 생성·대량 배치 분리 |
 | 저장소 | S3(비공개, 암호화, Presigned URL) | 사용자 사진 보호 |
 | 배포·운영 | Docker, EC2, GitHub Actions, CloudWatch, Budgets | 초기 배포, 자동화, 비용 경보 |
