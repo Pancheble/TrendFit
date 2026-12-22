@@ -27,7 +27,7 @@ flowchart TB
 | LLM·에이전트 | Bedrock(Nova 2 Lite / Claude), LangGraph | 크레딧 활용, 도구 호출 흐름 제어 |
 | 임베딩 | Nova Multimodal Embeddings | 이미지·텍스트 같은 공간 |
 | 이미지 생성·편집 | Stable Image Core·Ultra, Inpaint, VTON 검토 | 영역 단위 편집 |
-| 비전 | MediaPipe, SAM 계열·Human Parsing, 의류 탐지 | 랜드마크, 영역 분할 |
+| 비전 | SAM 계열·Human Parsing, 의류 탐지 | 편집할 영역 분할, 의류 찾기 |
 | 데이터 | NAVER 데이터랩 API, 상품 API·피드, AI Hub | 검색량 시계열, 카탈로그, 학습 데이터 |
 | 비동기·배치 | SQS, EventBridge, 워커 | 오래 걸리는 생성·대량 배치 분리 |
 | 저장소 | S3(비공개, 암호화, Presigned URL) | 사용자 사진 보호 |
