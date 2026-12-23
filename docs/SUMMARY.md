@@ -17,6 +17,8 @@
 ## 기술
 
 * [개인화 엔진](tech/personalization.md)
+* [코디 조합](tech/outfit.md)
+* [화장품 성분 추천](tech/cosmetics.md)
 * [데이터 파이프라인](tech/data-pipeline.md)
 * [트렌드 알고리즘](tech/trend.md)
 * [기술 아키텍처](tech/architecture.md)
