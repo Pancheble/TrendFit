@@ -8,7 +8,7 @@ flowchart TB
         C --> D[장바구니·결제]
     end
     subgraph ai["AI 기능 모듈"]
-        E[자연어·사진 검색]
+        E[자연어 검색]
         F[AI 쇼핑 에이전트]
         G[코디 추천]
         H[3박자 스타일링]
