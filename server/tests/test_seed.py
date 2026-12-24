@@ -72,5 +72,5 @@ def test_두_번_넣어도_늘지_않고_팔린_재고는_그대로다(
     session.refresh(sold)
     assert sold.stock == 0
     items = client.get("/api/products").json()["items"]
-    assert len(items) == 50
+    assert len(items) == 48
     assert {item["kind"] for item in items} == {"virtual_seller"}

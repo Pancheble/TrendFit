@@ -24,6 +24,12 @@ export const categoryLabels: Labels<Attributes["category"]> = {
   haircare: "헤어케어",
 };
 
+// 메뉴와 목록 제목에서 쓰는 이름. 립은 메이크업 메뉴로 보인다
+export const pageLabels: typeof categoryLabels = {
+  ...categoryLabels,
+  lip: "메이크업",
+};
+
 export const colorLabels: Labels<NonNullable<Attributes["color"]>["name"]> = {
   black: "검정",
   white: "흰색",
