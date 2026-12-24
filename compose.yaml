@@ -26,6 +26,7 @@ services:
       && { while true; do uv run --no-sync python -m app.reco.ranking; sleep 3600; done & }
       && { while true; do uv run --no-sync python -m app.reco.preference; sleep 600; done & }
       && { while true; do uv run --no-sync python -m app.tryon.cleanup; sleep 3600; done & }
+      && { while true; do uv run --no-sync python -m app.order.sweep; sleep 60; done & }
       && exec uv run uvicorn app.main:app --host 0.0.0.0 --reload --reload-dir app"
     environment:
       DATABASE_URL: postgresql+psycopg://trendfit:trendfit@db/trendfit
@@ -34,6 +35,9 @@ services:
       # 사진 암호화 키. 셸이나 .env에 PHOTO_KEY가 없으면 로컬용 키를 처음 한 번 만들어 쓴다
       PHOTO_KEY: ${PHOTO_KEY:-}
       PHOTO_KEY_FILE: /keys/photo.key
+      # 토스페이먼츠 테스트 키. 셸이나 .env에 없으면 결제만 안 되고 나머지는 그대로 된다
+      TOSS_CLIENT_KEY: ${TOSS_CLIENT_KEY:-}
+      TOSS_SECRET_KEY: ${TOSS_SECRET_KEY:-}
       UV_PROJECT_ENVIRONMENT: /venv
       PYTHONDONTWRITEBYTECODE: 1
     ports: ["127.0.0.1:${SERVER_PORT:-8000}:8000"]

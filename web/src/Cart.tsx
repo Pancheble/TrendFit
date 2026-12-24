@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { fetchMe } from "./Account";
 import { api, type Cart as CartData, type CartLine } from "./api/client";
+import { demoNotice } from "./Checkout";
 
 const won = (price: number) => `${price.toLocaleString("ko-KR")}원`;
 
@@ -46,9 +47,14 @@ export function Cart() {
 
   return (
     <main className="mx-auto flex max-w-[1080px] flex-col gap-6 px-4 py-5 md:gap-8 md:py-8">
-      <h1 className="text-2xl font-extrabold tracking-tight md:text-[32px]">
-        장바구니
-      </h1>
+      <div className="flex items-baseline justify-between gap-3">
+        <h1 className="text-2xl font-extrabold tracking-tight md:text-[32px]">
+          장바구니
+        </h1>
+        <Link to="/orders" className="py-2 text-sm underline">
+          주문 내역
+        </Link>
+      </div>
       {me.data === null && (
         <p>로그인하면 담을 수 있어요. 위의 로그인을 눌러 주세요.</p>
       )}
@@ -222,17 +228,23 @@ function Summary({ data }: { data: CartData }) {
         <span>합계</span>
         <span>{won(data.total)}</span>
       </p>
-      {/* ponytail: 주문은 #44가 여기에 잇는다 */}
-      <button
-        type="button"
-        disabled
-        className="h-14 rounded-lg border border-neutral-300 bg-white text-base font-bold text-neutral-500"
-      >
-        {data.count}개 주문하기
-      </button>
-      <p className="text-[13px] text-neutral-600">
-        주문과 결제는 아직 준비 중이에요.
-      </p>
+      {data.count > 0 ? (
+        <Link
+          to="/checkout"
+          className="flex h-14 items-center justify-center rounded-lg bg-neutral-900 text-base font-bold text-white"
+        >
+          {data.count}개 주문하기
+        </Link>
+      ) : (
+        <button
+          type="button"
+          disabled
+          className="h-14 rounded-lg border border-neutral-300 bg-white text-base font-bold text-neutral-500"
+        >
+          주문할 상품을 골라 주세요
+        </button>
+      )}
+      <p className="text-[13px] text-neutral-600">{demoNotice}</p>
     </aside>
   );
 }
