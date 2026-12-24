@@ -66,7 +66,7 @@
 |---|---|
 | 접두사 | feat, fix, docs, refactor, test, chore, ci, perf |
 | 커밋 제목 | `접두사(범위): 요약`. 범위는 선택(소문자, 숫자, 하이픈). 요약은 한국어, 50자 안쪽(글자 수), 끝 마침표 없음 |
-| 범위 이름 | 구성 요소 이름. to-spec 뒤에 정해 여기에 적는다 |
+| 범위 이름 | `web`(화면 공통), `shop`(회원·상품·찜), `order`(장바구니·주문·결제·판매자), `catalog`(상품 데이터), `search`, `reco`(행동·취향·홈·랭킹), `outfit`(코디 조합), `tryon`(입어 보기), `trend`, `cosmetics`, `agent`(대화형 추천), `infra`(계약·CI·배포). `area:*` 라벨과 같다 |
 | 커밋 본문 | 왜 바꿨는지. 마지막 줄에 `Refs #이슈` |
 | 깨지는 변경 | 제목에 `!`, 본문에 `BREAKING CHANGE:` |
 | 브랜치 이름 | `접두사/이슈번호-짧은-영문-설명` |
@@ -88,7 +88,7 @@
 | 비밀 값 검사 | secret scanning과 push 보호를 켠다 |
 | PR | 제목은 커밋 제목 형식. 본문은 `.github/pull_request_template.md`. 작업 중이면 초안 PR. `type:*` 라벨을 하나 붙인다(릴리즈 노트가 이것으로 묶인다) |
 | PR 제목 검사 | `.github/workflows/pr-title.yml`(job 이름 `pr-title`) |
-| 라벨 | `type:*`(접두사마다), `ready-for-agent`. `size:s`·`size:m`·`size:l`(하위 세션의 모델을 정한다. 없으면 `size:l`). `size:x`는 지금 쓰지 않는다. `area:*`와 `stage:*`는 to-spec 뒤에 만든다 |
+| 라벨 | `type:*`(접두사마다), `ready-for-agent`. `size:s`·`size:m`·`size:l`(하위 세션의 모델을 정한다. 없으면 `size:l`). `size:x`는 지금 쓰지 않는다. `area:*`(구성 요소, 범위 이름과 같음). `stage:1`~`stage:5`(단계, 마일스톤과 같음) |
 | ready-for-agent | 사람 없이 에이전트가 바로 할 수 있는 이슈에만 붙인다 |
 | 프로젝트 보드 | TrendFit: Todo, In Progress, In Review, Done |
 | 브랜치 규칙 | `dev`: 삭제·강제 push 금지, PR 필수(승인 0), 한 줄 기록, `pr-title` 통과. `main`: 삭제·강제 push 금지, 한 줄 기록 |
