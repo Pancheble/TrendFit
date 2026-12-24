@@ -5,6 +5,7 @@ import app.order.models
 import app.outfit.models
 import app.reco.models
 import app.shop.models
+import app.trend.models
 import app.tryon.models  # noqa: F401
 from app.db import Base, get_engine
 
