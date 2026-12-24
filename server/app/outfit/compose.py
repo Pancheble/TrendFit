@@ -51,7 +51,8 @@ PARTS = (
 INSTEAD_OF_DRESS = frozenset({Category.TOP, Category.BOTTOM})
 
 CANDIDATES = 100
-BEAM = 10
+# 10벌은 네 부위를 채울 때 열에 하나를 놓쳐서 넓혔다(docs/validation/outfit-beam.md)
+BEAM = 20
 RESULTS = 5
 # 재지 않고 정한 시작값이다. 사람의 평가(#65)로 고친다
 HARMONY_WEIGHT = 0.5
