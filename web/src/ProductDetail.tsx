@@ -7,6 +7,7 @@ import {
   type ProductDetail as Detail,
   type TryonSetup,
 } from "./api/client";
+import { MadeWith } from "./Compose";
 import {
   bodyParts,
   compare,
@@ -395,6 +396,7 @@ function Goods({ product }: { product: Detail }) {
           <SizeTable product={product} body={body} />
         </div>
       )}
+      <MadeWith product={product} />
     </div>
   );
 }

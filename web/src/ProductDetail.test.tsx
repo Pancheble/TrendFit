@@ -33,6 +33,7 @@ test("품절은 못 고르고, 치수가 없어도 고를 수 있고, 넣으면 
   const sent: string[] = [];
   vi.stubGlobal("fetch", async (request: Request) => {
     const path = new URL(request.url).pathname;
+    if (path === "/api/outfits/compose") return Response.json([]);
     sent.push(`${request.method} ${path}`);
     if (path === "/api/me")
       return Response.json({ detail: "로그인이 필요해요" }, { status: 401 });
@@ -80,6 +81,7 @@ test("로그인한 사람은 동의해야 치수를 저장한다", async () => {
   const sent: [string, unknown][] = [];
   vi.stubGlobal("fetch", async (request: Request) => {
     const path = new URL(request.url).pathname;
+    if (path === "/api/outfits/compose") return Response.json([]);
     if (request.method !== "GET") {
       sent.push([path, await request.json()]);
       return path === "/api/me/consents"
