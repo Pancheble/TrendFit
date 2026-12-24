@@ -58,3 +58,19 @@ class BodyMeasurements(Base):
     waist: Mapped[float | None]
     hip: Mapped[float | None]
     thigh: Mapped[float | None]
+
+
+class WishlistItem(Base):
+    """찜한 상품. 코디 찜은 코디가 생길 때 따로 둔다."""
+
+    __tablename__ = "wishlist_items"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    product_id: Mapped[UUID] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

@@ -30,7 +30,7 @@ export function Account() {
     <div className="flex flex-col items-end pb-1 text-sm">
       {me.data ? (
         <p className="flex items-center gap-3">
-          {me.data.email}
+          <span className="hidden md:inline">{me.data.email}</span>
           <button
             type="button"
             className={buttonStyle}
