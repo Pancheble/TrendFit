@@ -33,12 +33,12 @@ export function Layout() {
       <header className="border-b border-neutral-200">
         <div className="mx-auto flex max-w-[1080px] items-start justify-between gap-2 px-3 pt-3 min-[360px]:gap-3 min-[360px]:px-4">
           <Link
-            to="/products"
+            to="/"
             className="text-xl font-extrabold tracking-tight min-[360px]:text-2xl"
           >
             TrendFit
           </Link>
-          <div className="flex items-start gap-1 md:gap-3">
+          <div className="flex items-start md:gap-3">
             <Link
               to="/categories"
               className="flex-none py-1.5 text-sm font-medium"
@@ -63,6 +63,22 @@ export function Layout() {
                 <path d="M5 8h14l1 12.5H4L5 8ZM8.5 10V7a3.5 3.5 0 0 1 7 0v3" />
               </svg>
               <span className="hidden md:inline">장바구니</span>
+            </Link>
+            <Link to="/profile" aria-label="스타일 프로필" className={iconLink}>
+              <svg
+                viewBox="0 0 24 24"
+                width="24"
+                height="24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" />
+              </svg>
+              <span className="hidden md:inline">프로필</span>
             </Link>
             <Account />
           </div>

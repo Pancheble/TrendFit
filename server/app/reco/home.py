@@ -1,0 +1,357 @@
+"""개인화 홈 배치(ADR-0003, ADR-0004). `python -m app.reco.home`으로 취향과 홈을 차례로 만든다.
+
+상품 점수 = 속성마다 (PRIOR_STRENGTH x 상품의 인기 + 고른 근거 - 버린 근거)
+                     / (PRIOR_STRENGTH + 근거) 를 평균한 것
+
+- 칸별 취향(preference.py)과 같은 식인데, 인기 자리에 속성 값의 몫 대신 상품 자체의
+  인기를 넣는다. 가상 사용자 실험에서 이렇게 해야 인기순보다 나았다
+  (docs/validation/virtual-users.md).
+- 상품의 인기는 같은 칸에서 랭킹 점수가 자기보다 낮은 상품의 비율(0~1)이다.
+- 점수는 같은 칸의 상품끼리만 견준다. 근거가 없는 칸은 인기 점수가 그대로 남아서, 칸을
+  섞어 줄 세우면 아무 기록도 없는 칸이 앞에 온다. 그래서 근거가 많은 칸부터 하나씩
+  번갈아 놓는다.
+- 점수가 근거마다의 몫으로 정확히 나뉘어서, 화면의 근거가 곧 순위에 쓰인 값이다.
+- 이미 산 상품은 빼고, 산 옷과 비슷한 옷은 점수를 깎는다. 화장품은 비슷한 것을 다시
+  사니 깎지 않는다.
+- 저장, 찜, 구매가 있던 사람만 다시 만든다. 본 것만으로는 홈이 바뀌지 않는다.
+"""
+
+from collections import Counter, defaultdict
+from collections.abc import Collection, Mapping, Sequence
+from datetime import UTC, date, datetime, timedelta
+from enum import StrEnum
+from itertools import zip_longest
+from math import fsum
+from typing import Any, NamedTuple
+from uuid import UUID
+
+from sqlalchemy import delete, select, text, union
+from sqlalchemy.orm import Session, selectinload
+
+from app.catalog.models import Product
+from app.contract import Category, ProductKind
+from app.db import get_engine
+from app.outfit.models import OutfitSave
+from app.reco import preference
+from app.reco.models import (
+    Action,
+    ActionKind,
+    Home,
+    HomeItem,
+    Ranking,
+)
+from app.reco.preference import (
+    PRIOR_STRENGTH,
+    Features,
+    Source,
+    evidence,
+    features,
+    forgotten_at,
+)
+
+
+class Tab(StrEnum):
+    """홈의 개인화 구역. 헤어는 추천하지 않는다."""
+
+    CLOTHES = "clothes"
+    MAKEUP = "makeup"
+
+
+TABS = {
+    Tab.CLOTHES: (
+        Category.OUTER,
+        Category.TOP,
+        Category.BOTTOM,
+        Category.DRESS,
+        Category.SHOES,
+        Category.BAG,
+    ),
+    Tab.MAKEUP: (Category.LIP,),
+}
+# 아래 셋은 재지 않고 정한 시작값이다
+KEEP = 24  # 그사이 지워진 상품이 빠져도 화면(14개)을 채울 만큼 만들어 둔다
+OWNED_PENALTY = 0.5  # 산 옷과 속성이 모두 같으면 이만큼 깎는다
+MAX_REASONS = 2
+
+# 홈을 다시 만들게 하는 행동. 입어 보기에서 남긴 것(swap)이 저장이다
+TRIGGERS = (
+    ActionKind.WISH,
+    ActionKind.UNWISH,
+    ActionKind.SWAP,
+    ActionKind.PURCHASE,
+    ActionKind.PURCHASE_CANCEL,
+)
+# 배치가 읽는 순간 아직 commit되지 않은 행동을 놓치지 않게 조금 겹쳐 본다
+OVERLAP = timedelta(minutes=1)
+
+
+class Item(NamedTuple):
+    id: UUID
+    category: Category
+    features: Features
+    popular: float
+    rank: int  # 랭킹 점수
+
+
+class Memory(NamedTuple):
+    """한 사람의 (칸, 속성)별 근거."""
+
+    total: dict[tuple[str, str], float]
+    # (칸, 속성, 값) → 근거마다 더하거나 뺀 세기
+    by_value: dict[tuple[str, str, str], dict[Source, float]]
+
+
+EMPTY = Memory({}, {})
+
+
+def catalog(session: Session) -> list[Item]:
+    """팔고 있는 상품과 그 인기."""
+    ranks = {row.product_id: row.score for row in session.scalars(select(Ranking))}
+    products = session.scalars(
+        select(Product)
+        .where(Product.kind != ProductKind.SYNTHETIC)
+        .options(selectinload(Product.sizes))
+    ).all()
+    by_category: defaultdict[Category, list[int]] = defaultdict(list)
+    for product in products:
+        by_category[product.attributes.category].append(ranks.get(product.id, 0))
+    lower = {category: _lower_share(scores) for category, scores in by_category.items()}
+    return [
+        Item(
+            product.id,
+            product.attributes.category,
+            features(product.attributes),
+            lower[product.attributes.category][ranks.get(product.id, 0)],
+            ranks.get(product.id, 0),
+        )
+        for product in products
+        if product.stock > 0
+    ]
+
+
+def _lower_share(scores: Sequence[int]) -> dict[int, float]:
+    """점수 → 그보다 낮은 상품의 비율."""
+    share, below = {}, 0
+    for score, count in sorted(Counter(scores).items()):
+        share[score] = below / len(scores)
+        below += count
+    return share
+
+
+def remember(session: Session, users: set[UUID], today: date) -> dict[UUID, Memory]:
+    memories: defaultdict[UUID, Memory] = defaultdict(lambda: Memory({}, {}))
+    for user_id, slot, attribute, found in evidence(session, today, users=users):
+        total, by_value = memories[user_id]
+        group = (slot, attribute)
+        total[group] = total.get(group, 0.0) + found.weight
+        for value in found.chosen | found.dropped:
+            sign = 1 if value in found.chosen else -1
+            shares = by_value.setdefault((slot, attribute, value), {})
+            shares[found.source] = shares.get(found.source, 0.0) + sign * found.weight
+    return dict(memories)
+
+
+def owned(
+    session: Session, users: Collection[UUID], with_forgotten: bool = False
+) -> dict[UUID, dict[UUID, datetime]]:
+    """사람마다 취소하지 않은 구매의 상품과 마지막으로 산 때.
+
+    사용자가 가진 상품에서 지운 것은 빼고, 지운 뒤에 다시 산 것은 다시 넣는다.
+    with_forgotten이면 지운 것도 돌려준다.
+    """
+    lines: dict[tuple[Any, ...], datetime] = {}  # 주문의 줄마다 따로 취소된다
+    for user_id, product_id, kind, detail, at in session.execute(
+        select(
+            Action.user_id,
+            Action.product_id,
+            Action.kind,
+            Action.detail,
+            Action.created_at,
+        )
+        .where(
+            Action.user_id.in_(users),
+            Action.kind.in_((ActionKind.PURCHASE, ActionKind.PURCHASE_CANCEL)),
+        )
+        .order_by(Action.id)
+    ):
+        line = (user_id, product_id, detail.get("order_id"), detail.get("size"))
+        if kind == ActionKind.PURCHASE:
+            lines[line] = at
+        else:
+            lines.pop(line, None)
+    forgotten = {} if with_forgotten else forgotten_at(session, users)
+    found: defaultdict[UUID, dict[UUID, datetime]] = defaultdict(dict)
+    for (user_id, product_id, *_), at in lines.items():
+        gone = forgotten.get((user_id, f"owned:{product_id}"))
+        if gone is None or at > gone:
+            found[user_id][product_id] = max(at, found[user_id].get(product_id, at))
+    return found
+
+
+def shares_of(item: Item, memory: Memory) -> dict[Source, float]:
+    """이 상품의 점수에 근거마다 더하거나 뺀 값. 합하면 개인화 몫 전체다."""
+    parts: defaultdict[Source, list[float]] = defaultdict(list)
+    for attribute, values in item.features.items():
+        group = (item.category.value, attribute)
+        total = PRIOR_STRENGTH + memory.total.get(group, 0.0)
+        weight = 1 / (len(item.features) * len(values) * total)
+        for value in values:
+            for source, amount in memory.by_value.get((*group, value), {}).items():
+                parts[source].append(weight * amount)
+    return {source: fsum(amounts) for source, amounts in parts.items()}
+
+
+def score(item: Item, memory: Memory) -> float:
+    if not item.features:
+        return item.popular
+    popular = fsum(
+        PRIOR_STRENGTH
+        / (PRIOR_STRENGTH + memory.total.get((item.category.value, name), 0.0))
+        for name in item.features
+    ) * (item.popular / len(item.features))
+    # 더한 순서 때문에 생긴 끝자리 차이로 동점을 가르지 않는다
+    return round(fsum([popular, *shares_of(item, memory).values()]), 9)
+
+
+def similarity(one: Features, other: Features) -> float:
+    """속성마다 겹치는 값의 비율을 평균한 것(0~1). 한쪽만 아는 속성은 다르다고 본다."""
+    names = one.keys() | other.keys()
+    same = [
+        len(one[name] & other[name]) / len(one[name] | other[name])
+        for name in one.keys() & other.keys()
+    ]
+    return fsum(same) / len(names) if names else 0.0
+
+
+def reasons(item: Item, memory: Memory) -> list[dict[str, Any]]:
+    """순위를 올린 근거를 큰 것부터. 없으면 인기 덕분에 나온 상품이다."""
+    best = sorted(
+        ((amount, source) for source, amount in shares_of(item, memory).items()),
+        key=lambda pair: (-pair[0], pair[1].key),
+    )
+    return [
+        {
+            "source": source.key,
+            "kind": source.kind.value,
+            "after": source.after,
+            "before": source.before,
+            # 이 상품이 그 근거와 같은 속성
+            "attributes": sorted(
+                name
+                for name, values in item.features.items()
+                if any(
+                    memory.by_value.get((item.category.value, name, value), {}).get(
+                        source, 0.0
+                    )
+                    > 0
+                    for value in values
+                )
+            ),
+        }
+        for amount, source in best[:MAX_REASONS]
+        if amount > 0
+    ]
+
+
+def choose(
+    items: Sequence[Item],
+    tab: Tab,
+    memory: Memory,
+    mine: Mapping[UUID, Features],
+    mine_by_category: Mapping[Category, Sequence[Features]],
+) -> list[Item]:
+    def final(item: Item) -> float:
+        value = score(item, memory)
+        if tab is Tab.CLOTHES:
+            alike = (
+                similarity(item.features, had)
+                for had in mine_by_category.get(item.category, ())
+            )
+            value -= OWNED_PENALTY * max(alike, default=0.0)
+        return value
+
+    def interest(category: Category) -> float:
+        """이 칸에 쌓인 근거의 세기."""
+        return max(
+            (amount for (slot, _), amount in memory.total.items() if slot == category),
+            default=0.0,
+        )
+
+    by_category = [
+        sorted(
+            (i for i in items if i.category == category and i.id not in mine),
+            key=lambda i: (-final(i), -i.rank, i.id),
+        )
+        for category in sorted(TABS[tab], key=interest, reverse=True)
+    ]
+    turns = zip_longest(*by_category)
+    return [item for turn in turns for item in turn if item is not None][:KEEP]
+
+
+def due(session: Session) -> set[UUID]:
+    """지난번 뒤로 저장, 찜, 구매가 있었거나 근거를 지우고 되돌린 사람."""
+    made = {
+        home.user_id: (home.computed_at - OVERLAP, home.stale)
+        for home in session.scalars(select(Home))
+    }
+    done = union(
+        select(Action.user_id, Action.created_at).where(Action.kind.in_(TRIGGERS)),
+        select(OutfitSave.user_id, OutfitSave.created_at),
+    ).subquery()
+    return {user_id for user_id, (_, stale) in made.items() if stale} | {
+        user_id
+        for user_id, at in session.execute(select(done.c.user_id, done.c.created_at))
+        if user_id not in made or at > made[user_id][0]
+    }
+
+
+def rebuild(session: Session, as_of: datetime | None = None) -> int:
+    """달라질 사람의 홈만 다시 만들고 그 수를 돌려준다."""
+    # 손으로 돌린 것과 주기 실행이 겹치면 줄을 선다. 읽기는 막지 않는다
+    session.execute(text("LOCK TABLE homes IN EXCLUSIVE MODE"))
+    now = as_of or datetime.now(UTC)
+    users = due(session)
+    if users:
+        items = catalog(session)
+        memories = remember(session, users, now.astimezone(UTC).date())
+        bought = owned(session, users)
+        known = {
+            product_id: (attributes.category, features(attributes))
+            for product_id, attributes in session.execute(
+                select(Product.id, Product.attributes).where(
+                    Product.id.in_(set().union(*bought.values()))
+                )
+            )
+        }
+        session.execute(delete(Home).where(Home.user_id.in_(users)))
+        for user_id in users:
+            memory = memories.get(user_id, EMPTY)
+            mine = {p: known[p][1] for p in bought.get(user_id, ()) if p in known}
+            if not memory.total and not mine:
+                continue  # 쓸 기록이 없다. 모두에게 같은 인기순을 보인다
+            by_category: defaultdict[Category, list[Features]] = defaultdict(list)
+            for product_id, had in mine.items():
+                by_category[known[product_id][0]].append(had)
+            session.add(Home(user_id=user_id, computed_at=now))
+            session.flush()
+            session.add_all(
+                HomeItem(
+                    user_id=user_id,
+                    tab=tab,
+                    position=position,
+                    product_id=item.id,
+                    reasons=reasons(item, memory),
+                )
+                for tab in Tab
+                for position, item in enumerate(
+                    choose(items, tab, memory, mine, by_category)
+                )
+            )
+    session.commit()
+    return len(users)
+
+
+if __name__ == "__main__":
+    with Session(get_engine()) as session:
+        print(f"취향 갱신: {preference.rebuild(session)}명")
+        print(f"홈 갱신: {rebuild(session)}명")

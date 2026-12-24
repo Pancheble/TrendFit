@@ -4,6 +4,22 @@ import { api } from "./api/client";
 import { pageLabels } from "./labels";
 import { Chip, Chips, navCategories, ProductCard } from "./ProductList";
 
+export function RankedAt({ at }: { at: string }) {
+  return (
+    <p className="text-sm text-neutral-600">
+      <time dateTime={at}>
+        {new Date(at).toLocaleString("ko-KR", {
+          month: "long",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        })}
+      </time>{" "}
+      기준 · 1시간마다 갱신해요
+    </p>
+  );
+}
+
 /** 상품 목록의 인기순과 같은 순서에서, 점수가 있는 상품만 순위를 붙여 보인다 */
 export function Ranking() {
   const [params, setParams] = useSearchParams();
@@ -26,19 +42,7 @@ export function Ranking() {
         <h1 className="text-2xl font-extrabold tracking-tight md:text-[32px]">
           랭킹
         </h1>
-        {data?.ranked_at && (
-          <p className="text-sm text-neutral-600">
-            <time dateTime={data.ranked_at}>
-              {new Date(data.ranked_at).toLocaleString("ko-KR", {
-                month: "long",
-                day: "numeric",
-                hour: "numeric",
-                minute: "2-digit",
-              })}
-            </time>{" "}
-            기준 · 1시간마다 갱신해요
-          </p>
-        )}
+        {data?.ranked_at && <RankedAt at={data.ranked_at} />}
       </div>
       <Chips label="상품 종류">
         {[undefined, ...navCategories].map((c) => (

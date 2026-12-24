@@ -13,8 +13,9 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.catalog.models import Product
 from app.db import Base
 
 
@@ -91,3 +92,51 @@ class SlotPreference(Base):
     value: Mapped[str] = mapped_column(primary_key=True)  # navy, slim, ...
     score: Mapped[float]  # -1(피한다)~1(고른다)
     confidence: Mapped[float]  # 0(인기 그대로)~1(그 사람 그대로)
+
+
+class Forgotten(Base):
+    """사용자가 지운 근거. 이때까지의 그 행동을 배치가 건너뛴다.
+
+    행동 원본은 고치지 않는다. 이 줄을 지우면 처음부터 지운 적 없던 것과 같다.
+    """
+
+    __tablename__ = "forgotten_evidence"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    # product:<상품 ID>, swap:<swap_id>, owned:<상품 ID>
+    source: Mapped[str] = mapped_column(primary_key=True)
+    forgotten_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Home(Base):
+    """배치가 만들어 둔 한 사람의 홈. 줄이 없으면 모두에게 같은 인기순을 보인다."""
+
+    __tablename__ = "homes"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # 근거를 지우거나 되돌렸다. 새 행동이 없어도 다음 배치가 다시 만든다
+    stale: Mapped[bool] = mapped_column(server_default="false")
+
+
+class HomeItem(Base):
+    """홈의 추천 하나와, 그 순위에 실제로 쓰인 근거."""
+
+    __tablename__ = "home_items"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("homes.user_id", ondelete="CASCADE"), primary_key=True
+    )
+    tab: Mapped[str] = mapped_column(primary_key=True)
+    position: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[UUID] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE")
+    )
+    reasons: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    product: Mapped[Product] = relationship()

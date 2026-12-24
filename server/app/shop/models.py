@@ -44,8 +44,17 @@ class LoginAttempt(Base):
     since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class SkinType(StrEnum):
+    """직접 고른 피부 타입. 화장품 순서를 정할 때만 쓴다."""
+
+    DRY = "dry"
+    OILY = "oily"
+    COMBINATION = "combination"
+    SENSITIVE = "sensitive"
+
+
 class BodyMeasurements(Base):
-    """내 치수(cm). 개인 정보라 본인만 읽고 쓰고, 로그에 남기지 않는다.
+    """내 치수(cm)와 피부 타입. 개인 정보라 본인만 읽고 쓰고, 로그에 남기지 않는다.
 
     어깨너비만 너비이고 나머지는 둘레다. 모르는 부위는 null이다.
     """
@@ -64,6 +73,7 @@ class BodyMeasurements(Base):
     height_cm: Mapped[float | None]
     weight_kg: Mapped[float | None]
     shoe_mm: Mapped[int | None]
+    skin_type: Mapped[SkinType | None] = mapped_column(String)
 
 
 class WishlistItem(Base):
