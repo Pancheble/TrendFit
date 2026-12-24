@@ -117,6 +117,12 @@ export interface components {
             name: string;
             /** Price */
             price: number;
+            /** List Price */
+            list_price: number | null;
+            /** Brand */
+            brand: string | null;
+            /** Image Url */
+            image_url: string | null;
             attributes: components["schemas"]["Attributes"];
         };
     };

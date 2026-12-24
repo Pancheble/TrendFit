@@ -1,46 +1,23 @@
-"""로컬 화면에 보일 첫 상품을 넣는다. 여러 번 돌려도 늘어나지 않는다."""
+"""가상 입점사 상품을 넣는다. 여러 번 돌려도 늘어나지 않는다.
 
-from uuid import UUID
+이미 있는 상품은 건드리지 않는다. 그래야 다시 띄워도 팔린 재고가 되살아나지 않는다.
+"""
 
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.catalog.models import Product
-from app.contract import (
-    Attributes,
-    Category,
-    Color,
-    ColorName,
-    Fit,
-    Length,
-    Material,
-    Mood,
-    Pattern,
-    ProductKind,
-)
+from app.catalog.virtual import build
 from app.db import get_engine
 
 
 def seed(session: Session) -> None:
-    session.execute(
-        insert(Product)
-        .values(
-            id=UUID("00000000-0000-4000-8000-000000000001"),
-            kind=ProductKind.VIRTUAL_SELLER,
-            name="울 블렌드 싱글 재킷",
-            price=89_000,
-            attributes=Attributes(
-                category=Category.OUTER,
-                color=Color(name=ColorName.NAVY, l=20, a=2, b=-18),
-                fit=Fit.REGULAR,
-                pattern=Pattern.SOLID,
-                length=Length.REGULAR,
-                materials=(Material.WOOL, Material.POLYESTER),
-                moods=(Mood.FORMAL, Mood.MINIMAL),
-            ),
-        )
-        .on_conflict_do_nothing()
-    )
+    sellers, products = build()
+    existing = set(session.scalars(select(Product.id)))
+    for seller in sellers:
+        session.merge(seller)
+    session.flush()
+    session.add_all(p for p in products if p.id not in existing)
     session.commit()
 
 

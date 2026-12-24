@@ -1,6 +1,7 @@
 """본보기 시험: DB에 준비하고, API를 부르고, 밖에서 보이는 응답만 확인한다."""
 
 from typing import Any
+from uuid import UUID
 
 import pytest
 from alembic import command
@@ -9,9 +10,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError, StatementError
 from sqlalchemy.orm import Session
 
-from app.catalog.models import Product
+from app.catalog.models import Product, ProductSize
 from app.contract import Attributes, Category, ProductKind
-from app.seed import seed
 
 
 def product(**overrides: Any) -> Product:
@@ -27,8 +27,25 @@ def product(**overrides: Any) -> Product:
 def test_상품의_이름과_가격과_속성이_나온다(
     client: TestClient, session: Session
 ) -> None:
-    seed(session)
-    seed(session)  # 두 번 넣어도 하나다
+    attributes = {
+        "category": "outer",
+        "color": {"name": "navy", "l": 20, "a": 2, "b": -18},
+        "fit": "regular",
+        "pattern": "solid",
+        "length": "regular",
+        "materials": ["wool", "polyester"],
+        "moods": ["formal", "minimal"],
+    }
+    session.add(
+        product(
+            id=UUID("00000000-0000-4000-8000-000000000001"),
+            list_price=40_000,
+            brand="연습옷장",
+            image_url="/api/product-images/jacket-navy-solid.png",
+            attributes=Attributes.model_validate(attributes),
+        )
+    )
+    session.commit()
 
     response = client.get("/api/products")
 
@@ -37,18 +54,13 @@ def test_상품의_이름과_가격과_속성이_나온다(
         "items": [
             {
                 "id": "00000000-0000-4000-8000-000000000001",
-                "kind": "virtual_seller",
-                "name": "울 블렌드 싱글 재킷",
-                "price": 89000,
-                "attributes": {
-                    "category": "outer",
-                    "color": {"name": "navy", "l": 20, "a": 2, "b": -18},
-                    "fit": "regular",
-                    "pattern": "solid",
-                    "length": "regular",
-                    "materials": ["wool", "polyester"],
-                    "moods": ["formal", "minimal"],
-                },
+                "kind": "real",
+                "name": "셔츠",
+                "price": 30000,
+                "list_price": 40000,
+                "brand": "연습옷장",
+                "image_url": "/api/product-images/jacket-navy-solid.png",
+                "attributes": attributes,
             }
         ]
     }
@@ -75,8 +87,10 @@ def test_합성_상품은_나오지_않는다(client: TestClient, session: Sessi
         {"attributes": {"category": "top", "fit": "아주 큼"}},
         {"kind": None},
         {"price": 0},
+        {"list_price": 20_000},
+        {"sizes": [ProductSize(size="M", position=0, stock=-1)]},
     ],
-    ids=["속성", "출처", "가격"],
+    ids=["속성", "출처", "가격", "정가", "재고"],
 )
 def test_잘못된_상품은_저장되지_않는다(
     client: TestClient, session: Session, wrong: dict[str, Any]
