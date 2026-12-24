@@ -8,5 +8,6 @@ export const api = createClient<paths>({
   fetch: (request) => globalThis.fetch(request),
 });
 
+export type Me = components["schemas"]["Me"];
 export type Product = components["schemas"]["ProductOut"];
 export type Attributes = components["schemas"]["Attributes"];

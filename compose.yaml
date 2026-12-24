@@ -25,6 +25,8 @@ services:
       && exec uv run uvicorn app.main:app --host 0.0.0.0 --reload --reload-dir app"
     environment:
       DATABASE_URL: postgresql+psycopg://trendfit:trendfit@db/trendfit
+      # 로컬은 http라서 쿠키의 Secure를 끈다. 배포에서는 넣지 않는다
+      COOKIE_SECURE: "false"
       UV_PROJECT_ENVIRONMENT: /venv
       PYTHONDONTWRITEBYTECODE: 1
     ports: ["127.0.0.1:${SERVER_PORT:-8000}:8000"]

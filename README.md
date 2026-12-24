@@ -36,6 +36,16 @@ docker compose up
 - 포트가 이미 쓰이고 있으면 바꿔서 띄운다: `WEB_PORT=5174 SERVER_PORT=8001 DB_PORT=5433 docker compose up`
 - 끌 때는 `docker compose down`, DB까지 비울 때는 `docker compose down -v`.
 
+### 시연용 계정
+
+A·B 계정(`demo-a@trendfit.example`, `demo-b@trendfit.example`)은 띄운 상태에서 만든다. 비밀번호를 물어본다(8자 이상). 환경 변수 `DEMO_A_PASSWORD`, `DEMO_B_PASSWORD`를 `exec -e`로 넘겨도 된다. 비밀번호는 레포에 적지 않는다.
+
+```bash
+docker compose exec server uv run python -m app.demo_accounts
+```
+
+배포에서는 HTTPS를 쓰고 `COOKIE_SECURE`를 넣지 않는다.
+
 ### 폴더
 
 | 폴더 | 내용 |
