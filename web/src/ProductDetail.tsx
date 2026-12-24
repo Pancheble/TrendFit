@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { fetchMe } from "./Account";
 import {
   api,
@@ -85,6 +85,7 @@ export function ProductDetail() {
 }
 
 function Goods({ product }: { product: Detail }) {
+  const navigate = useNavigate();
   const client = useQueryClient();
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe });
   const userId = me.data?.id;
@@ -152,19 +153,13 @@ function Goods({ product }: { product: Detail }) {
       client.invalidateQueries({ queryKey: ["product", product.id] }),
   });
 
-  function add() {
+  function add(then?: () => void) {
     addToCart.reset();
     if (!size) return setMessage("사이즈를 먼저 골라 주세요");
     if (me.data === null)
       return setMessage("로그인하면 담을 수 있어요. 위의 로그인을 눌러 주세요");
     setMessage("");
-    addToCart.mutate({ size: size.size, quantity });
-  }
-
-  // ponytail: 바로 구매는 #44가 잇는다
-  function buy() {
-    addToCart.reset();
-    setMessage("구매는 아직 준비 중이에요. 장바구니에는 담을 수 있어요");
+    addToCart.mutate({ size: size.size, quantity }, { onSuccess: then });
   }
 
   return (
@@ -317,15 +312,16 @@ function Goods({ product }: { product: Detail }) {
                 type="button"
                 className={buttonStyle}
                 disabled={soldOut || addToCart.isPending}
-                onClick={add}
+                onClick={() => add()}
               >
                 장바구니
               </button>
               <button
                 type="button"
                 className={`${buttonStyle} bg-neutral-900 text-white`}
-                disabled={soldOut}
-                onClick={buy}
+                disabled={soldOut || addToCart.isPending}
+                // 함께 담아 둔 상품이 있을 수 있어 장바구니에서 확인하고 주문한다
+                onClick={() => add(() => navigate("/cart"))}
               >
                 {soldOut ? "품절" : "구매하기"}
               </button>
