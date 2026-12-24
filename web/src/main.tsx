@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { Cart } from "./Cart";
 import { Categories } from "./Categories";
+import { Cosmetics } from "./Cosmetics";
 import "./index.css";
 import { Layout } from "./Layout";
 import { OutfitDetail, OutfitList } from "./Outfits";
@@ -33,6 +34,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/outfits/:id" element={<OutfitDetail />} />
             <Route path="/tryon/:id" element={<TryOn />} />
             <Route path="/categories" element={<Categories />} />
+            <Route path="/cosmetics" element={<Cosmetics />} />
             <Route path="/wishlist" element={<Wishlist />} />
             <Route path="/cart" element={<Cart />} />
           </Route>

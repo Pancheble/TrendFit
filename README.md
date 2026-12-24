@@ -92,6 +92,20 @@ cd server && uv run python -m experiments.virtual_users
 docker compose exec server uv run python -m app.tryon.cleanup
 ```
 
+### 화장품 전성분
+
+가상 입점사 화장품에는 지어낸 견본 전성분을 넣고 화면에 견본이라고 적는다. 확보한 제품 수에는 넣지 않는다. 성분 이름 사전(`server/app/cosmetics/dictionary.py`)을 고쳤으면 저장해 둔 전성분을 다시 묶는다.
+
+```bash
+docker compose exec server uv run python -m app.cosmetics.store
+```
+
+제품 수와 성분 이름을 묶은 비율은 아래 명령으로 센다. Open Beauty Facts의 JSONL 덤프 파일을 주면 DB에 넣지 않고 그 파일을 센다. 맞게 묶은 비율은 `--sample 200`으로 뽑은 표를 사람이 채점한 뒤 `--graded`로 계산한다.
+
+```bash
+docker compose exec server uv run python -m app.cosmetics.count
+```
+
 ### 폴더
 
 | 폴더 | 내용 |

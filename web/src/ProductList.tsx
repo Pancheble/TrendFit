@@ -139,6 +139,13 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
             </Chip>
           ))}
         </Chips>
+        {(["skincare", "lip", "haircare"] as unknown[]).includes(
+          filters.category,
+        ) && (
+          <Link to="/cosmetics" className="self-start text-sm underline">
+            넣고 뺄 성분으로 찾기
+          </Link>
+        )}
         <Chips label="가격">
           {priceBands.map(([name, min, max]) => {
             const pressed =

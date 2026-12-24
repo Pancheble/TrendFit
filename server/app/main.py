@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.catalog.router import router as catalog_router
+from app.cosmetics.router import router as cosmetics_router
 from app.order.router import router as order_router
 from app.outfit.router import router as outfit_router
 from app.shop.router import router as shop_router
@@ -19,6 +20,7 @@ app.include_router(order_router, prefix="/api")
 app.include_router(outfit_router, prefix="/api")
 app.include_router(tryon_router, prefix="/api")
 app.include_router(person_router, prefix="/api")
+app.include_router(cosmetics_router, prefix="/api")
 # 직접 그린 가상 얼굴
 app.mount(
     "/api/faces", StaticFiles(directory=Path(__file__).parent / "tryon" / "faces")

@@ -1,4 +1,10 @@
-import type { Attributes, Person, Product, Tryon } from "./api/client";
+import type {
+  Attributes,
+  Person,
+  Product,
+  SkinType,
+  Tryon,
+} from "./api/client";
 
 // 서버에 값이 늘어났는데 여기에 이름이 없으면 타입 검사가 실패한다
 type Labels<T extends string | null | undefined> = Record<
@@ -115,4 +121,11 @@ export const faceLabels: Labels<Exclude<Person, "photo">> = {
   face_round: "둥근 얼굴",
   face_long: "긴 얼굴",
   face_square: "각진 얼굴",
+};
+
+export const skinTypeLabels: Labels<SkinType> = {
+  dry: "건성",
+  oily: "지성",
+  combination: "복합성",
+  sensitive: "민감성",
 };
