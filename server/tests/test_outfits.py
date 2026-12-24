@@ -13,6 +13,7 @@ from test_products import product
 from app.catalog.models import Product, ProductSize
 from app.contract import Category, ProductKind
 from app.outfit.models import Outfit, OutfitItem
+from app.reco.models import Action, ActionKind
 from app.seed import seed
 
 OUTFIT = UUID("00000000-0000-4000-8000-0000000000f0")
@@ -212,3 +213,36 @@ def test_로그인과_남의_저장(client: TestClient, look: list[Product]) -> 
     assert other.get("/api/me/outfits").json() == []
     assert other.delete(f"/api/me/outfits/{OUTFIT}").status_code == 204
     assert len(owner.get("/api/me/outfits").json()) == 1
+
+
+def cart_actions(session: Session) -> list[tuple[str, UUID, int]]:
+    session.rollback()  # 다른 연결이 commit한 것을 새로 읽는다
+    return [
+        (a.kind, a.product_id, a.detail["quantity"])
+        for a in session.scalars(select(Action).order_by(Action.id))
+        if a.product_id is not None and a.kind.startswith("cart_")
+    ]
+
+
+def test_한_번에_담으면_줄마다_행동이_남고_실패하면_남지_않는다(
+    session: Session, look: list[Product]
+) -> None:
+    me = member("a@example.com")
+    held = {"product_id": str(LIP), "size": "단일", "quantity": 2}
+    me.post("/api/me/cart", json=held)
+    before = cart_actions(session)
+    assert before == [(ActionKind.CART_ADD, LIP, 2)]
+
+    # 립이 재고를 넘어, 먼저 담긴 재킷과 치마의 기록도 함께 되돌아간다
+    assert add(me, ALL).status_code == 409
+    assert cart_actions(session) == before
+
+    me.delete(f"/api/me/cart/{LIP}?size=단일")
+    add(me, ALL)
+    add(me, ALL)
+    added = cart_actions(session)[len(before) + 1 :]
+    assert added == [
+        (kind, product_id, quantity)
+        for kind, quantity in ((ActionKind.CART_ADD, 1), (ActionKind.CART_CHANGE, 2))
+        for product_id in (JACKET, SKIRT, LIP)
+    ]

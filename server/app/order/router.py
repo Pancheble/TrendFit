@@ -14,6 +14,8 @@ from app.catalog.models import Product, ProductSize, Seller
 from app.contract import ProductKind
 from app.db import SessionDep
 from app.order.models import CartItem
+from app.reco.log import record
+from app.reco.models import ActionKind
 from app.shop.auth import CurrentUser
 from app.shop.router import errors
 
@@ -173,6 +175,15 @@ def put_in_cart(
     )
     assert total is not None
     check_stock(total, stock)  # 넘으면 commit하지 않는다
+    # 담긴 수량이 이번에 담은 수량과 같으면 새로 생긴 줄이다
+    record(
+        session,
+        user_id,
+        ActionKind.CART_ADD if total == quantity else ActionKind.CART_CHANGE,
+        product_id,
+        size=size,
+        quantity=total,
+    )
 
 
 @router.post("", responses=errors(401, 404, 409))
@@ -193,11 +204,20 @@ def change_line(
 ) -> Cart:
     if body.quantity is not None:
         check_stock(body.quantity, stock_of(session, product_id, size))
-    item = session.get(CartItem, (user.id, product_id, size))
+    # 잠그고 읽어서, 같은 요청이 동시에 두 번 와도 바뀐 것은 한 번만 남는다
+    item = session.get(CartItem, (user.id, product_id, size), with_for_update=True)
     if item is None:
         raise HTTPException(404, "장바구니에 없는 상품이에요")
-    if body.quantity is not None:
+    if body.quantity is not None and body.quantity != item.quantity:
         item.quantity = body.quantity
+        record(
+            session,
+            user.id,
+            ActionKind.CART_CHANGE,
+            product_id,
+            size=size,
+            quantity=body.quantity,
+        )
     if body.selected is not None:
         item.selected = body.selected
     session.commit()
@@ -208,12 +228,23 @@ def change_line(
 def remove_line(
     product_id: UUID, size: str, user: CurrentUser, session: SessionDep
 ) -> Cart:
-    session.execute(
-        delete(CartItem).where(
+    quantity = session.scalar(
+        delete(CartItem)
+        .where(
             CartItem.user_id == user.id,
             CartItem.product_id == product_id,
             CartItem.size == size,
         )
+        .returning(CartItem.quantity)
     )
+    if quantity is not None:
+        record(
+            session,
+            user.id,
+            ActionKind.CART_REMOVE,
+            product_id,
+            size=size,
+            quantity=quantity,
+        )
     session.commit()
     return read_cart(session, user.id)
