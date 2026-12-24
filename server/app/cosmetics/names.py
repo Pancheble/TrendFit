@@ -21,10 +21,10 @@ PARENTHESES = re.compile(r"\([^()]*\)")
 COLOR_NUMBER = re.compile(r"\bC\.?[Il]\.?\s*(\d{5})(?::\d)?(?!\d)")
 # 번호 옆에 붙는 색 이름. 이 밖의 말이 섞이면 다른 성분일 수 있어 모른다고 한다
 COLOR_WORDS = re.compile(
-    r"(?:\W|_|\d|ext|f?d&c|no|lake|aluminum|red|yellow|blue|green|orange|violet|black"
+    r"(?:\W|_|\d|ext|f?d&c|no|lake|aluminum|red|yellow|blue|orange|violet|black"
     r"|brown|white|iron|oxides?|titanium|dioxide|zinc|tin|mica|ultramarines?|manganese"
     r"|bismuth|oxychloride|carmine|cochineal|ferric|ammonium|ferrocyanide|chromium"
-    r"|hydroxide|greens?|powder|annatto|beta.carotene|caramel)*",
+    r"|hydroxide|greens?|powder|annatto|beta.carotene|caramel)*+",  # 되돌아가지 않는다. 겹치는 말이 있으면 긴 글에서 멈춘다
     re.IGNORECASE,
 )
 

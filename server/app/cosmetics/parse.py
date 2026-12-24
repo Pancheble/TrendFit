@@ -35,7 +35,7 @@ COLORS = re.compile(r"\bCI\s*\d{5}(?:\s*[/,]\s*\d{5}\b)+", re.IGNORECASE)
 # 단위 뒤에 글자가 이어지면 함량이 아니다. PEG-30 Glyceryl의 "30 G"를 지우면 PEG-7과
 # PEG-30이 하나로 묶인다
 AMOUNT = re.compile(
-    r"\(?\s*\d[\d.,]*\s*(?:%|％|(?:ppm|ppb|mg|g)(?![a-z]))(?:\s*/\s*\w+)?\s*\)?",
+    r"\(?\s?\d[\d.,]{0,15}\s?(?:%|％|(?:ppm|ppb|mg|g)(?![a-z]))(?:\s?/\s?\w{1,15})?\s?\)?",
     re.IGNORECASE,
 )
 
@@ -48,6 +48,7 @@ class Written(NamedTuple):
 def split(raw: str) -> list[Written]:
     """괄호 안의 쉼표와 1,2-헥산다이올 같은 숫자 사이의 쉼표에서는 나누지 않는다."""
     text = unicodedata.normalize("NFKC", html.unescape(html.unescape(raw)))
+    text = re.sub(r"[^\S\n]+", " ", text)
     text = NANO.sub(" ", HEADER.sub("", text))
     if (commas := text.count(",") + text.count(";")) and commas >= text.count("\n"):
         # 쉼표로 나눈 글에서 줄바꿈은 이름 가운데에도 온다
@@ -94,7 +95,8 @@ def key(name: str) -> str:
 
     사전에 없는 글자(러시아어, 한자)도 남긴다. 버리면 성분이 없는 것처럼 보인다.
     """
-    text = AMOUNT.sub("", unicodedata.normalize("NFKC", name)).casefold()
+    text = " ".join(unicodedata.normalize("NFKC", name).split())
+    text = AMOUNT.sub("", text).casefold()
     text = unicodedata.normalize("NFKD", text)
     text = "".join(c for c in text if not unicodedata.combining(c))
     return re.sub(r"[\W_]", "", unicodedata.normalize("NFC", text))

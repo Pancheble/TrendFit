@@ -2,6 +2,7 @@
 
 import re
 from itertools import combinations
+from time import perf_counter
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -187,6 +188,24 @@ def test_괄호_안이나_붙여_적은_성분을_놓치지_않는다(
 def test_실제_포장의_표기를_읽는다(raw: str, names: list[str | None]) -> None:
     """Open Beauty Facts의 전성분에서 잘못 읽던 모양이다."""
     assert [row.ingredient for row in read(raw)] == names
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "CI 12345 " + "green" * 5000 + "x",
+        "CI 12345 " + "red " * 5000 + "x",
+        "1," * 5000,
+        "Water" + " " * 5000 + "x",
+        "Parfum (" * 2000 + ")" * 2000,
+    ],
+    ids=["색 이름 반복", "색 낱말 반복", "숫자", "빈칸", "겹친 괄호"],
+)
+def test_까다로운_글에도_멈추지_않는다(raw: str) -> None:
+    """이름을 찾는 식이 되돌아가기를 거듭하면 글 하나로 서버가 멈춘다."""
+    started = perf_counter()
+    read(raw)
+    assert perf_counter() - started < 2
 
 
 @pytest.mark.parametrize(
