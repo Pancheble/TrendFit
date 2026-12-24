@@ -1,105 +1,401 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
-import { api, type Attributes, type Product } from "./api/client";
-import {
-  categoryLabels,
-  colorLabels,
-  fitLabels,
-  kindLabels,
-  lengthLabels,
-  materialLabels,
-  moodLabels,
-  patternLabels,
-} from "./labels";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
+import { api, type ListQuery, type Product } from "./api/client";
+import { categoryLabels, colorLabels, pageLabels } from "./labels";
 
-async function fetchProducts() {
-  const { data } = await api.GET("/api/products");
-  if (!data) throw new Error("상품을 불러오지 못했어요");
-  return data.items;
+// 가격대는 [가장 싼 값, 가장 비싼 값]. 양 끝을 포함한다
+const priceBands: [string, number?, number?][] = [
+  ["3만원 미만", undefined, 29_999],
+  ["3-5만원대", 30_000, 49_999],
+  ["5-10만원대", 50_000, 99_999],
+  ["10만원 이상", 100_000, undefined],
+];
+
+const sortLabels = {
+  popular: "인기순",
+  new: "신상품순",
+  price_asc: "낮은 가격순",
+  discount: "할인율순",
+} satisfies Record<NonNullable<ListQuery["sort"]>, string>;
+
+// 캔버스의 색 칩. 상품 그림의 색과 같다(server/app/catalog/virtual.py)
+const swatches: Record<keyof typeof colorLabels, string> = {
+  black: "#202022",
+  white: "#eeece6",
+  gray: "#8b8d90",
+  beige: "#d2be9c",
+  brown: "#7a5238",
+  khaki: "#7a7a52",
+  navy: "#243052",
+  blue: "#4a7bbe",
+  green: "#428058",
+  yellow: "#e8c448",
+  orange: "#de7642",
+  red: "#b42c34",
+  pink: "#e08094",
+  purple: "#7e568c",
+};
+
+/** 주소의 값이 아는 이름일 때만 쓴다. 손으로 고친 주소가 목록을 깨지 않게 */
+function known<T extends string>(
+  labels: Record<T, string>,
+  value: string | null,
+) {
+  return value && Object.hasOwn(labels, value) ? (value as T) : undefined;
 }
 
-export function ProductList() {
-  const products = useQuery({
-    queryKey: ["products"],
-    queryFn: fetchProducts,
+function price(value: string | null) {
+  return value && /^\d{1,9}$/.test(value) ? Number(value) : undefined;
+}
+
+/** 목록, 신상, 세일, 브랜드 홈은 조건만 다른 같은 화면이다 */
+export function ProductList({ page }: { page?: "new" | "sale" }) {
+  const { brand: brandHome } = useParams();
+  const [params, setParams] = useSearchParams();
+  const filters = {
+    category: known(categoryLabels, params.get("category")),
+    brand: brandHome ?? params.get("brand") ?? undefined,
+    color: known(colorLabels, params.get("color")),
+    min_price: price(params.get("min_price")),
+    max_price: price(params.get("max_price")),
+    in_stock: params.get("in_stock") === "true" || undefined,
+  };
+  const defaultSort = page === "new" ? "new" : "popular";
+  const sort = known(sortLabels, params.get("sort")) ?? defaultSort;
+  const query: ListQuery = { ...filters, sort, sale: page === "sale" };
+
+  const products = useInfiniteQuery({
+    queryKey: ["products", query],
+    queryFn: async ({ pageParam }) => {
+      const { data } = await api.GET("/api/products", {
+        params: { query: { ...query, offset: pageParam } },
+      });
+      if (!data) throw new Error("상품을 불러오지 못했어요");
+      return data;
+    },
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((sum, p) => sum + p.items.length, 0);
+      return loaded < last.total ? loaded : undefined;
+    },
+    placeholderData: keepPreviousData,
   });
+  const items = products.data?.pages.flatMap((p) => p.items);
+  const first = products.data?.pages[0];
+
+  /** 값이 없으면 그 조건을 뺀다. 조건은 주소에만 둔다 */
+  function update(changes: Record<string, string | number | undefined>) {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === undefined) next.delete(key);
+      else next.set(key, String(value));
+    }
+    setParams(next);
+  }
+
+  const filtered = Object.entries(filters).some(
+    ([key, value]) => value !== undefined && !(key === "brand" && brandHome),
+  );
+  const title =
+    brandHome ??
+    (page === "new" ? "신상" : page === "sale" ? "세일" : undefined) ??
+    (filters.category ? pageLabels[filters.category] : "전체 상품");
+  const categoryChoices = [undefined, ...navCategories];
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 text-neutral-900">
-      <h1 className="mb-6 text-2xl font-bold">상품</h1>
-      {products.isPending && <p role="status">불러오는 중이에요</p>}
-      {products.isError && (
-        <div role="alert">
-          <p>상품을 불러오지 못했어요.</p>
+    <main className="mx-auto max-w-[1080px] px-4 py-5 md:grid md:grid-cols-[208px_minmax(0,1fr)] md:gap-10 md:py-8">
+      <nav aria-label="상품 종류" className="hidden md:block">
+        {categoryChoices.map((category) => (
+          <button
+            key={category ?? "all"}
+            type="button"
+            aria-pressed={filters.category === category}
+            className="block h-11 w-full rounded-lg px-3 text-left text-sm aria-pressed:bg-neutral-100 aria-pressed:font-bold"
+            onClick={() =>
+              update({
+                category,
+                brand: undefined,
+              })
+            }
+          >
+            {category ? pageLabels[category] : "전체"}
+          </button>
+        ))}
+      </nav>
+      <div className="flex min-w-0 flex-col gap-4 md:gap-6">
+        <h1 className="text-2xl font-extrabold tracking-tight md:text-[32px]">
+          {title}
+        </h1>
+        <Chips label="상품 종류" className="md:hidden">
+          {categoryChoices.map((category) => (
+            <Chip
+              key={category ?? "all"}
+              pressed={filters.category === category}
+              onClick={() => update({ category, brand: undefined })}
+            >
+              {category ? pageLabels[category] : "전체"}
+            </Chip>
+          ))}
+        </Chips>
+        <Chips label="가격">
+          {priceBands.map(([name, min, max]) => {
+            const pressed =
+              filters.min_price === min && filters.max_price === max;
+            return (
+              <Chip
+                key={name}
+                pressed={pressed}
+                onClick={() =>
+                  update({
+                    min_price: pressed ? undefined : min,
+                    max_price: pressed ? undefined : max,
+                  })
+                }
+              >
+                {name}
+              </Chip>
+            );
+          })}
+        </Chips>
+        {!brandHome && !!first?.brands.length && (
+          <Chips label="브랜드">
+            {first.brands.map((brand) => (
+              <Chip
+                key={brand}
+                pressed={filters.brand === brand}
+                onClick={() =>
+                  update({
+                    brand: filters.brand === brand ? undefined : brand,
+                  })
+                }
+              >
+                {brand}
+              </Chip>
+            ))}
+          </Chips>
+        )}
+        <Chips label="색">
+          {Object.entries(colorLabels).map(([color, name]) => (
+            <Chip
+              key={color}
+              pressed={filters.color === color}
+              onClick={() =>
+                update({
+                  color: filters.color === color ? undefined : color,
+                })
+              }
+            >
+              <span
+                aria-hidden="true"
+                className="mr-1.5 inline-block size-3 rounded-full border border-neutral-300 align-[-1px]"
+                style={{ background: swatches[color as keyof typeof swatches] }}
+              />
+              {name}
+            </Chip>
+          ))}
+        </Chips>
+        {!brandHome && filters.brand && (
+          <Link
+            to={`/brands/${encodeURIComponent(filters.brand)}`}
+            className="self-start text-sm underline"
+          >
+            {filters.brand} 브랜드 홈
+          </Link>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Chip
+              pressed={!!filters.in_stock}
+              onClick={() =>
+                update({ in_stock: filters.in_stock ? undefined : "true" })
+              }
+            >
+              품절 빼기
+            </Chip>
+            {first && (
+              <span role="status" className="text-sm text-neutral-600">
+                상품 <b className="text-neutral-900">{first.total}</b>개
+              </span>
+            )}
+          </div>
+          <label className="flex items-center gap-2 text-sm text-neutral-600">
+            정렬
+            <select
+              className="h-11 rounded-xl border border-neutral-300 bg-white px-3 text-neutral-900"
+              value={sort}
+              onChange={(event) =>
+                update({
+                  sort:
+                    event.target.value === defaultSort
+                      ? undefined
+                      : event.target.value,
+                })
+              }
+            >
+              {Object.entries(sortLabels)
+                .filter(([key]) => key !== "new" || page === "new")
+                .map(([key, name]) => (
+                  <option key={key} value={key}>
+                    {name}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </div>
+        {products.isPending && <p role="status">불러오는 중이에요</p>}
+        {products.isError && (
+          <div role="alert">
+            <p>상품을 불러오지 못했어요.</p>
+            <button
+              type="button"
+              className={outlineButton}
+              onClick={() => products.refetch()}
+            >
+              다시 불러오기
+            </button>
+          </div>
+        )}
+        {first?.total === 0 && (
+          <div className="flex flex-col items-center gap-4 py-12 text-center">
+            {filtered ? (
+              <>
+                <p className="text-lg font-bold">맞는 상품이 없어요</p>
+                <button
+                  type="button"
+                  className={outlineButton}
+                  onClick={() => {
+                    const sorted = params.get("sort");
+                    setParams(sorted ? { sort: sorted } : {});
+                  }}
+                >
+                  필터 모두 풀기
+                </button>
+              </>
+            ) : (
+              <p>아직 상품이 없어요.</p>
+            )}
+          </div>
+        )}
+        <ul className="-mx-4 grid grid-cols-2 gap-x-0.5 gap-y-6 md:mx-0 md:grid-cols-3 md:gap-y-7">
+          {items?.map((product) => (
+            <ProductCard key={product.id} product={product} />
+          ))}
+        </ul>
+        {products.hasNextPage && (
           <button
             type="button"
-            className="mt-2 rounded border border-neutral-400 px-3 py-1.5"
-            onClick={() => products.refetch()}
+            className={`${outlineButton} self-center`}
+            disabled={products.isFetchingNextPage}
+            onClick={() => products.fetchNextPage()}
           >
-            다시 불러오기
+            더 보기
           </button>
-        </div>
-      )}
-      {products.data?.length === 0 && <p>아직 상품이 없어요.</p>}
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {products.data?.map((product) => (
-          <ProductCard key={product.id} product={product} />
-        ))}
-      </ul>
+        )}
+      </div>
     </main>
   );
 }
 
-function ProductCard({ product }: { product: Product }) {
+export const navCategories = [
+  "outer",
+  "top",
+  "bottom",
+  "shoes",
+  "skincare",
+  "lip",
+  "haircare",
+] as const;
+
+const outlineButton =
+  "h-12 rounded-lg border border-neutral-300 px-5 text-[15px] font-bold";
+
+function Chips({
+  label,
+  className = "",
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <li className="rounded-lg border border-neutral-200 p-4">
-      {product.image_url && (
-        <img
-          src={product.image_url}
-          alt=""
-          loading="lazy"
-          className="mb-3 aspect-[4/5] w-full rounded object-cover"
-        />
-      )}
-      <p className="text-xs text-neutral-600">{kindLabels[product.kind]}</p>
-      {product.brand && <p className="mt-1 text-sm">{product.brand}</p>}
-      <h2 className="mt-1 font-medium">
-        <Link to={`/products/${product.id}`} className="underline">
-          {product.name}
-        </Link>
-      </h2>
-      <p className="mt-1 text-lg font-bold">
-        {product.price.toLocaleString("ko-KR")}원
-      </p>
-      {product.list_price != null && product.list_price > product.price && (
-        <p className="text-sm text-neutral-600">
-          정가 <s>{product.list_price.toLocaleString("ko-KR")}원</s>
-        </p>
-      )}
-      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-        {attributeRows(product.attributes).map(([name, value]) => (
-          <div key={name} className="contents">
-            <dt className="text-neutral-600">{name}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </li>
+    <div
+      role="group"
+      aria-label={label}
+      className={`flex gap-2 overflow-x-auto p-0.5 [scrollbar-width:none] md:flex-wrap ${className}`}
+    >
+      {children}
+    </div>
   );
 }
 
-/** 모르거나 해당 없는 속성은 줄을 만들지 않는다 */
-function attributeRows(attributes: Attributes) {
-  const { category, color, fit, pattern, length, materials, moods } =
-    attributes;
-  const rows: [string, string | null | undefined][] = [
-    ["카테고리", categoryLabels[category]],
-    ["색", color && colorLabels[color.name]],
-    ["핏", fit && fitLabels[fit]],
-    ["패턴", pattern && patternLabels[pattern]],
-    ["기장", length && lengthLabels[length]],
-    ["소재", materials.map((m) => materialLabels[m]).join(", ")],
-    ["분위기", moods.map((m) => moodLabels[m]).join(", ")],
-  ];
-  return rows.filter(([, value]) => value);
+function Chip({
+  pressed,
+  onClick,
+  children,
+}: {
+  pressed: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      className="h-11 flex-none rounded-full border border-neutral-300 px-4 text-sm aria-pressed:border-neutral-900 aria-pressed:bg-neutral-900 aria-pressed:font-bold aria-pressed:text-white"
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+const badge =
+  "rounded bg-neutral-100 px-1.5 py-1 text-[11px] leading-none font-semibold text-neutral-600";
+
+function ProductCard({ product }: { product: Product }) {
+  const { list_price, price, stock } = product;
+  const rate =
+    list_price && list_price > price
+      ? Math.round((1 - price / list_price) * 100)
+      : 0;
+  return (
+    <li className="min-w-0">
+      <Link to={`/products/${product.id}`} className="block hover:opacity-80">
+        <div className="aspect-[5/6] overflow-hidden bg-[#e6e9ee]">
+          {product.image_url && (
+            <img
+              src={product.image_url}
+              alt=""
+              loading="lazy"
+              className="size-full object-cover"
+            />
+          )}
+        </div>
+        <div className="flex flex-col gap-1 px-1.5 pt-2 md:px-0.5">
+          {product.brand && (
+            <p className="text-[13px] font-bold">{product.brand}</p>
+          )}
+          <h2 className="truncate text-sm text-neutral-700">{product.name}</h2>
+          <p className="flex flex-wrap items-baseline gap-1 text-[15px] font-bold tabular-nums md:text-base">
+            {rate > 0 && <span className="text-[#c81e5b]">{rate}%</span>}
+            <span>{price.toLocaleString("ko-KR")}원</span>
+            {rate > 0 && (
+              <s className="text-xs font-normal text-neutral-500">
+                {list_price!.toLocaleString("ko-KR")}원
+              </s>
+            )}
+          </p>
+          <p className="min-h-5">
+            {stock === 0 ? (
+              <span className={badge}>품절</span>
+            ) : (
+              stock < 4 && <span className={badge}>남은 수량 {stock}</span>
+            )}
+          </p>
+        </div>
+      </Link>
+    </li>
+  );
 }

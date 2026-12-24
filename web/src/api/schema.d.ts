@@ -287,6 +287,8 @@ export interface components {
             /** Image Url */
             image_url: string | null;
             attributes: components["schemas"]["Attributes"];
+            /** Stock */
+            stock: number;
             /** Description */
             description: string;
             /** Seller Name */
@@ -304,6 +306,10 @@ export interface components {
         ProductList: {
             /** Items */
             items: components["schemas"]["ProductOut"][];
+            /** Total */
+            total: number;
+            /** Brands */
+            brands: string[];
         };
         /** ProductOut */
         ProductOut: {
@@ -324,6 +330,8 @@ export interface components {
             /** Image Url */
             image_url: string | null;
             attributes: components["schemas"]["Attributes"];
+            /** Stock */
+            stock: number;
         };
         /** Signup */
         Signup: {
@@ -343,6 +351,11 @@ export interface components {
             stock: number;
             measurements: components["schemas"]["Measurements"] | null;
         };
+        /**
+         * Sort
+         * @enum {string}
+         */
+        Sort: "popular" | "new" | "price_asc" | "discount";
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -367,7 +380,17 @@ export type $defs = Record<string, never>;
 export interface operations {
     list_products_api_products_get: {
         parameters: {
-            query?: never;
+            query?: {
+                category?: components["schemas"]["Category"] | null;
+                brand?: string | null;
+                color?: components["schemas"]["ColorName"] | null;
+                min_price?: number | null;
+                max_price?: number | null;
+                in_stock?: boolean;
+                sale?: boolean;
+                sort?: components["schemas"]["Sort"];
+                offset?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -381,6 +404,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

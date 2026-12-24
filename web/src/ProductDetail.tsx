@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { fetchMe } from "./Account";
 import { api, type ProductDetail as Detail } from "./api/client";
 import {
@@ -58,9 +58,6 @@ export function ProductDetail() {
 
   return (
     <main className="mx-auto max-w-[1080px] px-4 py-5 text-neutral-900 md:py-8">
-      <Link to="/products" className="inline-block py-2 text-sm underline">
-        상품 목록
-      </Link>
       {product.isPending && <p role="status">불러오는 중이에요</p>}
       {product.isError && (
         <div role="alert">
