@@ -29,7 +29,7 @@ flowchart TB
 | 논문 | 성분과 피부 고민의 연구 근거 | [PubMed](https://pubmed.ncbi.nlm.nih.gov/), [PMC](https://pmc.ncbi.nlm.nih.gov/), [Europe PMC](https://europepmc.org/) |
 | 안전성·규제 | 배합 금지·제한 확인 | 식약처 고시, [CIR](https://cir-reports.cir-safety.org/), [SCCS](https://health.ec.europa.eu/scientific-committees/scientific-committee-consumer-safety-sccs_en) |
 
-출처마다 이용 조건을 확인한 뒤 수집한다. 리뉴얼로 성분이 바뀐 제품은 버전을 나눠 기록한다.
+출처마다 이용 조건을 확인한 뒤 수집한다. 2026-12-24에 확인한 조건과 확보할 수 있는 수는 [상품 공급처와 데이터 이용 조건](data-sources.md)에 있다. 리뉴얼로 성분이 바뀐 제품은 버전을 나눠 기록한다.
 
 **수집 목표** (확보한 수량이 아니다)
 
