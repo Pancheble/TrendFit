@@ -18,6 +18,7 @@ export type ListQuery = NonNullable<
 export type Cart = components["schemas"]["Cart"];
 export type CartLine = components["schemas"]["CartLine"];
 export type Outfit = components["schemas"]["OutfitOut"];
+export type ComposedOutfit = components["schemas"]["ComposedOut"];
 export type Tryon = components["schemas"]["TryonOut"];
 export type SwapIn = components["schemas"]["SwapIn"];
 export type Choice = components["schemas"]["Choice"];

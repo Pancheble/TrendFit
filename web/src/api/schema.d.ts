@@ -219,6 +219,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/outfits/compose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compose Outfits
+         * @description 고정한 상품은 그대로 두고 나머지 부위를 채운 코디를 좋은 것부터 준다.
+         *
+         *     점수는 고르는 데만 쓰고 돌려주지 않는다.
+         */
+        post: operations["compose_outfits_api_outfits_compose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/outfits/{outfit_id}": {
         parameters: {
             query?: never;
@@ -701,6 +723,33 @@ export interface components {
          * @enum {string}
          */
         ColorName: "black" | "white" | "gray" | "beige" | "brown" | "khaki" | "navy" | "blue" | "green" | "yellow" | "orange" | "red" | "pink" | "purple";
+        /** Compose */
+        Compose: {
+            /**
+             * Pinned
+             * @default []
+             */
+            pinned: string[];
+            /** Budget */
+            budget?: number | null;
+            /**
+             * Seen
+             * @default []
+             */
+            seen: string[];
+        };
+        /**
+         * ComposedOut
+         * @description 지금 만든 코디. 저장해 둔 것이 아니라 이름과 번호가 없다.
+         */
+        ComposedOut: {
+            /** Items */
+            items: components["schemas"]["OutfitProduct"][];
+            /** Total */
+            total: number;
+            /** Available Total */
+            available_total: number;
+        };
         /**
          * ConsentKind
          * @enum {string}
@@ -1805,6 +1854,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutfitOut"][];
+                };
+            };
+        };
+    };
+    compose_outfits_api_outfits_compose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Compose"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComposedOut"][];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

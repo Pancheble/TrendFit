@@ -1,0 +1,405 @@
+"""코디 조합: 고정, 예산, 재고, 취향. 어울림과 탐색은 DB 없이, 나머지는 API로 본다."""
+
+from itertools import product as every
+from random import Random
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from test_cart import member
+from test_products import product
+
+from app.catalog.models import Product, ProductSize
+from app.catalog.virtual import lab
+from app.contract import Attributes, Category, ColorName, ProductKind
+from app.outfit.compose import (
+    CannotCompose,
+    Item,
+    harmony,
+    narrow,
+    pair_harmony,
+    recommend,
+    score,
+    search,
+    tone_of,
+)
+from app.outfit.compose import compose as compose_items
+from app.reco import preference, ranking
+from app.reco.log import record
+from app.reco.models import Action, ActionKind
+from app.shop.models import User
+
+FULL = [Category.OUTER, Category.TOP, Category.BOTTOM, Category.SHOES, Category.LIP]
+
+
+# ---------- 어울림 ----------
+def test_무채색은_무엇과도_어울리고_진한_색끼리는_가깝거나_마주_봐야_한다() -> None:
+    def pair(one: ColorName, other: ColorName) -> float:
+        score = pair_harmony(tone_of(lab(one)), tone_of(lab(other)))
+        assert score == pair_harmony(tone_of(lab(other)), tone_of(lab(one)))
+        return score
+
+    red, yellow, blue = ColorName.RED, ColorName.YELLOW, ColorName.BLUE
+    for quiet in ("black", "white", "gray", "beige", "khaki", "navy", "brown"):
+        assert all(pair(ColorName(quiet), color) == 1 for color in ColorName)
+    near = pair(red, ColorName.PINK), pair(red, ColorName.ORANGE)
+    opposite = (
+        pair(red, ColorName.GREEN),
+        pair(blue, ColorName.ORANGE),
+        pair(yellow, ColorName.PURPLE),
+    )
+    assert pair(red, yellow) < 0.1
+    assert min(near + opposite) > 0.5
+    assert max(near + opposite) < 1
+    # 색을 모르면 어울리는 것보다 낮고, 부딪히는 것보다 높다
+    assert pair(red, yellow) < pair_harmony(None, tone_of(lab(red))) < 1
+
+    def whole(*colors: ColorName) -> float:
+        return harmony(
+            [
+                Item(UUID(int=i), Category.TOP, 1, tone_of(lab(color)), 0)
+                for i, color in enumerate(colors)
+            ]
+        )
+
+    # 머리부터 발끝까지 진한 한 색이면 무채색을 섞은 것보다 낮다
+    orange, white = ColorName.ORANGE, ColorName.WHITE
+    assert whole(orange, orange, orange) < whole(orange, white, white) == 1
+    assert whole(orange) == 1
+
+
+# ---------- 탐색 ----------
+def some(rng: Random, part: Category, count: int) -> list[Item]:
+    return [
+        Item(
+            UUID(int=rng.getrandbits(128)),
+            part,
+            rng.randrange(1_000, 100_000, 1_000),
+            tone_of(lab(rng.choice(list(ColorName)))),
+            rng.random(),
+        )
+        for _ in range(count)
+    ]
+
+
+def test_예산이_되면_반드시_한_벌이_나오고_넘지_않는다() -> None:
+    rng = Random(67)
+    for _ in range(60):
+        pinned = some(rng, Category.OUTER, 1)
+        options = {part: some(rng, part, 30) for part in FULL[1:]}
+        least = pinned[0].price + sum(
+            min(item.price for item in items) for items in options.values()
+        )
+        # 후보를 몇 개 남기지 않아도 가장 싼 조합은 살아 있어야 한다
+        for budget in (least, least + 5_000, least + 80_000):
+            look = search(pinned, narrow(options, pinned, budget, limit=3), budget)
+            assert look.items[0] == pinned[0]
+            assert look.price == sum(item.price for item in look.items) <= budget
+            assert [item.part for item in look.items] == FULL
+
+        with pytest.raises(CannotCompose) as error:
+            narrow(options, pinned, least - 1)
+        assert error.value.minimum == least
+
+
+def test_빔이_넓으면_모두_계산한_것과_같다() -> None:
+    rng = Random(1)
+    for _ in range(10):
+        options = {part: some(rng, part, 5) for part in FULL[:4]}
+        budget = 150_000
+        candidates = narrow(options, [], budget)
+        best = max(
+            score(items)
+            for items in every(*candidates.values())
+            if sum(item.price for item in items) <= budget
+        )
+        assert search([], candidates, budget, beam=10_000).score == best
+
+
+def test_비싼_상품이_인기여도_예산_안에서_좋은_코디를_찾는다() -> None:
+    rng = Random(3)
+    missed = 0
+    for _ in range(20):
+        options = {
+            part: [item._replace(taste=item.price / 1e5) for item in some(rng, part, 8)]
+            for part in FULL[:4]
+        }
+        budget = 180_000
+        candidates = narrow(options, [], budget)
+        best = max(
+            score(items)
+            for items in every(*candidates.values())
+            if sum(item.price for item in items) <= budget
+        )
+        missed += search([], candidates, budget).score < best
+    assert missed <= 2
+
+
+def test_DB가_준_순서가_달라도_같은_코디가_나온다() -> None:
+    rng = Random(4)
+    # 랭킹이 없으면 취향 점수가 모두 같아 동점이 많다
+    options = {
+        part: [item._replace(taste=0, price=1_000) for item in some(rng, part, 30)]
+        for part in FULL
+    }
+    looks = compose_items([], options)
+    for items in options.values():
+        rng.shuffle(items)
+    assert compose_items([], options) == looks
+
+
+def item(part: Category, price: int, taste: float) -> Item:
+    return Item(uuid4(), part, price, None, taste)
+
+
+def test_살_수_없는_인기_상품이_많아도_예산_안에서_가장_좋은_것을_고른다() -> None:
+    good = item(Category.TOP, 20_000, 0.5)
+    dear = [item(Category.TOP, 90_000, 1) for _ in range(150)]
+    # 다섯 벌을 모두 채울 만큼 있어야 나중 벌에서 우연히 찾지 못한다
+    plain = [item(Category.TOP, 10_000, 0) for _ in range(6)]
+
+    [first, *_] = compose_items([], {Category.TOP: [*dear, *plain, good]}, 30_000)
+
+    assert first.items == (good,)
+
+
+def test_점수가_같으면_싼_코디를_고른다() -> None:
+    # 마음에 드는 것 둘을 함께 사면 550원이라 예산을 넘는다. 하나씩 고르면 점수가 같다
+    tops = [item(Category.TOP, 300, 0.6), item(Category.TOP, 100, 0.4)]
+    bottoms = [item(Category.BOTTOM, 250, 0.6), item(Category.BOTTOM, 100, 0.4)]
+
+    [first, *_] = compose_items([], {Category.TOP: tops, Category.BOTTOM: bottoms}, 450)
+
+    assert first.items == (tops[1], bottoms[0])
+    assert first.price == 350
+
+
+def test_여러_벌은_고정한_것만_겹치고_첫_번째가_가장_높다() -> None:
+    rng = Random(2)
+    pinned = some(rng, Category.OUTER, 1)
+    looks = compose_items(pinned, {part: some(rng, part, 30) for part in FULL[1:]})
+
+    assert len(looks) == 5
+    assert looks[0].score == max(look.score for look in looks)
+    everything = [item.id for look in looks for item in look.items[1:]]
+    assert len(set(everything)) == len(everything) == 20
+
+
+# ---------- API ----------
+JACKET, PANTS = UUID(int=1), UUID(int=2)
+
+
+def put(
+    session: Session,
+    part: str,
+    color: ColorName | None = ColorName.BLACK,
+    price: int = 10_000,
+    stock: int = 1,
+    **values: Any,
+) -> UUID:
+    item = product(
+        id=values.pop("id", None) or uuid4(),
+        name=values.pop("name", part),
+        price=price,
+        attributes=Attributes(
+            category=Category(part), color=lab(color) if color else None
+        ),
+        sizes=[ProductSize(size="M", position=0, stock=stock)],
+        **values,
+    )
+    session.add(item)
+    session.commit()
+    return UUID(str(item.id))
+
+
+@pytest.fixture
+def closet(session: Session) -> Session:
+    """부위마다 상품이 둘씩 있다. 재킷과 바지는 하나씩 정해 둔다."""
+    put(session, "outer", id=JACKET, price=100_000)
+    put(session, "bottom", id=PANTS, price=30_000)
+    for part in FULL:
+        for price in (20_000, 40_000):
+            put(session, part.value, price=price)
+    return session
+
+
+def compose(browser: TestClient, *pinned: UUID, **body: Any) -> Any:
+    return browser.post(
+        "/api/outfits/compose", json={"pinned": [str(p) for p in pinned], **body}
+    )
+
+
+def ids(look: dict[str, Any]) -> list[str]:
+    return [item["id"] for item in look["items"]]
+
+
+def parts(look: dict[str, Any]) -> list[str]:
+    return [item["attributes"]["category"] for item in look["items"]]
+
+
+def test_이_바지에_어울리는_코디를_만든다(client: TestClient, closet: Session) -> None:
+    looks = compose(client, PANTS).json()
+
+    assert looks
+    for look in looks:
+        assert str(PANTS) in ids(look)
+        # 부위마다 하나씩, 파는 상품이 있는 부위를 모두 채운다
+        assert parts(look) == [part.value for part in FULL]
+        assert look["total"] == sum(item["price"] for item in look["items"])
+
+
+def test_고정한_상품은_바뀌지_않고_예산을_지킨다(
+    client: TestClient, closet: Session
+) -> None:
+    looks = compose(client, JACKET, PANTS, budget=200_000).json()
+    assert looks
+    for look in looks:
+        assert {str(JACKET), str(PANTS)} <= set(ids(look))
+        assert look["total"] <= 200_000
+
+    # 재킷 100,000 + 바지 30,000 + 남은 세 부위의 최저가 60,000
+    refused = compose(client, JACKET, PANTS, budget=180_000)
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == (
+        "이 예산으로는 한 벌을 채울 수 없어요. 190,000원부터 돼요"
+    )
+    assert compose(client, JACKET, PANTS, budget=190_000).status_code == 200
+
+    # 모든 부위를 고정해도 예산은 지킨다
+    everything = [UUID(item) for item in ids(looks[0])]
+    total = looks[0]["total"]
+    assert len(compose(client, *everything, budget=total).json()) == 1
+    assert compose(client, *everything, budget=total - 1).status_code == 409
+
+
+def test_다시_추천하면_고정한_것만_남고_본_상품은_빠진다(
+    client: TestClient, closet: Session
+) -> None:
+    [first, *_] = compose(client, JACKET).json()
+
+    [again, *_] = compose(client, JACKET, seen=ids(first)).json()
+    assert set(ids(first)) & set(ids(again)) == {str(JACKET)}
+
+    # 더 보여 줄 것이 없으면 본 상품을 다시 넣는다
+    everything = [str(p) for p in closet.scalars(select(Product.id))]
+    assert ids(compose(client, JACKET, seen=everything).json()[0]) == ids(first)
+
+
+def test_품절과_합성_상품은_넣지_않는다(client: TestClient, session: Session) -> None:
+    assert compose(client).status_code == 409  # 파는 상품이 없다
+    gone = put(session, "top", stock=0)
+    fake = put(session, "top", kind=ProductKind.SYNTHETIC)
+    good = put(session, "top")
+    put(session, "bottom", id=PANTS, stock=0)
+
+    # 고정한 상품은 이미 가진 옷일 수 있어 품절이어도 둔다
+    [look] = compose(client, PANTS).json()
+
+    assert ids(look) == [str(good), str(PANTS)]
+    assert (look["total"], look["available_total"]) == (20_000, 10_000)
+    assert compose(client, fake).status_code == 409
+    assert str(gone) not in ids(look)
+
+
+def test_색이_어울리는_쪽을_고른다(client: TestClient, session: Session) -> None:
+    put(session, "bottom", ColorName.RED, id=PANTS)
+    # 어울림을 보지 않으면 싼 노란색이 먼저다
+    clash = put(session, "top", ColorName.YELLOW, price=9_000)
+    calm = put(session, "top", ColorName.WHITE)
+
+    looks = compose(client, PANTS).json()
+
+    assert [ids(look)[0] for look in looks] == [str(calm), str(clash)]
+
+
+def test_취향이_후보에_반영된다(session: Session) -> None:
+    put(session, "bottom", id=PANTS)
+    navy, gray = (
+        put(session, "top", color, name=color)
+        for color in (ColorName.NAVY, ColorName.GRAY)
+    )
+    loved = [put(session, "top", ColorName.NAVY) for _ in range(2)]
+    me, other = member("a@example.com"), member("b@example.com")
+    user = session.scalars(select(User.id).where(User.email == "a@example.com")).one()
+    for bought in loved:
+        record(session, user, ActionKind.PURCHASE, bought)
+    # 인기는 회색에 있다
+    for i in range(4):
+        fan = User(email=f"fan{i}@example.com", password_hash="x")
+        session.add(fan)
+        session.flush()
+        record(session, fan.id, ActionKind.PURCHASE, gray)
+    session.commit()
+    ranking.rebuild(session)
+    preference.rebuild(session)
+
+    mine = [ids(look)[0] for look in compose(me, PANTS).json()]
+    theirs = [ids(look)[0] for look in compose(other, PANTS).json()]
+
+    assert theirs[0] == str(gray)
+    assert mine.index(str(navy)) < mine.index(str(gray))
+
+
+def test_원피스를_고정하면_상의와_하의를_비운다(
+    client: TestClient, closet: Session
+) -> None:
+    dress = put(closet, "dress")
+
+    [look, *_] = compose(client, dress).json()
+
+    assert parts(look) == ["outer", "dress", "shoes", "lip"]
+    # 고정하지 않으면 원피스는 넣지 않는다
+    assert all("dress" not in parts(x) for x in compose(client).json())
+    refused = compose(client, dress, PANTS)
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == (
+        "함께 입을 수 없는 상품이에요. 하나만 고정해 주세요"
+    )
+
+
+def test_한_부위에_둘을_고정하거나_코디에_없는_상품은_거절한다(
+    client: TestClient, closet: Session
+) -> None:
+    other = put(closet, "bottom")
+    cream = put(closet, "skincare")
+
+    for pinned in ((PANTS, other), (PANTS, PANTS), (cream,), (UUID(int=99),)):
+        assert compose(client, *pinned).status_code == 409
+    assert compose(client, budget=0).status_code == 422
+    assert compose(client, score=1).status_code == 422
+
+
+def test_점수는_어디에도_보이지_않는다(client: TestClient, closet: Session) -> None:
+    def keys(value: Any) -> set[str]:
+        if isinstance(value, dict):
+            return set(value).union(*(keys(v) for v in value.values()))
+        return set().union(*map(keys, value)) if isinstance(value, list) else set()
+
+    [first, *_] = compose(client, PANTS).json()
+    # 사용자가 모든 부위를 직접 골라도 그대로 돌려줄 뿐이다
+    chosen = compose(client, *map(UUID, ids(first))).json()
+
+    assert [ids(look) for look in chosen] == [ids(first)]
+    assert not {"score", "harmony", "taste"} & keys(chosen + [first])
+
+
+def test_대화가_부위를_정하거나_무엇을_풀지_물을_수_있다(closet: Session) -> None:
+    looks = recommend(closet, pinned=[PANTS], parts=[Category.TOP])
+    assert {tuple(p.attributes.category for p in look) for look in looks} == {
+        (Category.TOP, Category.BOTTOM)
+    }
+    with pytest.raises(CannotCompose) as error:
+        recommend(closet, pinned=[PANTS], parts=[Category.BAG])
+    assert error.value.part is Category.BAG
+    with pytest.raises(CannotCompose) as error:
+        recommend(closet, pinned=[PANTS], budget=30_001)
+    assert error.value.minimum == 110_000
+
+
+def test_행동을_남기지_않는다(client: TestClient, closet: Session) -> None:
+    me = member("a@example.com")
+    assert compose(me, PANTS).status_code == 200
+    assert closet.scalars(select(Action.id)).all() == []

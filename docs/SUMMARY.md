@@ -30,6 +30,7 @@
 
 * [검증 지표](validation/metrics.md)
 * [가상 사용자 실험](validation/virtual-users.md)
+* [코디 조합 실험](validation/outfit-beam.md)
 * [과제 요건 대응](validation/requirements.md)
 
 ## 진행

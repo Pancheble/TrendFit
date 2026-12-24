@@ -1,9 +1,10 @@
 """코디 보기, 저장, 한 번에 담기. 총액은 늘 상품의 지금 가격으로 계산한다."""
 
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Select, delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
@@ -12,8 +13,9 @@ from app.catalog.models import Product
 from app.catalog.router import ProductOut, SizeOut
 from app.db import SessionDep
 from app.order.router import AddLook, Cart, put_look_in_cart
+from app.outfit.compose import PARTS, CannotCompose, recommend
 from app.outfit.models import Outfit, OutfitItem, OutfitSave
-from app.shop.auth import CurrentUser
+from app.shop.auth import CurrentUser, OptionalUser
 from app.shop.router import errors
 
 router = APIRouter(tags=["outfit"])
@@ -29,6 +31,24 @@ class OutfitOut(BaseModel):
     items: list[OutfitProduct]  # 칸은 attributes.category다
     total: int  # 모든 상품
     available_total: int  # 품절을 뺀 합. 한 번에 담으면 이만큼 담긴다
+
+
+class Compose(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # 그대로 둘 상품. 부위마다 하나까지다
+    pinned: Annotated[list[UUID], Field(max_length=len(PARTS))] = []
+    budget: Annotated[int, Field(ge=1)] | None = None  # 고정한 상품까지 더한 총액
+    # 이미 본 상품. 다시 추천할 때 되도록 뺀다
+    seen: Annotated[set[UUID], Field(max_length=500)] = set()
+
+
+class ComposedOut(BaseModel):
+    """지금 만든 코디. 저장해 둔 것이 아니라 이름과 번호가 없다."""
+
+    items: list[OutfitProduct]
+    total: int
+    available_total: int  # 품절을 뺀 합. 고정한 상품은 품절일 수 있다
 
 
 def with_items(query: Select[Outfit]) -> Select[Outfit]:
@@ -61,6 +81,34 @@ def find(session: Session, outfit_id: UUID) -> Outfit:
 def list_outfits(session: SessionDep) -> list[OutfitOut]:
     query = with_items(select(Outfit).order_by(Outfit.position, Outfit.name))
     return [out(outfit) for outfit in session.scalars(query)]
+
+
+@router.post("/outfits/compose", responses=errors(409))
+def compose_outfits(
+    body: Compose, session: SessionDep, user: OptionalUser
+) -> list[ComposedOut]:
+    """고정한 상품은 그대로 두고 나머지 부위를 채운 코디를 좋은 것부터 준다.
+
+    점수는 고르는 데만 쓰고 돌려주지 않는다.
+    """
+    try:
+        looks = recommend(
+            session,
+            user.id if user else None,
+            pinned=body.pinned,
+            budget=body.budget,
+            seen=body.seen,
+        )
+    except CannotCompose as error:
+        raise HTTPException(409, error.message) from None
+    return [
+        ComposedOut(
+            items=[OutfitProduct.model_validate(p) for p in products],
+            total=sum(p.price for p in products),
+            available_total=sum(p.price for p in products if p.stock > 0),
+        )
+        for products in looks
+    ]
 
 
 @router.get("/outfits/{outfit_id}", responses=errors(404))
