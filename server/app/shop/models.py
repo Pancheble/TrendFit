@@ -1,7 +1,8 @@
 from datetime import datetime
+from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, func
+from sqlalchemy import DateTime, ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -77,5 +78,27 @@ class WishlistItem(Base):
         ForeignKey("products.id", ondelete="CASCADE"), primary_key=True
     )
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ConsentKind(StrEnum):
+    BODY = "body"  # 신체 정보
+    PHOTO = "photo"  # 사진
+
+
+class Consent(Base):
+    """언제 어떤 내용에 동의했는지. 문구가 바뀌어도 그때 본 글이 남는다."""
+
+    __tablename__ = "consents"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[ConsentKind] = mapped_column(String)
+    version: Mapped[str]
+    text: Mapped[str]
+    agreed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

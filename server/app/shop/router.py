@@ -22,7 +22,14 @@ from app.shop.auth import (
     start_session,
     verify_password,
 )
-from app.shop.models import BodyMeasurements, LoginAttempt, User, WishlistItem
+from app.shop.consent import require_consent
+from app.shop.models import (
+    BodyMeasurements,
+    ConsentKind,
+    LoginAttempt,
+    User,
+    WishlistItem,
+)
 
 router = APIRouter(tags=["shop"])
 
@@ -138,10 +145,12 @@ def get_measurements(user: CurrentUser, session: SessionDep) -> MyMeasurements:
     return MyMeasurements.model_validate(saved) if saved else MyMeasurements()
 
 
-@router.put("/me/measurements", responses=errors(401))
+# 저장만 동의가 필요하다. 읽기와 지우기는 동의 없이도 된다
+@router.put("/me/measurements", responses=errors(401, 403))
 def put_measurements(
     body: MyMeasurements, user: CurrentUser, session: SessionDep
 ) -> MyMeasurements:
+    require_consent(session, user.id, ConsentKind.BODY)
     values = body.model_dump()
     session.execute(
         insert(BodyMeasurements)
