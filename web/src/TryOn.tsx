@@ -10,11 +10,16 @@ import {
   type Tryon,
 } from "./api/client";
 import { hairLabels, slotLabels } from "./labels";
+import { AddLook, SizeSelect, useLookCart, won } from "./LookCart";
 import { BodyForm, consentOf, PersonPicker, useSetup } from "./TryOnPerson";
 import { HeartButton } from "./wish";
 
 type SlotName = SwapIn["slot"];
-type Wearing = Pick<Tryon["slots"][number], "slot" | "product" | "hair">;
+// 지금 칸의 상품에는 사이즈가 있고 바꾼 뒤에는 없다. 둘에 다 있는 것만 본다
+type Wearing = Pick<
+  NonNullable<Tryon["candidate"]>,
+  "slot" | "product" | "hair"
+>;
 
 const swappable: SlotName[] = ["bottom", "hair", "lip"];
 const chip =
@@ -161,6 +166,17 @@ function Room({ tryon, queryKey }: { tryon: Tryon; queryKey: unknown[] }) {
   const client = useQueryClient();
   const [slot, setSlot] = useState<SlotName>("bottom");
   const { candidate } = tryon;
+  // 담는 것은 지금 모습이다. 고르기 전인 바꾼 뒤는 넣지 않는다
+  const cart = useLookCart({
+    items: tryon.slots.flatMap((s) => (s.product ? [s.product] : [])),
+    storageKey: tryon.id,
+    send: (body) =>
+      api.POST("/api/tryons/{tryon_id}/cart", {
+        params: { path: { tryon_id: tryon.id } },
+        body,
+      }),
+    refresh: "tryon",
+  });
 
   const change = useMutation({
     mutationFn: async (to: Change) => {
@@ -191,6 +207,7 @@ function Room({ tryon, queryKey }: { tryon: Tryon; queryKey: unknown[] }) {
       // 먼저 보낸 조회가 늦게 와서 새 상태를 덮지 않게 한다
       await client.cancelQueries({ queryKey });
       client.setQueryData(queryKey, data);
+      cart.say("");
     },
     onError: () => client.invalidateQueries({ queryKey }),
   });
@@ -343,6 +360,11 @@ function Room({ tryon, queryKey }: { tryon: Tryon; queryKey: unknown[] }) {
             <Row
               key={worn.slot}
               worn={worn}
+              size={
+                worn.product && (
+                  <SizeSelect cart={cart} product={worn.product} />
+                )
+              }
               disabled={busy}
               onLock={() =>
                 change.mutate({
@@ -355,6 +377,24 @@ function Room({ tryon, queryKey }: { tryon: Tryon; queryKey: unknown[] }) {
             />
           ))}
         </ul>
+        <div className="flex flex-col gap-3 pt-3">
+          <p className="text-[15px] text-neutral-600 tabular-nums">
+            총액 <strong>{won(tryon.total)}</strong>
+            {cart.soldOut.length > 0 &&
+              ` · 품절 빼고 ${won(tryon.available_total)}`}
+          </p>
+          {candidate && (
+            <p className="text-sm text-neutral-600">
+              바꾼 뒤는 고르기 전에는 담기지 않아요
+            </p>
+          )}
+          <AddLook
+            cart={cart}
+            label="이 코디 담기"
+            availableTotal={tryon.available_total}
+            disabled={busy}
+          />
+        </div>
       </section>
     </div>
   );
@@ -401,10 +441,12 @@ function Panel({
 
 function Row({
   worn,
+  size,
   disabled,
   onLock,
 }: {
   worn: Tryon["slots"][number];
+  size: ReactNode;
   disabled: boolean;
   onLock: () => void;
 }) {
@@ -419,12 +461,12 @@ function Row({
           className="h-18 w-15 flex-none rounded-md bg-[#e6e9ee] object-cover"
         />
       )}
-      <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col items-start">
         <p className="text-[13px] font-bold">{name}</p>
         {product ? (
           <Link
             to={`/products/${product.id}`}
-            className="block truncate text-sm text-neutral-700"
+            className="max-w-full truncate text-sm text-neutral-700"
           >
             {product.name}
           </Link>
@@ -433,6 +475,10 @@ function Row({
             {hair ? hairLabels[hair] : "아직 안 골랐어요"}
           </p>
         )}
+        {product && (
+          <p className="text-sm font-bold tabular-nums">{won(product.price)}</p>
+        )}
+        {size}
       </div>
       {product && (
         <HeartButton

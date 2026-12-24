@@ -86,3 +86,29 @@ def test_잘못된_치수는_거절하고_보낸_값을_돌려주거나_남기�
     assert response.status_code == 422
     assert "98765" not in response.text + caplog.text
     assert a.get(URL).json() == EMPTY
+
+
+def test_둘레만_지우면_키와_몸무게와_신발은_남고_지운_값은_DB에_없다(
+    session: Session,
+) -> None:
+    a, b = member("a@example.com"), member("b@example.com")
+    body = {"height_cm": 163, "weight_kg": 52, "shoe_mm": 240}
+    for browser in (a, b):
+        agree(browser)
+        assert browser.put(URL, json={"chest": 96, "waist": 78}).status_code == 200
+        assert browser.put("/api/me/body-profile", json=body).status_code == 200
+
+    assert a.delete(URL, params={"keep_body": True}).status_code == 204
+
+    assert a.get(URL).json() == EMPTY
+    assert a.get("/api/me/tryon-setup").json()["body"] == body
+    rows = session.execute(
+        select(BodyMeasurements.chest, BodyMeasurements.waist)
+        .join(User, User.id == BodyMeasurements.user_id)
+        .where(User.email == "a@example.com")
+    ).all()
+    assert rows == [(None, None)]
+    assert b.get(URL).json()["chest"] == 96
+
+    assert a.delete(URL).status_code == 204
+    assert a.get("/api/me/tryon-setup").json()["body"] is None
