@@ -11,3 +11,6 @@ export const api = createClient<paths>({
 export type Me = components["schemas"]["Me"];
 export type Product = components["schemas"]["ProductOut"];
 export type Attributes = components["schemas"]["Attributes"];
+export type ListQuery = NonNullable<
+  paths["/api/products"]["get"]["parameters"]["query"]
+>;

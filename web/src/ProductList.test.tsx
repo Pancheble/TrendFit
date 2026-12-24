@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { MemoryRouter, useLocation } from "react-router";
 import type { Product } from "./api/client";
 import { ProductList } from "./ProductList";
 
@@ -9,17 +10,35 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderWith(response: Response) {
-  vi.stubGlobal("fetch", async () => response);
+/** 서버를 흉내 내고, 화면이 부른 주소를 모은다 */
+function renderAt(url: string, respond: () => Response) {
+  const requests: URLSearchParams[] = [];
+  const at = { url: "" };
+  vi.stubGlobal("fetch", async (request: Request) => {
+    requests.push(new URL(request.url).searchParams);
+    return respond();
+  });
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  function Spy() {
+    const location = useLocation();
+    at.url = location.pathname + location.search;
+    return null;
+  }
   render(
     <QueryClientProvider client={client}>
-      <ProductList />
+      <MemoryRouter initialEntries={[url]}>
+        <ProductList />
+        <Spy />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { requests, at };
 }
+
+const list = (items: Product[]) => () =>
+  Response.json({ items, total: items.length, brands: ["테스터랩"] });
 
 // 계약이 바뀌면 이 상품도 타입 검사에서 걸린다
 const lip: Product = {
@@ -39,23 +58,75 @@ const lip: Product = {
     materials: [],
     moods: ["romantic"],
   },
+  stock: 3,
 };
 
-test("상품의 이름, 가격, 아는 속성만 보인다", async () => {
-  renderWith(Response.json({ items: [lip] }));
+test("상품의 이름, 가격, 할인율, 남은 수량이 보이고 상세로 간다", async () => {
+  renderAt("/products", list([lip]));
 
   expect(await screen.findByRole("heading", { name: "벨벳 립" })).toBeTruthy();
   expect(screen.getByText("18,000원")).toBeTruthy();
   expect(screen.getByText("20,000원")).toBeTruthy();
-  expect(screen.getByText("테스터랩")).toBeTruthy();
-  expect(screen.getByText("가상 입점사 상품")).toBeTruthy();
+  expect(screen.getByText("10%")).toBeTruthy();
+  expect(screen.getByText("남은 수량 3")).toBeTruthy();
   expect(
-    screen.getAllByRole("definition").map((row) => row.textContent),
-  ).toEqual(["립", "빨강", "로맨틱"]);
+    screen.getByRole("link", { name: /벨벳 립/ }).getAttribute("href"),
+  ).toBe(`/products/${lip.id}`);
+});
+
+test("주소의 조건으로 부르고, 고른 조건은 주소에 남는다", async () => {
+  const { requests, at } = renderAt(
+    "/products?category=lip&color=red&min_price=50000&sort=discount",
+    list([lip]),
+  );
+  await screen.findByRole("heading", { name: "벨벳 립" });
+
+  expect(Object.fromEntries(requests[0]!)).toEqual({
+    category: "lip",
+    color: "red",
+    min_price: "50000",
+    sort: "discount",
+    sale: "false",
+    offset: "0",
+  });
+  fireEvent.click(screen.getByRole("button", { name: "품절 빼기" }));
+  expect(at.url).toContain("in_stock=true");
+  fireEvent.change(screen.getByRole("combobox"), {
+    target: { value: "price_asc" },
+  });
+  expect(at.url).toContain("sort=price_asc");
+});
+
+test("맞는 상품이 없으면 필터를 풀 수 있다. 정렬은 남는다", async () => {
+  const { at } = renderAt(
+    "/products?category=top&color=red&sort=discount",
+    list([]),
+  );
+
+  fireEvent.click(
+    await screen.findByRole("button", { name: "필터 모두 풀기" }),
+  );
+  expect(at.url).toBe("/products?sort=discount");
+});
+
+test("주소의 모르는 값은 버린다", async () => {
+  const { requests } = renderAt(
+    "/products?category=hat&sort=x&max_price=abc",
+    list([lip]),
+  );
+  await screen.findByRole("heading", { name: "벨벳 립" });
+
+  expect(Object.fromEntries(requests[0]!)).toEqual({
+    sort: "popular",
+    sale: "false",
+    offset: "0",
+  });
 });
 
 test("서버가 실패하면 알리고 다시 불러올 수 있다", async () => {
-  renderWith(Response.json({ detail: "error" }, { status: 500 }));
+  renderAt("/products", () =>
+    Response.json({ detail: "error" }, { status: 500 }),
+  );
 
   expect((await screen.findByRole("alert")).textContent).toContain(
     "상품을 불러오지 못했어요",

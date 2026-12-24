@@ -27,7 +27,7 @@ export function Account() {
   if (me.data === undefined) return null;
 
   return (
-    <header className="mx-auto flex max-w-5xl flex-col items-end px-4 pt-4 text-sm text-neutral-900">
+    <div className="flex flex-col items-end pb-1 text-sm">
       {me.data ? (
         <p className="flex items-center gap-3">
           {me.data.email}
@@ -52,7 +52,7 @@ export function Account() {
       )}
       {logout.isError && <p role="alert">로그아웃하지 못했어요.</p>}
       {open && !me.data && <LoginForm onDone={() => setOpen(false)} />}
-    </header>
+    </div>
   );
 }
 

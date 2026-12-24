@@ -104,6 +104,10 @@ class Product(Base):
         order_by="ProductSize.position", cascade="all, delete-orphan"
     )
 
+    @property
+    def stock(self) -> int:
+        return sum(size.stock for size in self.sizes)
+
 
 class ProductSize(Base):
     """사이즈별 재고와 실측. 화장품처럼 사이즈가 없는 상품도 한 줄을 갖는다."""
