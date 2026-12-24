@@ -1,3 +1,4 @@
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any
 from uuid import UUID
@@ -12,6 +13,7 @@ from app.catalog.models import Measurements, Product, ProductSize, Seller
 from app.contract import Attributes, Category, ColorName, ProductKind
 from app.db import SessionDep
 from app.reco.log import record_view
+from app.reco.models import Ranking, RankingRun
 from app.shop.auth import OptionalUser
 
 router = APIRouter(prefix="/products", tags=["catalog"])
@@ -37,10 +39,11 @@ class ProductList(BaseModel):
     items: list[ProductOut]
     total: int  # 조건에 맞는 상품 수
     brands: list[str]  # 브랜드 말고 다른 조건 중 카테고리, 세일에 맞는 브랜드
+    ranked_at: datetime | None  # 랭킹을 마지막으로 만든 때. 한 번도 없으면 null
 
 
 class Sort(StrEnum):
-    # ponytail: 랭킹이 아직 없어 인기순은 최신순과 같다. 랭킹이 생기면 바꾼다
+    # 랭킹 순서. 점수가 없는 상품은 뒤에 최신순으로 온다
     POPULAR = "popular"
     NEW = "new"
     PRICE_ASC = "price_asc"
@@ -48,7 +51,7 @@ class Sort(StrEnum):
 
 
 ORDER: dict[Sort, tuple[ColumnElement[Any], ...]] = {
-    Sort.POPULAR: (),
+    Sort.POPULAR: (Ranking.score.desc().nulls_last(),),
     Sort.NEW: (),
     Sort.PRICE_ASC: (Product.price.asc(),),
     Sort.DISCOUNT: (
@@ -81,6 +84,7 @@ def list_products(
     max_price: Annotated[int | None, Query(ge=0)] = None,
     in_stock: bool = False,
     sale: bool = False,
+    ranked: bool = False,  # 랭킹에 든 상품만
     sort: Sort = Sort.POPULAR,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ProductList:
@@ -102,9 +106,12 @@ def list_products(
         filters.append(Product.price <= max_price)
     if in_stock:
         filters.append(Product.sizes.any(ProductSize.stock > 0))
+    if ranked:
+        filters.append(Product.id.in_(select(Ranking.product_id)))
 
     products = session.scalars(
         select(Product)
+        .outerjoin(Ranking, Ranking.product_id == Product.id)
         .where(*filters)
         .options(selectinload(Product.sizes))
         .order_by(*ORDER[sort], Product.created_at.desc(), Product.id)
@@ -118,10 +125,12 @@ def list_products(
         .distinct()
         .order_by(Product.brand)
     )
+    run = session.get(RankingRun, 1)
     return ProductList(
         items=[ProductOut.model_validate(p) for p in products],
         total=total or 0,
         brands=[b for b in brands if b is not None],
+        ranked_at=run.computed_at if run else None,
     )
 
 

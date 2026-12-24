@@ -311,7 +311,7 @@ export const navCategories = [
 const outlineButton =
   "h-12 rounded-lg border border-neutral-300 px-5 text-[15px] font-bold";
 
-function Chips({
+export function Chips({
   label,
   className = "",
   children,
@@ -331,7 +331,7 @@ function Chips({
   );
 }
 
-function Chip({
+export function Chip({
   pressed,
   onClick,
   children,
@@ -355,14 +355,30 @@ function Chip({
 const badge =
   "rounded bg-neutral-100 px-1.5 py-1 text-[11px] leading-none font-semibold text-neutral-600";
 
-export function ProductCard({ product }: { product: Product }) {
+export function ProductCard({
+  product,
+  rank,
+  className = "",
+  imageClassName = "aspect-[5/6]",
+}: {
+  product: Product;
+  rank?: number;
+  className?: string;
+  imageClassName?: string;
+}) {
   const { list_price, price, stock } = product;
   const rate =
     list_price && list_price > price
       ? Math.round((1 - price / list_price) * 100)
       : 0;
   return (
-    <li className="relative min-w-0">
+    <li className={`relative min-w-0 ${className}`}>
+      {rank && (
+        <span className="pointer-events-none absolute top-0 left-0 z-[1] grid h-7 min-w-7 place-items-center bg-neutral-900 px-1.5 text-sm font-bold text-white">
+          {rank}
+          <span className="sr-only">위</span>
+        </span>
+      )}
       {/* 사진 위에 얹지만 링크 안에 버튼을 넣지 않는다 */}
       <HeartButton
         id={product.id}
@@ -370,7 +386,7 @@ export function ProductCard({ product }: { product: Product }) {
         className="absolute top-0 right-0 z-[1] size-11"
       />
       <Link to={`/products/${product.id}`} className="block hover:opacity-80">
-        <div className="aspect-[5/6] overflow-hidden bg-[#e6e9ee]">
+        <div className={`overflow-hidden bg-[#e6e9ee] ${imageClassName}`}>
           {product.image_url && (
             <img
               src={product.image_url}

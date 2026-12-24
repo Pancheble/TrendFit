@@ -463,6 +463,8 @@ export interface components {
             total: number;
             /** Brands */
             brands: string[];
+            /** Ranked At */
+            ranked_at: string | null;
         };
         /** ProductOut */
         ProductOut: {
@@ -541,6 +543,7 @@ export interface operations {
                 max_price?: number | null;
                 in_stock?: boolean;
                 sale?: boolean;
+                ranked?: boolean;
                 sort?: components["schemas"]["Sort"];
                 offset?: number;
             };
