@@ -56,15 +56,15 @@ docker compose exec server uv run python -m app.reco.ranking
 
 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 1시간마다 부른다.
 
-### 칸별 취향
+### 칸별 취향과 개인화 홈
 
-행동 기록에서 칸마다 속성 취향을 배우는 배치도 띄울 때 한 번 돌고, 그 뒤 10분마다 돈다. 바로 반영하려면 손으로 돌린다. 인기 쪽 점수는 랭킹에서 가져오니 랭킹을 먼저 돌린다.
+행동 기록에서 칸마다 속성 취향을 배우고 홈을 만들어 두는 배치도 띄울 때 한 번 돌고, 그 뒤 10분마다 돈다. 홈은 저장·찜·구매가 있던 사람만 다시 만든다. 바로 반영하려면 손으로 돌린다. 인기 쪽 점수는 랭킹에서 가져오니 랭킹을 먼저 돌린다.
 
 ```bash
-docker compose exec server uv run python -m app.reco.preference
+docker compose exec server uv run python -m app.reco.home
 ```
 
-식과 시작값은 `server/app/reco/preference.py` 맨 위에 있고, 다른 모듈은 `load`로 읽는다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 10분마다 부른다.
+취향의 식과 시작값은 `server/app/reco/preference.py` 맨 위에 있고, 다른 모듈은 `load`로 읽는다. 상품 순서의 식은 `server/app/reco/home.py` 맨 위에 있다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 10분마다 부른다.
 
 ### 가상 사용자 실험
 

@@ -27,6 +27,7 @@ from app.shop.models import (
     BodyMeasurements,
     ConsentKind,
     LoginAttempt,
+    SkinType,
     User,
     WishlistItem,
 )
@@ -165,13 +166,60 @@ def put_measurements(
 def delete_measurements(
     user: CurrentUser, session: SessionDep, keep_body: bool = False
 ) -> None:
-    """keep_body면 상품 화면의 치수(cm)만 지운다. 키, 몸무게, 신발은 남긴다."""
-    mine = BodyMeasurements.user_id == user.id
-    if keep_body:
-        empty = dict.fromkeys(MyMeasurements.model_fields)
-        session.execute(update(BodyMeasurements).where(mine).values(empty))
-    else:
-        session.execute(delete(BodyMeasurements).where(mine))
+    """keep_body면 상품 화면의 치수(cm)만 지운다. 키, 몸무게, 신발은 남긴다.
+
+    피부 타입은 치수가 아니라서 어느 쪽이든 남긴다. DELETE /me/skin-type이 지운다.
+    """
+    empty = dict.fromkeys(MyMeasurements.model_fields)
+    if not keep_body:
+        empty |= dict.fromkeys(("height_cm", "weight_kg", "shoe_mm"))
+    session.execute(
+        update(BodyMeasurements)
+        .where(BodyMeasurements.user_id == user.id)
+        .values(empty)
+    )
+    session.commit()
+
+
+class MySkinType(BaseModel):
+    skin_type: SkinType | None  # null이면 고르지 않았다
+
+
+class PickSkinType(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    skin_type: SkinType
+
+
+# 피부 타입. 치수와 같은 신체 정보라 저장만 동의가 필요하다
+@router.get("/me/skin-type", responses=errors(401))
+def get_skin_type(user: CurrentUser, session: SessionDep) -> MySkinType:
+    saved = session.get(BodyMeasurements, user.id)
+    return MySkinType(skin_type=saved.skin_type if saved else None)
+
+
+@router.put("/me/skin-type", responses=errors(401, 403))
+def put_skin_type(
+    body: PickSkinType, user: CurrentUser, session: SessionDep
+) -> MySkinType:
+    require_consent(session, user.id, ConsentKind.BODY)
+    values = body.model_dump()
+    session.execute(
+        insert(BodyMeasurements)
+        .values(user_id=user.id, **values)
+        .on_conflict_do_update(index_elements=["user_id"], set_=values)
+    )
+    session.commit()
+    return MySkinType(skin_type=body.skin_type)
+
+
+@router.delete("/me/skin-type", status_code=204, responses=errors(401))
+def delete_skin_type(user: CurrentUser, session: SessionDep) -> None:
+    session.execute(
+        update(BodyMeasurements)
+        .where(BodyMeasurements.user_id == user.id)
+        .values(skin_type=None)
+    )
     session.commit()
 
 

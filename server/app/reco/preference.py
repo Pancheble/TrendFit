@@ -11,16 +11,17 @@
 - 칸을 A에서 B로 바꾸고 남기면 둘이 다른 속성만 B는 고른 쪽, A는 버린 쪽이다.
 - 같이 남아 있던 칸(kept)은 관심이 없어 안 건드린 것일 수 있어 쓰지 않는다.
 - 모르는 속성과 지워진 상품은 추측하지 않고 건너뛴다.
+- 사용자가 지운 근거는 처음부터 없던 것처럼 건너뛴다. 지운 뒤에 한 행동은 다시 센다.
 """
 
 from collections import defaultdict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime
 from math import fsum
 from typing import Any, NamedTuple
 from uuid import UUID
 
-from sqlalchemy import delete, insert, select, text
+from sqlalchemy import delete, insert, select, text, true
 from sqlalchemy.orm import Session
 
 import app.shop.models  # noqa: F401  명령으로 따로 돌 때도 users 외래 키를 알게 한다
@@ -28,7 +29,7 @@ from app.catalog.models import Product
 from app.contract import Attributes, ProductKind
 from app.db import get_engine
 from app.reco.log import Slot
-from app.reco.models import Action, ActionKind, Ranking, SlotPreference
+from app.reco.models import Action, ActionKind, Forgotten, Ranking, SlotPreference
 
 # 정한 시작값이다. 가상 사용자 실험(#61)에서 바꿀 만한 차이가 없어 그대로 뒀다
 # (docs/validation/virtual-users.md)
@@ -78,10 +79,21 @@ class Taste(NamedTuple):
     confidence: float
 
 
+class Source(NamedTuple):
+    """근거가 된 행동. 화면에 보이고, key로 지운다."""
+
+    key: str  # product:<상품 ID>, swap:<swap_id>
+    kind: ActionKind
+    at: datetime
+    after: str  # 고른 상품 ID나 헤어 스타일
+    before: str | None = None  # 칸 바꾸기에서 버린 것
+
+
 class Evidence(NamedTuple):
     weight: float
     chosen: frozenset[str]
     dropped: frozenset[str]
+    source: Source
 
 
 def features(attributes: Attributes) -> Features:
@@ -127,10 +139,37 @@ def decay(at: datetime, today: date, half_life_days: float) -> float:
     return float(0.5 ** (days / half_life_days))
 
 
+def forgotten_at(
+    session: Session, users: Collection[UUID] | None = None
+) -> dict[tuple[UUID, str], datetime]:
+    """(사람, 근거) → 지운 때. users를 주면 그 사람들만 읽는다."""
+    return {
+        (row.user_id, row.source): row.forgotten_at
+        for row in session.scalars(
+            select(Forgotten).where(
+                Forgotten.user_id.in_(users) if users is not None else true()
+            )
+        )
+    }
+
+
 def evidence(
-    session: Session, today: date, settings: Settings = DEFAULTS
+    session: Session,
+    today: date,
+    settings: Settings = DEFAULTS,
+    users: Collection[UUID] | None = None,
+    with_forgotten: bool = False,
 ) -> Iterator[tuple[UUID, str, str, Evidence]]:
-    """행동 원본을 (사람, 칸, 속성, 근거)로 바꾼다."""
+    """행동 원본을 (사람, 칸, 속성, 근거)로 바꾼다. users를 주면 그 사람들만 읽는다.
+
+    with_forgotten이면 사용자가 지운 근거도 돌려준다.
+    """
+    forgotten = {} if with_forgotten else forgotten_at(session, users)
+
+    def kept(user_id: UUID, key: str, at: datetime) -> bool:
+        gone = forgotten.get((user_id, key))
+        return gone is None or at > gone
+
     signals: dict[tuple[Any, ...], datetime] = {}  # 취소하지 않은 신호 → 마지막 때
     swaps: list[tuple[UUID, dict[str, Any], datetime]] = []
     not_taste: set[tuple[UUID, str]] = set()
@@ -143,6 +182,7 @@ def evidence(
             Action.detail,
             Action.created_at,
         )
+        .where(Action.user_id.in_(users) if users is not None else true())
         .order_by(Action.id)
         .execution_options(yield_per=1000)
     ):
@@ -159,26 +199,37 @@ def evidence(
             else:
                 signals.pop(key, None)
 
+    read = select(Product.id, Product.attributes).where(
+        Product.kind != ProductKind.SYNTHETIC
+    )
+    if users is not None:
+        # 몇 사람만 볼 때 상품을 모두 읽지 않는다
+        touched = {product_id for _, product_id, *_ in signals}
+        for _, detail, _ in swaps:
+            if detail["slot"] != Slot.HAIR:
+                touched |= {UUID(v) for v in (detail["before"], detail["after"]) if v}
+        read = read.where(Product.id.in_(touched))
     products = {
         product_id: (str(attributes.category), features(attributes))
-        for product_id, attributes in session.execute(
-            select(Product.id, Product.attributes).where(
-                Product.kind != ProductKind.SYNTHETIC
-            )
-        )
+        for product_id, attributes in session.execute(read)
     }
 
     # 여러 번 눌러도 한 사람은 상품 하나에 가장 센 신호 하나만 센다
-    strongest: defaultdict[tuple[UUID, UUID], float] = defaultdict(float)
+    strongest: dict[tuple[UUID, UUID], tuple[float, Source]] = {}
     for (user_id, product_id, signal, *_), at in signals.items():
+        source = Source(f"product:{product_id}", signal, at, str(product_id))
+        if not kept(user_id, source.key, at):
+            continue
         pair = (user_id, product_id)
         weight = settings.strength[signal] * decay(at, today, settings.half_life_days)
-        strongest[pair] = max(strongest[pair], weight)
-    for (user_id, product_id), weight in strongest.items():
+        if pair not in strongest or weight > strongest[pair][0]:
+            strongest[pair] = weight, source
+    for (user_id, product_id), (weight, source) in strongest.items():
         slot, chosen = products.get(product_id, ("", {}))
         if slot in SLOTS:
             for attribute, values in chosen.items():
-                yield user_id, slot, attribute, Evidence(weight, values, frozenset())
+                found = Evidence(weight, values, frozenset(), source)
+                yield user_id, slot, attribute, found
 
     def worn(slot: str, value: str) -> Features:
         if slot == Slot.HAIR:
@@ -186,9 +237,11 @@ def evidence(
         return products.get(UUID(value), ("", {}))[1]
 
     for user_id, detail, at in swaps:
-        if (user_id, detail["swap_id"]) in not_taste:
+        swap = f"swap:{detail['swap_id']}"
+        if (user_id, detail["swap_id"]) in not_taste or not kept(user_id, swap, at):
             continue
         slot, before = detail["slot"], detail["before"]
+        source = Source(swap, ActionKind.SWAP, at, detail["after"], before)
         old = None if before is None else worn(slot, before)
         weight = settings.swap_strength * decay(at, today, settings.half_life_days)
         for attribute, new in worn(slot, detail["after"]).items():
@@ -196,7 +249,8 @@ def evidence(
             gone = frozenset[str]() if old is None else old.get(attribute)
             if gone is None or gone == new:
                 continue
-            yield user_id, slot, attribute, Evidence(weight, new - gone, gone - new)
+            found = Evidence(weight, new - gone, gone - new, source)
+            yield user_id, slot, attribute, found
 
 
 def learn(
