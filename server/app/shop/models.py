@@ -40,3 +40,21 @@ class LoginAttempt(Base):
     email: Mapped[str] = mapped_column(primary_key=True)
     attempts: Mapped[int]
     since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class BodyMeasurements(Base):
+    """내 치수(cm). 개인 정보라 본인만 읽고 쓰고, 로그에 남기지 않는다.
+
+    어깨너비만 너비이고 나머지는 둘레다. 모르는 부위는 null이다.
+    """
+
+    __tablename__ = "body_measurements"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    shoulder: Mapped[float | None]
+    chest: Mapped[float | None]
+    waist: Mapped[float | None]
+    hip: Mapped[float | None]
+    thigh: Mapped[float | None]

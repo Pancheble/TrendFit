@@ -2,13 +2,13 @@ from enum import StrEnum
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import ColumnElement, func, select, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import selectinload
 
-from app.catalog.models import Product, ProductSize
+from app.catalog.models import Measurements, Product, ProductSize, Seller
 from app.contract import Attributes, Category, ColorName, ProductKind
 from app.db import SessionDep
 
@@ -53,6 +53,20 @@ ORDER: dict[Sort, tuple[ColumnElement[Any], ...]] = {
         func.coalesce(1 - Product.price * 1.0 / Product.list_price, 0).desc(),
     ),
 }
+
+
+class SizeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    size: str
+    stock: int
+    measurements: Measurements | None
+
+
+class ProductDetail(ProductOut):
+    description: str
+    seller_name: str | None
+    sizes: list[SizeOut]
 
 
 @router.get("")
@@ -106,4 +120,18 @@ def list_products(
         items=[ProductOut.model_validate(p) for p in products],
         total=total or 0,
         brands=[b for b in brands if b is not None],
+    )
+
+
+@router.get("/{product_id}", responses={404: {"description": "없는 상품"}})
+def get_product(product_id: UUID, session: SessionDep) -> ProductDetail:
+    product = session.get(Product, product_id)
+    if product is None or product.kind == ProductKind.SYNTHETIC:
+        raise HTTPException(404, "없는 상품이에요")
+    seller = product.seller_id and session.get(Seller, product.seller_id)
+    return ProductDetail(
+        **ProductOut.model_validate(product).model_dump(),
+        description=product.description,
+        seller_name=seller.name if seller else None,
+        sizes=[SizeOut.model_validate(s) for s in product.sizes],
     )

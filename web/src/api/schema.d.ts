@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/products/{product_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Product */
+        get: operations["get_product_api_products__product_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/signup": {
         parameters: {
             query?: never;
@@ -84,6 +101,25 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/measurements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Measurements */
+        get: operations["get_measurements_api_me_measurements_get"];
+        /** Put Measurements */
+        put: operations["put_measurements_api_me_measurements_put"];
+        post?: never;
+        /** Delete Measurements */
+        delete: operations["delete_measurements_api_me_measurements_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -183,15 +219,83 @@ export interface components {
             email: string;
         };
         /**
+         * Measurements
+         * @description 옷을 평평하게 놓고 잰 실측(cm). 가슴·허리·엉덩이·허벅지는 단면이다.
+         *
+         *     해당 없는 부위는 null이다.
+         */
+        Measurements: {
+            /** Length */
+            length?: number | null;
+            /** Shoulder */
+            shoulder?: number | null;
+            /** Chest */
+            chest?: number | null;
+            /** Sleeve */
+            sleeve?: number | null;
+            /** Waist */
+            waist?: number | null;
+            /** Hip */
+            hip?: number | null;
+            /** Thigh */
+            thigh?: number | null;
+            /** Rise */
+            rise?: number | null;
+        };
+        /**
          * Mood
          * @enum {string}
          */
         Mood: "minimal" | "casual" | "street" | "formal" | "romantic" | "sporty" | "vintage";
         /**
+         * MyMeasurements
+         * @description 내 치수(cm). 어깨너비만 너비이고 나머지는 둘레다.
+         */
+        MyMeasurements: {
+            /** Shoulder */
+            shoulder?: number | null;
+            /** Chest */
+            chest?: number | null;
+            /** Waist */
+            waist?: number | null;
+            /** Hip */
+            hip?: number | null;
+            /** Thigh */
+            thigh?: number | null;
+        };
+        /**
          * Pattern
          * @enum {string}
          */
         Pattern: "solid" | "stripe" | "check" | "dot" | "floral" | "graphic";
+        /** ProductDetail */
+        ProductDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["ProductKind"];
+            /** Name */
+            name: string;
+            /** Price */
+            price: number;
+            /** List Price */
+            list_price: number | null;
+            /** Brand */
+            brand: string | null;
+            /** Image Url */
+            image_url: string | null;
+            attributes: components["schemas"]["Attributes"];
+            /** Stock */
+            stock: number;
+            /** Description */
+            description: string;
+            /** Seller Name */
+            seller_name: string | null;
+            /** Sizes */
+            sizes: components["schemas"]["SizeOut"][];
+        };
         /**
          * ProductKind
          * @description 상품의 출처. 세 종류의 수를 섞어 말하지 않는다(GLOSSARY.md).
@@ -238,6 +342,14 @@ export interface components {
              * Format: password
              */
             password: string;
+        };
+        /** SizeOut */
+        SizeOut: {
+            /** Size */
+            size: string;
+            /** Stock */
+            stock: number;
+            measurements: components["schemas"]["Measurements"] | null;
         };
         /**
          * Sort
@@ -293,6 +405,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProductList"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_product_api_products__product_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductDetail"];
+                };
+            };
+            /** @description 없는 상품 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -450,6 +600,128 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Me"];
                 };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_measurements_api_me_measurements_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyMeasurements"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_measurements_api_me_measurements_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyMeasurements"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyMeasurements"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_measurements_api_me_measurements_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unauthorized */
             401: {
