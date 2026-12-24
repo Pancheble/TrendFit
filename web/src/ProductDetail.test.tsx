@@ -75,3 +75,57 @@ test("품절은 못 고르고, 치수가 없어도 고를 수 있고, 넣으면 
   // 로그인하지 않은 사람의 치수는 서버로 가지 않는다
   expect(sent.filter((line) => line.includes("measurements"))).toEqual([]);
 });
+
+test("로그인한 사람은 동의해야 치수를 저장한다", async () => {
+  const sent: [string, unknown][] = [];
+  vi.stubGlobal("fetch", async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    if (request.method !== "GET") {
+      sent.push([path, await request.json()]);
+      return path === "/api/me/consents"
+        ? new Response(null, { status: 204 })
+        : Response.json({});
+    }
+    if (path === "/api/me")
+      return Response.json({ id: "1", email: "a@example.com" });
+    if (path === "/api/me/tryon-setup")
+      return Response.json({
+        consents: [
+          {
+            kind: "body",
+            version: "2",
+            text: "둘레를 저장해요",
+            agreed: false,
+          },
+        ],
+      });
+    if (path === "/api/me/wishlist") return Response.json([]);
+    if (path === "/api/me/measurements") return Response.json({});
+    return Response.json(jacket);
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[`/products/${jacket.id}`]}>
+        <Routes>
+          <Route path="/products/:id" element={<ProductDetail />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "사이즈" }));
+  fireEvent.change(await screen.findByLabelText("가슴둘레"), {
+    target: { value: "96" },
+  });
+  const save = screen.getByRole("button", { name: "저장하고 비교하기" });
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(save);
+
+  await vi.waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent.map(([path]) => path)).toEqual([
+    "/api/me/consents",
+    "/api/me/measurements",
+  ]);
+  expect(sent[0]![1]).toEqual({ kind: "body", version: "2" });
+});

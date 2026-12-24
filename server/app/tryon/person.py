@@ -6,7 +6,6 @@
 
 from datetime import datetime
 from typing import Annotated
-from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,32 +15,13 @@ from sqlalchemy.orm import Session
 
 from app.db import SessionDep
 from app.shop.auth import CurrentUser
-from app.shop.models import BodyMeasurements, User
+from app.shop.consent import CONSENTS, agreed, require_consent
+from app.shop.models import BodyMeasurements, Consent, ConsentKind, User
 from app.shop.router import errors
 from app.tryon import storage
-from app.tryon.models import Consent, ConsentKind, Person, Photo
+from app.tryon.models import Person, Photo
 
 router = APIRouter(prefix="/me", tags=["tryon"])
-
-# 문구를 바꾸면 version도 바꾼다. 그러면 다시 동의를 받는다
-CONSENTS = {
-    ConsentKind.BODY: (
-        "2026-12-24",
-        (
-            "키, 몸무게, 신발 사이즈를 입어 보기에 쓰려고 저장해요. "
-            "나만 볼 수 있고 언제든 지울 수 있어요."
-        ),
-    ),
-    ConsentKind.PHOTO: (
-        "2026-12-24",
-        (
-            "올린 사진과 그 사진으로 만든 이미지는 암호화해 저장하고 나만 볼 수 있어요. "
-            "30일 동안 보관한 뒤 자동으로 지우고, 그 전에도 바로 지울 수 있어요. "
-            "이미지를 만들 때는 편집할 사진을 외부 AI 서비스로 보내요. "
-            "보낸 사진을 학습에 쓰는 서비스는 고르지 않아요."
-        ),
-    ),
-}
 
 
 class ConsentOut(BaseModel):
@@ -71,26 +51,6 @@ class Setup(BaseModel):
     body: BodyProfile | None  # null이면 아직 안 받았다
     person: Person | None  # 입어 보기에 쓸 모습. null이면 아직 안 골랐다
     photo_expires_at: datetime | None  # null이면 올린 사진이 없다
-
-
-def agreed(session: Session, user_id: UUID, kind: ConsentKind) -> bool:
-    return (
-        session.scalar(
-            select(Consent.id)
-            .where(
-                Consent.user_id == user_id,
-                Consent.kind == kind,
-                Consent.version == CONSENTS[kind][0],
-            )
-            .limit(1)
-        )
-        is not None
-    )
-
-
-def require_consent(session: Session, user_id: UUID, kind: ConsentKind) -> None:
-    if not agreed(session, user_id, kind):
-        raise HTTPException(403, "먼저 동의해 주세요")
 
 
 def chosen(session: Session, user: User) -> tuple[Person | None, Photo | None]:

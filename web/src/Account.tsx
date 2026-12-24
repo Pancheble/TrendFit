@@ -56,7 +56,8 @@ export function Account() {
   );
 }
 
-const buttonStyle = "rounded border border-neutral-400 px-3 py-1.5";
+const buttonStyle =
+  "rounded border border-neutral-400 px-2 py-1.5 whitespace-nowrap md:px-3";
 const inputStyle = "mt-1 w-full rounded border border-neutral-400 px-2 py-1.5";
 
 function LoginForm({ onDone }: { onDone: () => void }) {
@@ -119,10 +120,10 @@ function LoginForm({ onDone }: { onDone: () => void }) {
         />
       </label>
       {submit.isError && <p role="alert">{submit.error.message}</p>}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
-          className="underline"
+          className="whitespace-nowrap underline"
           onClick={() => {
             setSignup(!signup);
             submit.reset();

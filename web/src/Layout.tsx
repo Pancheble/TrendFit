@@ -31,10 +31,10 @@ export function Layout() {
   return (
     <div className="text-[#16171b]">
       <header className="border-b border-neutral-200">
-        <div className="mx-auto flex max-w-[1080px] items-start justify-between gap-3 px-4 pt-3">
+        <div className="mx-auto flex max-w-[1080px] items-start justify-between gap-2 px-3 pt-3 min-[360px]:gap-3 min-[360px]:px-4">
           <Link
             to="/products"
-            className="text-2xl font-extrabold tracking-tight"
+            className="text-xl font-extrabold tracking-tight min-[360px]:text-2xl"
           >
             TrendFit
           </Link>

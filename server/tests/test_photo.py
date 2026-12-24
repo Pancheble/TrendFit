@@ -13,9 +13,10 @@ from sqlalchemy.orm import Session
 from test_cart import member
 from test_tryon import LIP, OUTFIT, SKIRT, decide, edits, me, start, swap, work
 
+from app.shop.models import Consent
 from app.tryon import cleanup, worker
 from app.tryon.editor import Look
-from app.tryon.models import Consent, Photo, TryonJob
+from app.tryon.models import Photo, TryonJob
 
 __all__ = ["me"]  # 코디와 회원을 준비하는 fixture
 
