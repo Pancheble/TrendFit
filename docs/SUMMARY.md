@@ -21,6 +21,7 @@
 * [화장품 성분 추천](tech/cosmetics.md)
 * [데이터 파이프라인](tech/data-pipeline.md)
 * [상품 공급처와 데이터 이용 조건](tech/data-sources.md)
+* [SNS 수집 경로](tech/sns-sources.md)
 * [트렌드 알고리즘](tech/trend.md)
 * [기술 아키텍처](tech/architecture.md)
 * [기술 챌린지와 담당](tech/challenges.md)
