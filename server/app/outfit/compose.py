@@ -166,7 +166,7 @@ def narrow(
     least = sum(item.price for item in pinned) + sum(cheapest.values())
     if budget is not None and least > budget:
         raise CannotCompose(
-            f"이 예산으로는 모든 부위를 채울 수 없어요. {least:,}원부터 돼요",
+            f"이 예산으로는 한 벌을 채울 수 없어요. {least:,}원부터 돼요",
             minimum=least,
         )
 
@@ -380,7 +380,7 @@ def recommend(
     if len(set(taken)) < len(taken) or (
         Category.DRESS in {*taken, *wanted} and INSTEAD_OF_DRESS & {*taken, *wanted}
     ):
-        raise CannotCompose("한 부위에는 상품을 하나만 넣을 수 있어요")
+        raise CannotCompose("함께 입을 수 없는 상품이에요. 하나만 고정해 주세요")
 
     options: dict[Category, list[Item]] = {part: [] for part in wanted}
     for item, in_stock in items:

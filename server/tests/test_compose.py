@@ -151,6 +151,32 @@ def test_DB가_준_순서가_달라도_같은_코디가_나온다() -> None:
     assert compose_items([], options) == looks
 
 
+def item(part: Category, price: int, taste: float) -> Item:
+    return Item(uuid4(), part, price, None, taste)
+
+
+def test_살_수_없는_인기_상품이_많아도_예산_안에서_가장_좋은_것을_고른다() -> None:
+    good = item(Category.TOP, 20_000, 0.5)
+    dear = [item(Category.TOP, 90_000, 1) for _ in range(150)]
+    # 다섯 벌을 모두 채울 만큼 있어야 나중 벌에서 우연히 찾지 못한다
+    plain = [item(Category.TOP, 10_000, 0) for _ in range(6)]
+
+    [first, *_] = compose_items([], {Category.TOP: [*dear, *plain, good]}, 30_000)
+
+    assert first.items == (good,)
+
+
+def test_점수가_같으면_싼_코디를_고른다() -> None:
+    # 마음에 드는 것 둘을 함께 사면 550원이라 예산을 넘는다. 하나씩 고르면 점수가 같다
+    tops = [item(Category.TOP, 300, 0.6), item(Category.TOP, 100, 0.4)]
+    bottoms = [item(Category.BOTTOM, 250, 0.6), item(Category.BOTTOM, 100, 0.4)]
+
+    [first, *_] = compose_items([], {Category.TOP: tops, Category.BOTTOM: bottoms}, 450)
+
+    assert first.items == (tops[1], bottoms[0])
+    assert first.price == 350
+
+
 def test_여러_벌은_고정한_것만_겹치고_첫_번째가_가장_높다() -> None:
     rng = Random(2)
     pinned = some(rng, Category.OUTER, 1)
@@ -237,7 +263,9 @@ def test_고정한_상품은_바뀌지_않고_예산을_지킨다(
     # 재킷 100,000 + 바지 30,000 + 남은 세 부위의 최저가 60,000
     refused = compose(client, JACKET, PANTS, budget=180_000)
     assert refused.status_code == 409
-    assert "190,000원" in refused.json()["detail"]
+    assert refused.json()["detail"] == (
+        "이 예산으로는 한 벌을 채울 수 없어요. 190,000원부터 돼요"
+    )
     assert compose(client, JACKET, PANTS, budget=190_000).status_code == 200
 
     # 모든 부위를 고정해도 예산은 지킨다
@@ -278,7 +306,8 @@ def test_품절과_합성_상품은_넣지_않는다(client: TestClient, session
 
 def test_색이_어울리는_쪽을_고른다(client: TestClient, session: Session) -> None:
     put(session, "bottom", ColorName.RED, id=PANTS)
-    clash = put(session, "top", ColorName.YELLOW)
+    # 어울림을 보지 않으면 싼 노란색이 먼저다
+    clash = put(session, "top", ColorName.YELLOW, price=9_000)
     calm = put(session, "top", ColorName.WHITE)
 
     looks = compose(client, PANTS).json()
@@ -324,7 +353,11 @@ def test_원피스를_고정하면_상의와_하의를_비운다(
     assert parts(look) == ["outer", "dress", "shoes", "lip"]
     # 고정하지 않으면 원피스는 넣지 않는다
     assert all("dress" not in parts(x) for x in compose(client).json())
-    assert compose(client, dress, PANTS).status_code == 409
+    refused = compose(client, dress, PANTS)
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == (
+        "함께 입을 수 없는 상품이에요. 하나만 고정해 주세요"
+    )
 
 
 def test_한_부위에_둘을_고정하거나_코디에_없는_상품은_거절한다(
