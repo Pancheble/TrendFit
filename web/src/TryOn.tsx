@@ -10,6 +10,7 @@ import {
   type Tryon,
 } from "./api/client";
 import { hairLabels, slotLabels } from "./labels";
+import { BodyForm, PersonPicker, useSetup } from "./TryOnPerson";
 import { HeartButton } from "./wish";
 
 type SlotName = SwapIn["slot"];
@@ -25,7 +26,7 @@ const outline =
 const LAST = "last-tryon";
 
 /** 서버가 알려 준 이유가 있으면 그대로 보여 준다 */
-function reason(error: unknown, fallback: string) {
+export function reason(error: unknown, fallback: string) {
   const detail =
     error && typeof error === "object" && "detail" in error
       ? error.detail
@@ -105,6 +106,7 @@ export function TryOnStatus() {
 export function TryOn() {
   const { id = "" } = useParams();
   const { me, tryon, queryKey } = useTryon(id);
+  const setup = useSetup(me.data?.id);
   return (
     <main className="mx-auto flex max-w-[1080px] flex-col gap-5 px-4 py-5 md:py-8">
       <Link
@@ -124,8 +126,19 @@ export function TryOn() {
         <p>로그인하면 입어 볼 수 있어요. 위의 로그인을 눌러 주세요.</p>
       )}
       {tryon.isLoading && <p role="status">불러오는 중이에요</p>}
-      {tryon.data ? (
-        <Room key={id} tryon={tryon.data} queryKey={queryKey} />
+      {setup.isError && <p role="alert">{setup.error.message}</p>}
+      {tryon.data && setup.data ? (
+        // 치수는 처음 한 번만 받고, 모습을 골라야 입어 볼 수 있다
+        !setup.data.body ? (
+          <BodyForm setup={setup.data} />
+        ) : (
+          <>
+            <PersonPicker setup={setup.data} queryKey={queryKey} id={id} />
+            {setup.data.person && (
+              <Room key={id} tryon={tryon.data} queryKey={queryKey} />
+            )}
+          </>
+        )
       ) : (
         tryon.isError && <p role="alert">{tryon.error.message}</p>
       )}

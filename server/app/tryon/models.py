@@ -18,6 +18,20 @@ class HairStyle(StrEnum):
     BOB = "bob"
 
 
+class Person(StrEnum):
+    """입어 보기에 쓰는 모습. 내 사진이거나 직접 그린 가상 얼굴(faces/)이다."""
+
+    PHOTO = "photo"
+    FACE_ROUND = "face_round"
+    FACE_LONG = "face_long"
+    FACE_SQUARE = "face_square"
+
+
+class ConsentKind(StrEnum):
+    BODY = "body"  # 신체 정보
+    PHOTO = "photo"  # 사진
+
+
 class JobStatus(StrEnum):
     QUEUED = "queued"
     RUNNING = "running"
@@ -32,6 +46,38 @@ class Choice(StrEnum):
     KEEP = "keep"
     ONLY_THIS_TIME = "only_this_time"
     AWKWARD = "awkward"
+
+
+class Consent(Base):
+    """언제 어떤 내용에 동의했는지. 문구가 바뀌어도 그때 본 글이 남는다."""
+
+    __tablename__ = "consents"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[ConsentKind] = mapped_column(String)
+    version: Mapped[str]
+    text: Mapped[str]
+    agreed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Photo(Base):
+    """내 사진 한 장. data는 암호화한 JPEG이고 storage.py로만 읽고 쓴다."""
+
+    __tablename__ = "photos"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True
+    )
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
 
 
 class Tryon(Base):
@@ -73,7 +119,13 @@ class TryonJob(Base):
     )
     attempts: Mapped[int] = mapped_column(default=0)
     lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # ponytail: 결과를 DB에 둔다. 비공개 S3가 생기면(#50) 키만 남긴다
+    # 사진으로 그리는 작업이면 photo_id가 있고 image는 암호화돼 있다.
+    # 원본을 지우면 이 줄도 함께 지워진다
+    photo_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("photos.id", ondelete="CASCADE"), index=True
+    )
+    face: Mapped[Person | None] = mapped_column(String)  # 가상 얼굴
+    # ponytail: 결과를 DB에 둔다. 비공개 S3가 생기면(#34) storage.py에서 키만 남긴다
     image: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     media_type: Mapped[str | None]
     sample: Mapped[bool | None]  # 진짜 편집이 아니라 예시 그림이다

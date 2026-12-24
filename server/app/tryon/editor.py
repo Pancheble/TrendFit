@@ -15,15 +15,26 @@ from app.catalog.models import Product
 from app.catalog.virtual import RGB
 from app.contract import ProductKind
 from app.reco.log import Slot
-from app.tryon.models import HairStyle
+from app.tryon.models import HairStyle, Person, Photo
+from app.tryon.storage import unseal
 
 PRODUCT_IMAGES = Path(__file__).parent.parent / "catalog" / "images"
+FACES = Path(__file__).parent / "faces"
+
+
+@dataclass
+class Model:
+    """옷을 입혀 볼 사람. 내 사진이거나 가상 얼굴 그림이다."""
+
+    image: bytes
+    media_type: str
 
 
 @dataclass
 class Look:
     products: dict[Slot, Product]
     hair: HairStyle | None
+    model: Model | None = None
 
 
 @dataclass
@@ -31,6 +42,18 @@ class Edited:
     image: bytes
     media_type: str
     sample: bool
+
+
+def load_model(
+    session: Session, photo_id: UUID | None, face: Person | None
+) -> Model | None:
+    """원본이 그새 지워졌으면 NoResultFound. 사진 없이 그리지 않는다."""
+    if photo_id:
+        data = session.scalars(select(Photo.data).where(Photo.id == photo_id)).one()
+        return Model(unseal(data), "image/jpeg")
+    if face:
+        return Model((FACES / f"{face}.svg").read_bytes(), "image/svg+xml")
+    return None
 
 
 def load_look(session: Session, slots: dict[str, str]) -> Look:

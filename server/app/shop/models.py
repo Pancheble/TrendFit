@@ -15,6 +15,7 @@ class User(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     email: Mapped[str] = mapped_column(unique=True)  # 소문자로 저장한다
     password_hash: Mapped[str]  # Argon2id
+    tryon_person: Mapped[str | None]  # 입어 보기에 쓸 모습(tryon.models.Person)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -58,6 +59,10 @@ class BodyMeasurements(Base):
     waist: Mapped[float | None]
     hip: Mapped[float | None]
     thigh: Mapped[float | None]
+    # 입어 보기를 처음 열 때 동의를 받고 묻는다
+    height_cm: Mapped[float | None]
+    weight_kg: Mapped[float | None]
+    shoe_mm: Mapped[int | None]
 
 
 class WishlistItem(Base):
