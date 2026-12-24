@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { fetchMe } from "./Account";
 import { api, type Outfit } from "./api/client";
 import { categoryLabels } from "./labels";
+import { useStartTryOn } from "./TryOn";
 import { Heart, HeartButton } from "./wish";
 
 const won = (price: number) => `${price.toLocaleString("ko-KR")}원`;
@@ -188,6 +189,7 @@ function Look({ outfit }: { outfit: Outfit }) {
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const [asking, setAsking] = useState(false);
+  const tryOn = useStartTryOn();
 
   const soldOut = outfit.items.filter((p) => p.stock === 0);
   const available = outfit.items.filter((p) => p.stock > 0);
@@ -225,6 +227,7 @@ function Look({ outfit }: { outfit: Outfit }) {
 
   function submit(skip: boolean) {
     add.reset();
+    tryOn.reset();
     if (me.data === null)
       return setMessage("로그인하면 담을 수 있어요. 위의 로그인을 눌러 주세요");
     const missing = available.find((p) => !sizeOf(p));
@@ -351,7 +354,22 @@ function Look({ outfit }: { outfit: Outfit }) {
           </div>
         )}
 
-        {/* 입어 보기 버튼은 #49가 이 자리에 붙인다 */}
+        <button
+          type="button"
+          className="h-14 rounded-lg border border-neutral-900 text-base font-bold disabled:border-neutral-300 disabled:text-neutral-400"
+          disabled={tryOn.isPending}
+          onClick={() => {
+            add.reset();
+            if (me.data === null)
+              return setMessage(
+                "로그인하면 입어 볼 수 있어요. 위의 로그인을 눌러 주세요",
+              );
+            setMessage("");
+            tryOn.mutate(outfit.id);
+          }}
+        >
+          입어 보기
+        </button>
         <button
           type="button"
           className="h-14 rounded-lg bg-neutral-900 text-base font-bold text-white disabled:bg-neutral-300"
@@ -363,7 +381,7 @@ function Look({ outfit }: { outfit: Outfit }) {
             : `${won(outfit.available_total)} 한 번에 담기`}
         </button>
         <p role="status" className="min-h-5 text-sm text-[#c81e5b]">
-          {message || add.error?.message}
+          {message || add.error?.message || tryOn.error?.message}
           {add.isSuccess && !message && (
             <span className="text-neutral-900">
               장바구니에 담았어요.{" "}

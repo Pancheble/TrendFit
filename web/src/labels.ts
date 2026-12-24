@@ -1,4 +1,4 @@
-import type { Attributes, Product } from "./api/client";
+import type { Attributes, Product, Tryon } from "./api/client";
 
 // 서버에 값이 늘어났는데 여기에 이름이 없으면 타입 검사가 실패한다
 type Labels<T extends string | null | undefined> = Record<
@@ -88,4 +88,25 @@ export const moodLabels: Labels<Attributes["moods"][number]> = {
   romantic: "로맨틱",
   sporty: "스포티",
   vintage: "빈티지",
+};
+
+type Wearing = Tryon["slots"][number];
+
+/** 입어 보기의 칸 */
+export const slotLabels: Labels<Wearing["slot"]> = {
+  outer: "아우터",
+  top: "상의",
+  bottom: "하의",
+  dress: "원피스",
+  shoes: "신발",
+  bag: "가방",
+  hair: "헤어",
+  lip: "립",
+};
+
+export const hairLabels: Labels<Wearing["hair"]> = {
+  long_straight: "긴 생머리",
+  long_wave: "물결 웨이브",
+  medium: "중단발",
+  bob: "단발",
 };

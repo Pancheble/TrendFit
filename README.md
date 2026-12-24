@@ -56,6 +56,10 @@ docker compose exec server uv run python -m app.reco.ranking
 
 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 1시간마다 부른다.
 
+### 입어 보기 이미지 워커
+
+`docker compose up`이 서버와 따로 `worker`를 띄운다. 큐는 PostgreSQL의 `tryon_jobs` 표이고, 지금은 외부 API 없이 예시 그림을 그린다. 진짜 편집(#51)은 `server/app/tryon/editor.py`의 `edit`만 바꿔 끼운다. 워커는 코드를 고쳐도 저절로 다시 뜨지 않으니 `docker compose restart worker`를 한다.
+
 ### 폴더
 
 | 폴더 | 내용 |

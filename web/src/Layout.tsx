@@ -2,6 +2,7 @@ import { Link, Outlet, useLocation } from "react-router";
 import { Account } from "./Account";
 import { pageLabels } from "./labels";
 import { navCategories } from "./ProductList";
+import { TryOnStatus } from "./TryOn";
 import { Heart } from "./wish";
 
 // 아직 화면이 없는 메뉴(검색, 트렌드 등)는 만들 때 붙인다
@@ -83,6 +84,7 @@ export function Layout() {
         </nav>
       </header>
       <Outlet />
+      <TryOnStatus />
     </div>
   );
 }
