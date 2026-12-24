@@ -69,8 +69,16 @@ export function Consent({
   );
 }
 
-/** 입어 보기를 처음 열 때와 동의 문구가 바뀌었을 때 받는다 */
-export function BodyForm({ setup }: { setup: TryonSetup }) {
+/** 입어 보기를 처음 열 때와 동의 문구가 바뀌었을 때 받는다. 스타일 프로필에서는 고친다 */
+export function BodyForm({
+  setup,
+  title,
+  submitLabel = "저장하고 시작하기",
+}: {
+  setup: TryonSetup;
+  title?: string;
+  submitLabel?: string;
+}) {
   const client = useQueryClient();
   const [ok, setOk] = useState(consentOf(setup, "body").agreed);
   const save = useMutation({
@@ -109,12 +117,13 @@ export function BodyForm({ setup }: { setup: TryonSetup }) {
     <form
       // 지우면 채워 둔 값도 비운다
       key={setup.body ? "saved" : "empty"}
-      aria-label="내 치수"
+      aria-label={title ?? "내 치수"}
       className={`${card} max-w-md`}
       onSubmit={onSubmit}
     >
       <h2 className="text-lg font-bold">
-        {setup.body ? "다시 동의해 주세요" : "처음 한 번만 알려 주세요"}
+        {title ??
+          (setup.body ? "다시 동의해 주세요" : "처음 한 번만 알려 주세요")}
       </h2>
       {(
         [
@@ -141,7 +150,7 @@ export function BodyForm({ setup }: { setup: TryonSetup }) {
       <Consent setup={setup} kind="body" checked={ok} onChange={setOk} />
       {save.isError && <p role="alert">{save.error.message}</p>}
       <button type="submit" className={solid} disabled={!ok || save.isPending}>
-        저장하고 시작하기
+        {submitLabel}
       </button>
       {setup.body && (
         <button

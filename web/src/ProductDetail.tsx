@@ -84,10 +84,9 @@ export function ProductDetail() {
   );
 }
 
-function Goods({ product }: { product: Detail }) {
+/** 내 치수(cm)를 읽고 저장한다. 스타일 프로필도 함께 쓴다 */
+export function useMeasurements(userId: string | undefined) {
   const client = useQueryClient();
-  const me = useQuery({ queryKey: ["me"], queryFn: fetchMe });
-  const userId = me.data?.id;
   const saved = useQuery({
     queryKey: ["measurements", userId],
     enabled: userId !== undefined,
@@ -99,10 +98,6 @@ function Goods({ product }: { product: Detail }) {
   });
   // 치수를 저장하기 전에 받을 동의
   const setup = useSetup(userId);
-  // 로그인하지 않고 넣은 값. 이 화면에만 두고 어디에도 보내지 않는다
-  const [unsaved, setUnsaved] = useState<MyMeasurements | null>(null);
-  const body = userId ? saved.data : unsaved;
-
   const save = useMutation({
     mutationFn: async (values: MyMeasurements | null) => {
       if (values) await agree(setup.data!, "body");
@@ -121,6 +116,17 @@ function Goods({ product }: { product: Detail }) {
     onSettled: () =>
       client.invalidateQueries({ queryKey: ["tryon-setup", userId] }),
   });
+  return { saved, setup, save };
+}
+
+function Goods({ product }: { product: Detail }) {
+  const client = useQueryClient();
+  const me = useQuery({ queryKey: ["me"], queryFn: fetchMe });
+  const userId = me.data?.id;
+  const { saved, setup, save } = useMeasurements(userId);
+  // 로그인하지 않고 넣은 값. 이 화면에만 두고 어디에도 보내지 않는다
+  const [unsaved, setUnsaved] = useState<MyMeasurements | null>(null);
+  const body = userId ? saved.data : unsaved;
 
   const only = product.sizes.length === 1 ? product.sizes[0] : undefined;
   const [picked, setPicked] = useState(only && only.stock > 0 ? only.size : "");
@@ -431,17 +437,19 @@ function Info({ product }: { product: Detail }) {
   );
 }
 
-function MyForm({
+export function MyForm({
   body,
   signedIn,
   setup,
   pending,
+  submitLabel = signedIn ? "저장하고 비교하기" : "비교하기",
   onSave,
 }: {
   body: MyMeasurements | null | undefined;
   signedIn: boolean;
   setup: TryonSetup | undefined;
   pending: boolean;
+  submitLabel?: string;
   onSave: (values: MyMeasurements | null) => void;
 }) {
   // 로그인하지 않으면 저장하지 않으니 동의도 받지 않는다
@@ -503,7 +511,7 @@ function MyForm({
           className={`${buttonStyle} flex-1 bg-neutral-900 text-white`}
           disabled={pending || (ask && !ok)}
         >
-          {signedIn ? "저장하고 비교하기" : "비교하기"}
+          {submitLabel}
         </button>
         {filled && (
           <button
