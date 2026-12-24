@@ -1,0 +1,42 @@
+from datetime import datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import DateTime, ForeignKey, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base
+
+
+class User(Base):
+    """회원. 행동 기록과 취향은 `users.id`에 잇는다."""
+
+    __tablename__ = "users"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    email: Mapped[str] = mapped_column(unique=True)  # 소문자로 저장한다
+    password_hash: Mapped[str]  # Argon2id
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class LoginSession(Base):
+    """로그인 상태. 쿠키의 토큰은 저장하지 않고 SHA-256만 둔다."""
+
+    __tablename__ = "login_sessions"
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LoginAttempt(Base):
+    """이메일별 로그인 시도. 없는 계정도 똑같이 세어 계정이 있는지 드러나지 않게 한다."""
+
+    __tablename__ = "login_attempts"
+
+    email: Mapped[str] = mapped_column(primary_key=True)
+    attempts: Mapped[int]
+    since: Mapped[datetime] = mapped_column(DateTime(timezone=True))

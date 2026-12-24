@@ -10,8 +10,46 @@
 
 ## 개발
 
-규칙은 [AGENTS.md](AGENTS.md)에 있다. 클론한 뒤 한 번 실행한다.
+규칙과 검사 명령은 [AGENTS.md](AGENTS.md)에 있다. 클론한 뒤 한 번 실행한다.
 
 ```bash
 git config core.hooksPath .githooks
 ```
+
+### 로컬에서 띄우기
+
+[Docker](https://docs.docker.com/get-started/get-docker/)만 있으면 된다. 외부 계정이나 키는 필요 없다.
+
+```bash
+docker compose up
+```
+
+처음에는 이미지와 패키지를 받느라 1~2분쯤 걸린다. DB 표를 만들고 가상 입점사 상품 300개를 넣는 일까지 함께 한다.
+
+| 무엇 | 주소 |
+| --- | --- |
+| 화면 | http://localhost:5173 |
+| 서버 API 문서 | http://localhost:8000/docs |
+| PostgreSQL | `localhost:5432` (사용자, 비밀번호, DB 이름 모두 `trendfit`) |
+
+- `server/app`과 `web/src`를 고치면 바로 반영된다. 패키지나 마이그레이션을 바꿨으면 `docker compose restart`를 한다.
+- 포트가 이미 쓰이고 있으면 바꿔서 띄운다: `WEB_PORT=5174 SERVER_PORT=8001 DB_PORT=5433 docker compose up`
+- 끌 때는 `docker compose down`, DB까지 비울 때는 `docker compose down -v`.
+
+### 시연용 계정
+
+A·B 계정(`demo-a@trendfit.example`, `demo-b@trendfit.example`)은 띄운 상태에서 만든다. 비밀번호를 물어본다(8자 이상). 환경 변수 `DEMO_A_PASSWORD`, `DEMO_B_PASSWORD`를 `exec -e`로 넘겨도 된다. 비밀번호는 레포에 적지 않는다.
+
+```bash
+docker compose exec server uv run python -m app.demo_accounts
+```
+
+배포에서는 HTTPS를 쓰고 `COOKIE_SECURE`를 넣지 않는다.
+
+### 폴더
+
+| 폴더 | 내용 |
+| --- | --- |
+| `server/` | FastAPI 서버. 모든 모듈이 함께 쓰는 형식은 `app/contract.py`에 있다 |
+| `web/` | React 화면. `src/api/schema.d.ts`는 서버의 OpenAPI에서 만든 타입이다 |
+| `docs/` | 기획 문서(GitBook)와 ADR |

@@ -1,0 +1,110 @@
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Response
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
+
+from app.db import SessionDep
+from app.shop.auth import (
+    CurrentUser,
+    SessionCookie,
+    count_attempt,
+    end_session,
+    hasher,
+    start_session,
+    verify_password,
+)
+from app.shop.models import LoginAttempt, User
+
+router = APIRouter(tags=["shop"])
+
+Email = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        to_lower=True,
+        max_length=254,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+    ),
+]
+
+
+class Login(BaseModel):
+    email: Email
+    password: Annotated[SecretStr, Field(max_length=128)]
+
+
+class Signup(Login):
+    password: Annotated[SecretStr, Field(min_length=8, max_length=128)]
+
+
+class Me(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    email: str
+
+
+class Error(BaseModel):
+    detail: str
+
+
+def errors(*codes: int) -> dict[int | str, dict[str, Any]]:
+    return {code: {"model": Error} for code in codes}
+
+
+@router.post("/signup", status_code=201, responses=errors(400))
+def signup(
+    body: Signup,
+    session: SessionDep,
+    response: Response,
+    token: SessionCookie = None,
+) -> Me:
+    user_id = session.scalar(
+        insert(User)
+        .values(
+            email=body.email,
+            password_hash=hasher.hash(body.password.get_secret_value()),
+        )
+        .on_conflict_do_nothing(index_elements=[User.email])
+        .returning(User.id)
+    )
+    if user_id is None:
+        # 이미 있는 이메일이라고 알려 주지 않는다
+        raise HTTPException(400, "가입할 수 없어요. 입력한 내용을 확인해 주세요")
+    user = session.get_one(User, user_id)
+    start_session(session, response, user, token)
+    return Me.model_validate(user)
+
+
+@router.post("/login", responses=errors(401, 429))
+def login(
+    body: Login,
+    session: SessionDep,
+    response: Response,
+    token: SessionCookie = None,
+) -> Me:
+    if not count_attempt(session, body.email):
+        raise HTTPException(
+            429, "여러 번 틀려서 잠시 막혔어요. 10분 뒤에 다시 해 주세요"
+        )
+    user = session.scalar(select(User).where(User.email == body.email))
+    if not verify_password(user, body.password.get_secret_value()) or not user:
+        raise HTTPException(401, "이메일이나 비밀번호가 맞지 않아요")
+    session.execute(delete(LoginAttempt).where(LoginAttempt.email == body.email))
+    start_session(session, response, user, token)
+    return Me.model_validate(user)
+
+
+@router.post("/logout", status_code=204)
+def logout(
+    session: SessionDep, response: Response, token: SessionCookie = None
+) -> None:
+    end_session(session, response, token)
+
+
+@router.get("/me", responses=errors(401))
+def me(user: CurrentUser) -> Me:
+    return Me.model_validate(user)

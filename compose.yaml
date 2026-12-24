@@ -1,0 +1,49 @@
+# 로컬 개발용. `docker compose up` 하나로 화면, 서버, DB가 뜬다.
+# 워크트리를 여러 개 같이 띄울 때는 WEB_PORT, SERVER_PORT, DB_PORT로 포트를 바꾼다.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: trendfit
+      POSTGRES_PASSWORD: trendfit
+      POSTGRES_DB: trendfit
+    ports: ["127.0.0.1:${DB_PORT:-5432}:5432"]
+    volumes: [db_data:/var/lib/postgresql]
+    healthcheck:
+      # -h를 빼면 처음 초기화하는 동안에도 준비됐다고 나온다
+      test: pg_isready -h 127.0.0.1 -U trendfit
+      interval: 2s
+      retries: 30
+
+  server:
+    image: ghcr.io/astral-sh/uv:python3.13-trixie-slim
+    working_dir: /app
+    command: >
+      sh -c "uv sync --locked
+      && uv run alembic upgrade head
+      && uv run python -m app.seed
+      && exec uv run uvicorn app.main:app --host 0.0.0.0 --reload --reload-dir app"
+    environment:
+      DATABASE_URL: postgresql+psycopg://trendfit:trendfit@db/trendfit
+      # 로컬은 http라서 쿠키의 Secure를 끈다. 배포에서는 넣지 않는다
+      COOKIE_SECURE: "false"
+      UV_PROJECT_ENVIRONMENT: /venv
+      PYTHONDONTWRITEBYTECODE: 1
+    ports: ["127.0.0.1:${SERVER_PORT:-8000}:8000"]
+    volumes: ["./server:/app", "server_venv:/venv"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    image: node:24-slim
+    working_dir: /app
+    command: sh -c "npm ci && exec npm run dev -- --host"
+    environment:
+      API_URL: http://server:8000
+    ports: ["127.0.0.1:${WEB_PORT:-5173}:5173"]
+    volumes: ["./web:/app", "web_modules:/app/node_modules"]
+
+volumes:
+  db_data:
+  server_venv:
+  web_modules:

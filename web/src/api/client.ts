@@ -1,0 +1,13 @@
+import createClient from "openapi-fetch";
+import type { components, paths } from "./schema";
+
+// schema.d.ts는 서버의 OpenAPI에서 만든다. 손으로 고치지 않고 `npm run api:gen`을 돌린다
+export const api = createClient<paths>({
+  baseUrl: window.location.origin,
+  // 부를 때마다 찾아야 시험에서 fetch를 바꿔 끼울 수 있다
+  fetch: (request) => globalThis.fetch(request),
+});
+
+export type Me = components["schemas"]["Me"];
+export type Product = components["schemas"]["ProductOut"];
+export type Attributes = components["schemas"]["Attributes"];
