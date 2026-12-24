@@ -11,6 +11,8 @@ from sqlalchemy.orm import selectinload
 from app.catalog.models import Measurements, Product, ProductSize, Seller
 from app.contract import Attributes, Category, ColorName, ProductKind
 from app.db import SessionDep
+from app.reco.log import record_view
+from app.shop.auth import OptionalUser
 
 router = APIRouter(prefix="/products", tags=["catalog"])
 
@@ -38,7 +40,7 @@ class ProductList(BaseModel):
 
 
 class Sort(StrEnum):
-    # ponytail: 행동 기록이 아직 없어 인기순은 최신순과 같다. 랭킹이 생기면 바꾼다
+    # ponytail: 랭킹이 아직 없어 인기순은 최신순과 같다. 랭킹이 생기면 바꾼다
     POPULAR = "popular"
     NEW = "new"
     PRICE_ASC = "price_asc"
@@ -124,14 +126,20 @@ def list_products(
 
 
 @router.get("/{product_id}", responses={404: {"description": "없는 상품"}})
-def get_product(product_id: UUID, session: SessionDep) -> ProductDetail:
+def get_product(
+    product_id: UUID, session: SessionDep, user: OptionalUser
+) -> ProductDetail:
     product = session.get(Product, product_id)
     if product is None or product.kind == ProductKind.SYNTHETIC:
         raise HTTPException(404, "없는 상품이에요")
     seller = product.seller_id and session.get(Seller, product.seller_id)
-    return ProductDetail(
+    detail = ProductDetail(
         **ProductOut.model_validate(product).model_dump(),
         description=product.description,
         seller_name=seller.name if seller else None,
         sizes=[SizeOut.model_validate(s) for s in product.sizes],
     )
+    # 누구인지 모르는 조회는 남기지 않는다
+    if user:
+        record_view(session, user.id, product_id)
+    return detail

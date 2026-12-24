@@ -113,15 +113,26 @@ def end_session(session: Session, response: Response, token: str | None) -> None
     response.delete_cookie(COOKIE)
 
 
-def current_user(session: SessionDep, token: SessionCookie = None) -> User:
-    user = token and session.scalar(
-        select(User)
-        .join(LoginSession, LoginSession.user_id == User.id)
-        .where(
-            LoginSession.token_hash == _digest(token),
-            LoginSession.expires_at > func.now(),
+def optional_user(session: SessionDep, token: SessionCookie = None) -> User | None:
+    """로그인하지 않아도 되는 API에서 쓴다."""
+    return (
+        token
+        and session.scalar(
+            select(User)
+            .join(LoginSession, LoginSession.user_id == User.id)
+            .where(
+                LoginSession.token_hash == _digest(token),
+                LoginSession.expires_at > func.now(),
+            )
         )
+        or None
     )
+
+
+OptionalUser = Annotated[User | None, Depends(optional_user)]
+
+
+def current_user(user: OptionalUser) -> User:
     if not user:
         raise HTTPException(401, "로그인이 필요해요")
     return user

@@ -11,6 +11,8 @@ from app.catalog.models import Product
 from app.catalog.router import ProductOut
 from app.contract import ProductKind
 from app.db import SessionDep
+from app.reco.log import record
+from app.reco.models import ActionKind
 from app.shop.auth import (
     CurrentUser,
     SessionCookie,
@@ -174,19 +176,24 @@ def add_wish(product_id: UUID, user: CurrentUser, session: SessionDep) -> None:
     product = session.get(Product, product_id)
     if product is None or product.kind == ProductKind.SYNTHETIC:
         raise HTTPException(404, "없는 상품이에요")
-    session.execute(
+    added = session.scalar(
         insert(WishlistItem)
         .values(user_id=user.id, product_id=product_id)
         .on_conflict_do_nothing()
+        .returning(WishlistItem.product_id)
     )
+    if added:  # 이미 찜한 상품이면 남기지 않는다
+        record(session, user.id, ActionKind.WISH, product_id)
     session.commit()
 
 
 @router.delete("/me/wishlist/{product_id}", status_code=204, responses=errors(401))
 def remove_wish(product_id: UUID, user: CurrentUser, session: SessionDep) -> None:
-    session.execute(
-        delete(WishlistItem).where(
-            WishlistItem.user_id == user.id, WishlistItem.product_id == product_id
-        )
+    removed = session.scalar(
+        delete(WishlistItem)
+        .where(WishlistItem.user_id == user.id, WishlistItem.product_id == product_id)
+        .returning(WishlistItem.product_id)
     )
+    if removed:
+        record(session, user.id, ActionKind.UNWISH, product_id)
     session.commit()
