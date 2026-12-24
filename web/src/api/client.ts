@@ -21,3 +21,5 @@ export type Outfit = components["schemas"]["OutfitOut"];
 export type Tryon = components["schemas"]["TryonOut"];
 export type SwapIn = components["schemas"]["SwapIn"];
 export type Choice = components["schemas"]["Choice"];
+export type TryonSetup = components["schemas"]["Setup"];
+export type Person = components["schemas"]["Person"];

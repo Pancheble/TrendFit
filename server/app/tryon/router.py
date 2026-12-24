@@ -19,7 +19,9 @@ from app.shop.auth import CurrentUser
 from app.shop.models import User
 from app.shop.router import errors
 from app.tryon.editor import Look, load_look
-from app.tryon.models import Choice, HairStyle, JobStatus, Tryon, TryonJob
+from app.tryon.models import Choice, HairStyle, JobStatus, Person, Tryon, TryonJob
+from app.tryon.person import chosen, private
+from app.tryon.storage import unseal
 
 router = APIRouter(prefix="/tryons", tags=["tryon"])
 
@@ -62,6 +64,12 @@ class Decision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     choice: Choice
+
+
+class PersonIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    person: Person
 
 
 class Image(BaseModel):
@@ -107,8 +115,11 @@ def owned(session: Session, user: User, tryon_id: UUID, *, lock: bool = False) -
     return tryon
 
 
-def enqueue(session: Session, job: TryonJob) -> None:
-    """작업을 큐에 넣는다. SQS로 옮기면 commit 뒤에 작업 번호를 보낸다."""
+def enqueue(session: Session, user: User, job: TryonJob) -> None:
+    """지금 고른 모습으로 작업을 큐에 넣는다. SQS로 옮기면 commit 뒤에 번호를 보낸다."""
+    person, photo = chosen(session, user)
+    job.photo_id = photo.id if photo else None
+    job.face = None if person == Person.PHOTO else person
     session.add(job)
 
 
@@ -132,8 +143,9 @@ def wearing(look: Look, slot: Slot) -> Wearing:
 def out(session: Session, tryon: Tryon) -> TryonOut:
     look = load_look(session, tryon.slots)
     candidate = None
-    if tryon.candidate_job_id:
-        job = session.get_one(TryonJob, tryon.candidate_job_id)
+    # 사진을 지우면 그 사진으로 만든 작업도 없어진다
+    job = tryon.candidate_job_id and session.get(TryonJob, tryon.candidate_job_id)
+    if job:
         assert job.slot is not None
         candidate = Candidate(
             **wearing(load_look(session, job.slots), Slot(job.slot)).model_dump(),
@@ -187,7 +199,7 @@ def start_tryon(body: Start, user: CurrentUser, session: SessionDep) -> TryonOut
     tryon = Tryon(user_id=user.id, outfit_id=body.outfit_id, slots=slots)
     session.add(tryon)
     session.flush()
-    enqueue(session, TryonJob(tryon_id=tryon.id, slots=slots))
+    enqueue(session, user, TryonJob(tryon_id=tryon.id, slots=slots))
     session.commit()
     return out(session, tryon)
 
@@ -205,8 +217,8 @@ def set_locks(
     tryon = owned(session, user, tryon_id, lock=True)
     tryon.locked = sorted(body.slots)
     if tryon.candidate_job_id:
-        job = session.get_one(TryonJob, tryon.candidate_job_id)
-        if job.slot in tryon.locked:
+        job = session.get(TryonJob, tryon.candidate_job_id)
+        if job and job.slot in tryon.locked:
             drop_candidate(session, tryon)
     session.commit()
     return out(session, tryon)
@@ -236,6 +248,7 @@ def swap(
     drop_candidate(session, tryon)
     enqueue(
         session,
+        user,
         TryonJob(
             id=body.job_id,
             tryon_id=tryon.id,
@@ -244,6 +257,31 @@ def swap(
         ),
     )
     tryon.candidate_job_id = body.job_id
+    session.commit()
+    return out(session, tryon)
+
+
+@router.put("/{tryon_id}/person", responses=errors(401, 404, 409))
+def set_person(
+    tryon_id: UUID, body: PersonIn, user: CurrentUser, session: SessionDep
+) -> TryonOut:
+    """내 사진이나 가상 얼굴을 고르고 지금 모습을 다시 만든다. 칸은 그대로다."""
+    tryon = owned(session, user, tryon_id, lock=True)
+    user.tryon_person = body.person
+    if chosen(session, user)[0] is None:
+        raise HTTPException(409, "사진을 먼저 올려 주세요")
+    # 예전 모습으로 만들던 것은 늦게 끝나도 버린다
+    session.execute(
+        update(TryonJob)
+        .where(
+            TryonJob.tryon_id == tryon.id,
+            TryonJob.status.in_((JobStatus.QUEUED, JobStatus.RUNNING)),
+        )
+        .values(status=JobStatus.CANCELED)
+    )
+    tryon.candidate_job_id = None
+    tryon.image_job_id = None
+    enqueue(session, user, TryonJob(tryon_id=tryon.id, slots=tryon.slots))
     session.commit()
     return out(session, tryon)
 
@@ -329,14 +367,5 @@ def get_image(
     )
     if job is None or job.image is None:
         raise HTTPException(404, "없는 이미지예요")
-    return Response(
-        job.image,
-        media_type=job.media_type,
-        headers={
-            # 본인만 보는 이미지라 중간 캐시나 브라우저에 남기지 않는다
-            "Cache-Control": "private, no-store",
-            # SVG를 주소로 바로 열어도 스크립트가 돌지 않게 한다
-            "Content-Security-Policy": "default-src 'none'; img-src data:",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+    data = unseal(job.image) if job.photo_id else job.image
+    return private(data, job.media_type)

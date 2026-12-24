@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
-import type { Tryon } from "./api/client";
+import type { Tryon, TryonSetup } from "./api/client";
 import { TryOn } from "./TryOn";
 
 afterEach(() => {
@@ -29,13 +29,28 @@ const base: Tryon = {
   candidate: null,
 };
 
-function open(first: Tryon, answer: (path: string, body: unknown) => Tryon) {
+const ready: TryonSetup = {
+  consents: [
+    { kind: "body", version: "1", text: "치수 동의", agreed: true },
+    { kind: "photo", version: "1", text: "30일 외부 AI", agreed: false },
+  ],
+  body: { height_cm: 170, weight_kg: 60, shoe_mm: 250 },
+  person: "face_round",
+  photo_expires_at: null,
+};
+
+function open(
+  first: Tryon,
+  answer: (path: string, body: unknown) => Tryon,
+  setup = ready,
+) {
   vi.stubGlobal("fetch", async (request: Request) => {
     const { pathname } = new URL(request.url);
     if (pathname === "/api/me")
       return Response.json({ id: "1", email: "a@example.com" });
     if (pathname === "/api/products")
       return Response.json({ items: [], total: 0, brands: [] });
+    if (pathname === "/api/me/tryon-setup") return Response.json(setup);
     if (request.method === "GET") return Response.json(first);
     return Response.json(answer(pathname, await request.json()));
   });
@@ -108,4 +123,38 @@ test("실패하면 전 이미지가 그대로 보인다", async () => {
     "/now",
   );
   expect(screen.queryByRole("button", { name: "이번만" })).toBeNull();
+});
+
+test("처음이면 치수부터 받고, 동의해야 저장할 수 있다", async () => {
+  const consents = ready.consents.map((c) => ({ ...c, agreed: false }));
+  open(base, () => base, { ...ready, consents, body: null, person: null });
+  const save = await screen.findByRole("button", { name: "저장하고 시작하기" });
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect((save as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.queryByRole("button", { name: "내 사진" })).toBeNull();
+});
+
+test("동의해야 사진을 고를 수 있고, 가상 얼굴로도 시작한다", async () => {
+  const sent: [string, unknown][] = [];
+  open(
+    base,
+    (path, body) => {
+      sent.push([path, body]);
+      return base;
+    },
+    { ...ready, person: null },
+  );
+  const input = await screen.findByLabelText("사진 올리기");
+  expect((input as HTMLInputElement).disabled).toBe(true);
+  // 모습을 고르기 전에는 칸을 바꿀 수 없다
+  expect(screen.queryByRole("button", { name: "헤어" })).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect((input as HTMLInputElement).disabled).toBe(false);
+
+  fireEvent.click(screen.getByRole("button", { name: "가상 얼굴" }));
+  fireEvent.click(screen.getByRole("button", { name: "긴 얼굴" }));
+  await vi.waitFor(() =>
+    expect(sent).toEqual([["/api/tryons/t/person", { person: "face_long" }]]),
+  );
 });

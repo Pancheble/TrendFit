@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 import app.outfit.models  # 외래 키가 가리키는 표
 import app.shop.models  # noqa: F401
 from app.db import get_engine
-from app.tryon import editor
+from app.tryon import editor, storage
 from app.tryon.models import JobStatus, Tryon, TryonJob
 
 logger = logging.getLogger(__name__)
@@ -60,17 +60,22 @@ def process(job_id: UUID) -> None:
                 attempts=TryonJob.attempts + 1,
                 lease_until=func.now() + LEASE,
             )
-            .returning(TryonJob.attempts, TryonJob.slots)
+            .returning(
+                TryonJob.attempts, TryonJob.slots, TryonJob.photo_id, TryonJob.face
+            )
         ).one_or_none()
         session.commit()
     if claimed is None:
         return
-    attempt, slots = claimed
+    attempt, slots, photo_id, face = claimed
     # 이미지를 만드는 동안에는 DB 연결을 잡고 있지 않는다
     try:
         with Session(get_engine()) as session:
             look = editor.load_look(session, slots)
+            look.model = editor.load_model(session, photo_id, face)
         edited = editor.edit(look)
+        # 사진으로 만든 결과에는 얼굴과 몸이 담긴다
+        image = storage.seal(edited.image) if photo_id else edited.image
     except Exception:
         logger.exception("이미지 작업 실패: %s (%d번째)", job_id, attempt)
         # ponytail: 쉬지 않고 다시 한다. 외부 API를 붙이면(#51) 간격을 둔다
@@ -81,7 +86,7 @@ def process(job_id: UUID) -> None:
             job_id,
             attempt,
             status=JobStatus.DONE,
-            image=edited.image,
+            image=image,
             media_type=edited.media_type,
             sample=edited.sample,
         )
