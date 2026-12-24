@@ -5,8 +5,14 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import selectinload
 
+from app.catalog.models import Product
+from app.catalog.router import ProductOut
+from app.contract import ProductKind
 from app.db import SessionDep
+from app.reco.log import record
+from app.reco.models import ActionKind
 from app.shop.auth import (
     CurrentUser,
     SessionCookie,
@@ -16,7 +22,7 @@ from app.shop.auth import (
     start_session,
     verify_password,
 )
-from app.shop.models import LoginAttempt, User
+from app.shop.models import BodyMeasurements, LoginAttempt, User, WishlistItem
 
 router = APIRouter(tags=["shop"])
 
@@ -108,3 +114,86 @@ def logout(
 @router.get("/me", responses=errors(401))
 def me(user: CurrentUser) -> Me:
     return Me.model_validate(user)
+
+
+Cm = Annotated[float | None, Field(ge=10, le=250)]
+
+
+class MyMeasurements(BaseModel):
+    """내 치수(cm). 어깨너비만 너비이고 나머지는 둘레다."""
+
+    model_config = ConfigDict(from_attributes=True, extra="forbid")
+
+    shoulder: Cm = None
+    chest: Cm = None
+    waist: Cm = None
+    hip: Cm = None
+    thigh: Cm = None
+
+
+# 대상 회원은 로그인 세션에서만 정한다. 남의 것을 고를 방법이 없다
+@router.get("/me/measurements", responses=errors(401))
+def get_measurements(user: CurrentUser, session: SessionDep) -> MyMeasurements:
+    saved = session.get(BodyMeasurements, user.id)
+    return MyMeasurements.model_validate(saved) if saved else MyMeasurements()
+
+
+@router.put("/me/measurements", responses=errors(401))
+def put_measurements(
+    body: MyMeasurements, user: CurrentUser, session: SessionDep
+) -> MyMeasurements:
+    values = body.model_dump()
+    session.execute(
+        insert(BodyMeasurements)
+        .values(user_id=user.id, **values)
+        .on_conflict_do_update(index_elements=["user_id"], set_=values)
+    )
+    session.commit()
+    return body
+
+
+@router.delete("/me/measurements", status_code=204, responses=errors(401))
+def delete_measurements(user: CurrentUser, session: SessionDep) -> None:
+    session.execute(delete(BodyMeasurements).where(BodyMeasurements.user_id == user.id))
+    session.commit()
+
+
+# 찜. 대상 회원은 로그인 세션에서만 정한다
+@router.get("/me/wishlist", responses=errors(401))
+def get_wishlist(user: CurrentUser, session: SessionDep) -> list[ProductOut]:
+    products = session.scalars(
+        select(Product)
+        .join(WishlistItem, WishlistItem.product_id == Product.id)
+        .where(WishlistItem.user_id == user.id)
+        .options(selectinload(Product.sizes))
+        .order_by(WishlistItem.created_at.desc(), Product.id)
+    )
+    return [ProductOut.model_validate(p) for p in products]
+
+
+@router.put("/me/wishlist/{product_id}", status_code=204, responses=errors(401, 404))
+def add_wish(product_id: UUID, user: CurrentUser, session: SessionDep) -> None:
+    product = session.get(Product, product_id)
+    if product is None or product.kind == ProductKind.SYNTHETIC:
+        raise HTTPException(404, "없는 상품이에요")
+    added = session.scalar(
+        insert(WishlistItem)
+        .values(user_id=user.id, product_id=product_id)
+        .on_conflict_do_nothing()
+        .returning(WishlistItem.product_id)
+    )
+    if added:  # 이미 찜한 상품이면 남기지 않는다
+        record(session, user.id, ActionKind.WISH, product_id)
+    session.commit()
+
+
+@router.delete("/me/wishlist/{product_id}", status_code=204, responses=errors(401))
+def remove_wish(product_id: UUID, user: CurrentUser, session: SessionDep) -> None:
+    removed = session.scalar(
+        delete(WishlistItem)
+        .where(WishlistItem.user_id == user.id, WishlistItem.product_id == product_id)
+        .returning(WishlistItem.product_id)
+    )
+    if removed:
+        record(session, user.id, ActionKind.UNWISH, product_id)
+    session.commit()

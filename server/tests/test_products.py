@@ -71,6 +71,7 @@ def test_상품의_이름과_가격과_속성이_나온다(
         ],
         "total": 1,
         "brands": ["연습옷장"],
+        "ranked_at": None,
     }
 
 

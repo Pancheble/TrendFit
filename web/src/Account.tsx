@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api, type Me } from "./api/client";
 
-async function fetchMe(): Promise<Me | null> {
+export async function fetchMe(): Promise<Me | null> {
   const { data, response } = await api.GET("/api/me");
   if (data) return data;
   if (response.status === 401) return null;
@@ -30,7 +30,7 @@ export function Account() {
     <div className="flex flex-col items-end pb-1 text-sm">
       {me.data ? (
         <p className="flex items-center gap-3">
-          {me.data.email}
+          <span className="hidden md:inline">{me.data.email}</span>
           <button
             type="button"
             className={buttonStyle}

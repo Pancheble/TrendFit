@@ -11,6 +11,15 @@ export const api = createClient<paths>({
 export type Me = components["schemas"]["Me"];
 export type Product = components["schemas"]["ProductOut"];
 export type Attributes = components["schemas"]["Attributes"];
+export type ProductDetail = components["schemas"]["ProductDetail"];
 export type ListQuery = NonNullable<
   paths["/api/products"]["get"]["parameters"]["query"]
 >;
+export type Cart = components["schemas"]["Cart"];
+export type CartLine = components["schemas"]["CartLine"];
+export type Outfit = components["schemas"]["OutfitOut"];
+export type Tryon = components["schemas"]["TryonOut"];
+export type SwapIn = components["schemas"]["SwapIn"];
+export type Choice = components["schemas"]["Choice"];
+export type TryonSetup = components["schemas"]["Setup"];
+export type Person = components["schemas"]["Person"];

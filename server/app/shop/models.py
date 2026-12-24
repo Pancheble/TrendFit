@@ -15,6 +15,7 @@ class User(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     email: Mapped[str] = mapped_column(unique=True)  # 소문자로 저장한다
     password_hash: Mapped[str]  # Argon2id
+    tryon_person: Mapped[str | None]  # 입어 보기에 쓸 모습(tryon.models.Person)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -40,3 +41,41 @@ class LoginAttempt(Base):
     email: Mapped[str] = mapped_column(primary_key=True)
     attempts: Mapped[int]
     since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class BodyMeasurements(Base):
+    """내 치수(cm). 개인 정보라 본인만 읽고 쓰고, 로그에 남기지 않는다.
+
+    어깨너비만 너비이고 나머지는 둘레다. 모르는 부위는 null이다.
+    """
+
+    __tablename__ = "body_measurements"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    shoulder: Mapped[float | None]
+    chest: Mapped[float | None]
+    waist: Mapped[float | None]
+    hip: Mapped[float | None]
+    thigh: Mapped[float | None]
+    # 입어 보기를 처음 열 때 동의를 받고 묻는다
+    height_cm: Mapped[float | None]
+    weight_kg: Mapped[float | None]
+    shoe_mm: Mapped[int | None]
+
+
+class WishlistItem(Base):
+    """찜한 상품. 저장한 코디는 `outfit_saves`에 따로 둔다."""
+
+    __tablename__ = "wishlist_items"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    product_id: Mapped[UUID] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

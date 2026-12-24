@@ -2,16 +2,23 @@ import { Link, Outlet, useLocation } from "react-router";
 import { Account } from "./Account";
 import { pageLabels } from "./labels";
 import { navCategories } from "./ProductList";
+import { TryOnStatus } from "./TryOn";
+import { Heart } from "./wish";
 
-// 아직 화면이 없는 메뉴(검색, 랭킹, 찜, 장바구니 등)는 만들 때 붙인다
+// 아직 화면이 없는 메뉴(검색, 트렌드 등)는 만들 때 붙인다
 const tabs: [string, string][] = [
+  ["/ranking", "랭킹"],
   ["/sale", "세일"],
   ["/new", "신상"],
   ...navCategories.map((category): [string, string] => [
     `/products?category=${category}`,
     pageLabels[category],
   ]),
+  ["/outfits", "코디"],
 ];
+
+const iconLink =
+  "flex h-9 flex-none items-center gap-1.5 px-1 text-sm font-medium";
 
 export function Layout() {
   const { pathname, search } = useLocation();
@@ -31,12 +38,31 @@ export function Layout() {
           >
             TrendFit
           </Link>
-          <div className="flex items-start gap-3">
+          <div className="flex items-start gap-1 md:gap-3">
             <Link
               to="/categories"
               className="flex-none py-1.5 text-sm font-medium"
             >
               카테고리
+            </Link>
+            <Link to="/wishlist" aria-label="찜" className={iconLink}>
+              <Heart stroke="currentColor" />
+              <span className="hidden md:inline">찜</span>
+            </Link>
+            <Link to="/cart" aria-label="장바구니" className={iconLink}>
+              <svg
+                viewBox="0 0 24 24"
+                width="24"
+                height="24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M5 8h14l1 12.5H4L5 8ZM8.5 10V7a3.5 3.5 0 0 1 7 0v3" />
+              </svg>
+              <span className="hidden md:inline">장바구니</span>
             </Link>
             <Account />
           </div>
@@ -58,6 +84,7 @@ export function Layout() {
         </nav>
       </header>
       <Outlet />
+      <TryOnStatus />
     </div>
   );
 }

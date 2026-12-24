@@ -1,0 +1,93 @@
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    Identity,
+    String,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base
+
+
+class ActionKind(StrEnum):
+    VIEW = "view"
+    WISH = "wish"
+    UNWISH = "unwish"
+    CART_ADD = "cart_add"  # 장바구니에 새 줄이 생겼다
+    CART_CHANGE = "cart_change"  # 담긴 줄의 수량이 바뀌었다
+    CART_REMOVE = "cart_remove"
+    PURCHASE = "purchase"
+    PURCHASE_CANCEL = "purchase_cancel"
+    SWAP = "swap"  # 칸 바꾸기
+    ONLY_THIS_TIME = "only_this_time"  # 그 칸 바꾸기는 "이번만"
+    AWKWARD_REVERT = "awkward_revert"  # 편집이 어색해서 되돌림. 취향이 아니다
+
+
+class Action(Base):
+    """행동 원본. 쌓기만 하고 고치지 않는다(DB 트리거가 UPDATE를 막는다).
+
+    취향과 랭킹은 요청 때가 아니라 배치가 여기서 읽어 계산한다(ADR-0003).
+    치수나 이메일 같은 개인 정보는 넣지 않는다.
+    """
+
+    __tablename__ = "actions"
+    # dedup_key가 null인 행은 서로 겹치지 않는다
+    __table_args__ = (UniqueConstraint("user_id", "dedup_key"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    kind: Mapped[ActionKind] = mapped_column(String)
+    # 상품이 지워져도 기록은 남게 외래 키를 걸지 않는다
+    product_id: Mapped[UUID | None]
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    dedup_key: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Ranking(Base):
+    """랭킹 배치의 결과. 점수가 있는 상품만 있고, 배치마다 통째로 바꾼다."""
+
+    __tablename__ = "rankings"
+
+    product_id: Mapped[UUID] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), primary_key=True
+    )
+    score: Mapped[int]
+
+
+class RankingRun(Base):
+    """마지막으로 랭킹을 만든 때. 한 줄이다. 기록이 없어 순위가 비어도 남는다."""
+
+    __tablename__ = "ranking_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SlotPreference(Base):
+    """취향 배치의 결과. 행동이 있는 사람, 칸, 속성만 있고 배치마다 통째로 바꾼다.
+
+    직접 읽지 말고 `app.reco.preference.load`로 읽는다. 행동이 없는 칸은 인기로 채운다.
+    """
+
+    __tablename__ = "slot_preferences"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    slot: Mapped[str] = mapped_column(primary_key=True)
+    attribute: Mapped[str] = mapped_column(primary_key=True)  # color, fit, ...
+    value: Mapped[str] = mapped_column(primary_key=True)  # navy, slim, ...
+    score: Mapped[float]  # -1(피한다)~1(고른다)
+    confidence: Mapped[float]  # 0(인기 그대로)~1(그 사람 그대로)

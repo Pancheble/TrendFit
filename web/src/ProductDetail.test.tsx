@@ -1,0 +1,77 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, expect, test, vi } from "vitest";
+import type { ProductDetail as Detail } from "./api/client";
+import { ProductDetail } from "./ProductDetail";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const jacket: Detail = {
+  id: "00000000-0000-4000-8000-000000000004",
+  kind: "virtual_seller",
+  name: "울 재킷",
+  price: 80000,
+  list_price: 100000,
+  brand: "연습옷장",
+  image_url: null,
+  description: "",
+  seller_name: "연습옷장",
+  stock: 3,
+  attributes: { category: "outer", materials: [], moods: [] },
+  sizes: [
+    { size: "S", stock: 0, measurements: null },
+    { size: "M", stock: 2, measurements: { chest: 52 } },
+    { size: "L", stock: 1, measurements: null },
+  ],
+};
+
+test("품절은 못 고르고, 치수가 없어도 고를 수 있고, 넣으면 차이를 보인다", async () => {
+  const sent: string[] = [];
+  vi.stubGlobal("fetch", async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    sent.push(`${request.method} ${path}`);
+    if (path === "/api/me")
+      return Response.json({ detail: "로그인이 필요해요" }, { status: 401 });
+    return Response.json(jacket);
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[`/products/${jacket.id}`]}>
+        <Routes>
+          <Route path="/products/:id" element={<ProductDetail />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  const soldOut = await screen.findByRole("option", { name: "S · 품절" });
+  expect((soldOut as HTMLOptionElement).disabled).toBe(true);
+  expect(screen.getByRole("option", { name: "M · 재고 2개" })).toBeTruthy();
+  expect(screen.queryByRole("tab", { name: "리뷰" })).toBeNull();
+  expect(screen.queryByText(/리뷰|문의/)).toBeNull();
+
+  const pick = screen.getByLabelText("사이즈");
+  fireEvent.change(pick, { target: { value: "M" } });
+  expect(screen.getByText("핏 확인 불가")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "장바구니" }));
+  expect(screen.getByRole("status").textContent).toContain(
+    "로그인하면 담을 수 있어요",
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "사이즈" }));
+  fireEvent.change(await screen.findByLabelText("가슴둘레"), {
+    target: { value: "96" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "비교하기" }));
+  expect(screen.getByText("가슴둘레 +8cm")).toBeTruthy();
+
+  fireEvent.change(pick, { target: { value: "L" } });
+  expect(screen.getByText("핏 확인 불가")).toBeTruthy();
+
+  // 로그인하지 않은 사람의 치수는 서버로 가지 않는다
+  expect(sent.filter((line) => line.includes("measurements"))).toEqual([]);
+});

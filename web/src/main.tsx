@@ -2,10 +2,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { Cart } from "./Cart";
 import { Categories } from "./Categories";
 import "./index.css";
 import { Layout } from "./Layout";
+import { OutfitDetail, OutfitList } from "./Outfits";
+import { ProductDetail } from "./ProductDetail";
 import { ProductList } from "./ProductList";
+import { Ranking } from "./Ranking";
+import { TryOn } from "./TryOn";
+import { Wishlist } from "./Wishlist";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -15,13 +21,20 @@ createRoot(document.getElementById("root")!).render(
           <Route element={<Layout />}>
             <Route path="/" element={<Navigate to="/products" replace />} />
             <Route path="/products" element={<ProductList />} />
+            <Route path="/ranking" element={<Ranking />} />
+            <Route path="/products/:id" element={<ProductDetail />} />
             <Route path="/new" element={<ProductList key="new" page="new" />} />
             <Route
               path="/sale"
               element={<ProductList key="sale" page="sale" />}
             />
             <Route path="/brands/:brand" element={<ProductList />} />
+            <Route path="/outfits" element={<OutfitList />} />
+            <Route path="/outfits/:id" element={<OutfitDetail />} />
+            <Route path="/tryon/:id" element={<TryOn />} />
             <Route path="/categories" element={<Categories />} />
+            <Route path="/wishlist" element={<Wishlist />} />
+            <Route path="/cart" element={<Cart />} />
           </Route>
         </Routes>
       </BrowserRouter>

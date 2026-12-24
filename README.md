@@ -46,6 +46,42 @@ docker compose exec server uv run python -m app.demo_accounts
 
 배포에서는 HTTPS를 쓰고 `COOKIE_SECURE`를 넣지 않는다.
 
+### 랭킹
+
+띄우면 랭킹 배치가 한 번 돌고, 그 뒤 1시간마다 돈다. 바로 반영하려면 손으로 돌린다.
+
+```bash
+docker compose exec server uv run python -m app.reco.ranking
+```
+
+배포(#43)에서는 EventBridge 스케줄이 같은 명령을 1시간마다 부른다.
+
+### 칸별 취향
+
+행동 기록에서 칸마다 속성 취향을 배우는 배치도 띄울 때 한 번 돌고, 그 뒤 10분마다 돈다. 바로 반영하려면 손으로 돌린다. 인기 쪽 점수는 랭킹에서 가져오니 랭킹을 먼저 돌린다.
+
+```bash
+docker compose exec server uv run python -m app.reco.preference
+```
+
+식과 시작값은 `server/app/reco/preference.py` 맨 위에 있고, 다른 모듈은 `load`로 읽는다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 10분마다 부른다.
+
+### 입어 보기 이미지 워커
+
+`docker compose up`이 서버와 따로 `worker`를 띄운다. 큐는 PostgreSQL의 `tryon_jobs` 표이고, 지금은 외부 API 없이 예시 그림을 그린다. 진짜 편집(#51)은 `server/app/tryon/editor.py`의 `edit`만 바꿔 끼운다. 워커는 코드를 고쳐도 저절로 다시 뜨지 않으니 `docker compose restart worker`를 한다.
+
+### 내 사진
+
+올린 사진과 그 사진으로 만든 결과는 암호화해 DB에 둔다(`server/app/tryon/storage.py`). S3가 생기면(#34, #43) 이 파일에서 객체 키로 바꾼다.
+
+- 키는 환경 변수 `PHOTO_KEY`(Fernet 키)로 받는다. 없으면 사진을 저장하지 않고 실패한다.
+- 로컬에서는 `PHOTO_KEY`가 없으면 `compose.yaml`이 처음 한 번 키를 만들어 `photo_key` 볼륨에 두고 `PHOTO_KEY_FILE`로 읽는다. 키는 레포에 없다. `docker compose down -v`를 하면 DB와 함께 지워진다.
+- 올린 지 30일이 지난 사진과 결과는 1시간마다 지운다. 손으로 돌리려면 아래 명령을 쓴다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 부른다.
+
+```bash
+docker compose exec server uv run python -m app.tryon.cleanup
+```
+
 ### 폴더
 
 | 폴더 | 내용 |
