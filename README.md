@@ -66,6 +66,16 @@ docker compose exec server uv run python -m app.reco.preference
 
 식과 시작값은 `server/app/reco/preference.py` 맨 위에 있고, 다른 모듈은 `load`로 읽는다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 10분마다 부른다.
 
+### 가상 사용자 실험
+
+칸별 취향이 행동 몇 번 만에 맞히고 언제 틀리는지 가상 사용자로 잰다. Docker를 켜고 돌리면 시험용 PostgreSQL을 따로 띄웠다가 지운다(4~5분). 난수를 고정해 같은 결과가 나온다.
+
+```bash
+cd server && uv run python -m experiments.virtual_users
+```
+
+결과와 재는 방법은 [docs/validation/virtual-users.md](docs/validation/virtual-users.md)에 있다.
+
 ### 입어 보기 이미지 워커
 
 `docker compose up`이 서버와 따로 `worker`를 띄운다. 큐는 PostgreSQL의 `tryon_jobs` 표이고, 지금은 외부 API 없이 예시 그림을 그린다. 진짜 편집(#51)은 `server/app/tryon/editor.py`의 `edit`만 바꿔 끼운다. 워커는 코드를 고쳐도 저절로 다시 뜨지 않으니 `docker compose restart worker`를 한다.
@@ -87,5 +97,6 @@ docker compose exec server uv run python -m app.tryon.cleanup
 | 폴더 | 내용 |
 | --- | --- |
 | `server/` | FastAPI 서버. 모든 모듈이 함께 쓰는 형식은 `app/contract.py`에 있다 |
+| `server/experiments/` | 추천 실험. 서버 실행에는 쓰지 않는다 |
 | `web/` | React 화면. `src/api/schema.d.ts`는 서버의 OpenAPI에서 만든 타입이다 |
 | `docs/` | 기획 문서(GitBook)와 ADR |

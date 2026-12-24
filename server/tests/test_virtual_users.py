@@ -1,0 +1,30 @@
+"""가상 사용자 실험(#61)의 짧은 점검. 실험 전체는 CI에서 돌리지 않는다."""
+
+from sqlalchemy import delete
+from sqlalchemy.orm import Session
+
+from app.catalog.models import Product, Seller
+from app.reco.models import Action
+from app.shop.models import User
+from experiments.virtual_users import FIXES, KINDS, METHODS, SETTINGS, simulate
+
+
+def test_작게_돌리면_모든_방법이_나오고_두_번_돌려도_같다(session: Session) -> None:
+    def run() -> object:
+        for table in (Action, User, Product, Seller):
+            session.execute(delete(table))
+        return simulate(session, 1, fixes=list(FIXES), people=1, checkpoints=(0, 5))
+
+    once = run()
+
+    assert once == run()
+    assert isinstance(once, dict)
+    fixed = {f"{way}+{fix}" for way in (*SETTINGS, "outfit") for fix in FIXES}
+    assert set(once) == set(SETTINGS) | set(METHODS) | fixed
+    # 행동이 없으면 고친 방법은 인기순과 똑같다
+    for fix in FIXES:
+        for kind in KINDS:
+            assert once[f"ours+{fix}"][kind][0] == once["popular"][kind][0]
+    for by_kind in once.values():
+        assert set(by_kind) == set(KINDS)
+        assert all(0 <= rate <= 1 for rates in by_kind.values() for rate in rates)

@@ -30,7 +30,8 @@ from app.db import get_engine
 from app.reco.log import Slot
 from app.reco.models import Action, ActionKind, Ranking, SlotPreference
 
-# 아래 값은 모두 재지 않고 정한 시작값이다. 가상 사용자 실험(#61)에서 고친다
+# 정한 시작값이다. 가상 사용자 실험(#61)에서 바꿀 만한 차이가 없어 그대로 뒀다
+# (docs/validation/virtual-users.md)
 STRENGTH = {
     ActionKind.VIEW: 0.25,  # 호기심일 수 있어 약하게 본다
     ActionKind.WISH: 1.0,
@@ -56,6 +57,19 @@ OFF = {
 }
 
 SLOTS = {slot.value for slot in Slot}
+
+
+class Settings(NamedTuple):
+    """배치는 늘 기본값으로 돈다. 가상 사용자 실험만 하나씩 바꿔 넘긴다."""
+
+    strength: Mapping[ActionKind, float] = STRENGTH
+    swap_strength: float = SWAP_STRENGTH
+    half_life_days: float = HALF_LIFE_DAYS  # inf면 시간 감쇠가 없다
+    prior_strength: float = PRIOR_STRENGTH  # 0이면 확신도 없이 내 선택만 믿는다
+    by_slot: bool = True  # False면 한 칸의 행동을 모든 칸의 근거로 쓴다
+
+
+DEFAULTS = Settings()
 Features = Mapping[str, frozenset[str]]  # 속성 → 값. 모르는 속성은 없다
 
 
@@ -107,14 +121,14 @@ def popularity(session: Session) -> dict[tuple[str, str], dict[str, float]]:
     }
 
 
-def decay(at: datetime, today: date) -> float:
+def decay(at: datetime, today: date, half_life_days: float) -> float:
     """날짜(UTC)로만 센다. 같은 날의 행동은 시각과 순서가 달라도 똑같다."""
     days = max(0, (today - at.astimezone(UTC).date()).days)
-    return float(0.5 ** (days / HALF_LIFE_DAYS))
+    return float(0.5 ** (days / half_life_days))
 
 
 def evidence(
-    session: Session, today: date
+    session: Session, today: date, settings: Settings = DEFAULTS
 ) -> Iterator[tuple[UUID, str, str, Evidence]]:
     """행동 원본을 (사람, 칸, 속성, 근거)로 바꾼다."""
     signals: dict[tuple[Any, ...], datetime] = {}  # 취소하지 않은 신호 → 마지막 때
@@ -158,7 +172,8 @@ def evidence(
     strongest: defaultdict[tuple[UUID, UUID], float] = defaultdict(float)
     for (user_id, product_id, signal, *_), at in signals.items():
         pair = (user_id, product_id)
-        strongest[pair] = max(strongest[pair], STRENGTH[signal] * decay(at, today))
+        weight = settings.strength[signal] * decay(at, today, settings.half_life_days)
+        strongest[pair] = max(strongest[pair], weight)
     for (user_id, product_id), weight in strongest.items():
         slot, chosen = products.get(product_id, ("", {}))
         if slot in SLOTS:
@@ -175,17 +190,41 @@ def evidence(
             continue
         slot, before = detail["slot"], detail["before"]
         old = None if before is None else worn(slot, before)
+        weight = settings.swap_strength * decay(at, today, settings.half_life_days)
         for attribute, new in worn(slot, detail["after"]).items():
             # 비어 있던 칸이면 비교할 것이 없어 고른 쪽만 있다
             gone = frozenset[str]() if old is None else old.get(attribute)
             if gone is None or gone == new:
                 continue
-            yield (
-                user_id,
-                slot,
-                attribute,
-                Evidence(SWAP_STRENGTH * decay(at, today), new - gone, gone - new),
+            yield user_id, slot, attribute, Evidence(weight, new - gone, gone - new)
+
+
+def learn(
+    session: Session, today: date, settings: Settings = DEFAULTS
+) -> dict[tuple[UUID, str, str, str], Taste]:
+    """(사람, 칸, 속성, 값) → 점수와 확신도. 저장하지 않고 계산만 한다."""
+    popular = popularity(session)
+    groups: defaultdict[tuple[UUID, str, str], list[Evidence]] = defaultdict(list)
+    for user_id, slot, attribute, found in evidence(session, today, settings):
+        for target in (slot,) if settings.by_slot else SLOTS:
+            groups[user_id, target, attribute].append(found)
+
+    tastes = {}
+    for (user_id, slot, attribute), items in groups.items():
+        prior = popular.get((slot, attribute), {})
+        # fsum은 더하는 순서가 달라도 값이 같다
+        amount = fsum(e.weight for e in items)
+        total = settings.prior_strength + amount
+        for value in set(prior).union(*(e.chosen | e.dropped for e in items)):
+            net = fsum(
+                e.weight * ((value in e.chosen) - (value in e.dropped)) for e in items
             )
+            tastes[user_id, slot, attribute, value] = Taste(
+                # 위의 식에서 확신도를 약분한 것
+                (settings.prior_strength * prior.get(value, 0.0) + net) / total,
+                amount / total,
+            )
+    return tastes
 
 
 def rebuild(session: Session, as_of: datetime | None = None) -> int:
@@ -196,37 +235,22 @@ def rebuild(session: Session, as_of: datetime | None = None) -> int:
     # 손으로 돌린 것과 주기 실행이 겹치면 줄을 선다. 읽기는 막지 않는다
     session.execute(text("LOCK TABLE slot_preferences IN EXCLUSIVE MODE"))
     today = (as_of or datetime.now(UTC)).astimezone(UTC).date()
-    popular = popularity(session)
-    groups: defaultdict[tuple[UUID, str, str], list[Evidence]] = defaultdict(list)
-    for user_id, slot, attribute, found in evidence(session, today):
-        groups[user_id, slot, attribute].append(found)
-
-    rows = []
-    for (user_id, slot, attribute), items in groups.items():
-        prior = popular.get((slot, attribute), {})
-        # fsum은 더하는 순서가 달라도 값이 같다
-        amount = fsum(e.weight for e in items)
-        for value in set(prior).union(*(e.chosen | e.dropped for e in items)):
-            net = fsum(
-                e.weight * ((value in e.chosen) - (value in e.dropped)) for e in items
-            )
-            rows.append(
-                {
-                    "user_id": user_id,
-                    "slot": slot,
-                    "attribute": attribute,
-                    "value": value,
-                    # 위의 식에서 확신도를 약분한 것
-                    "score": (PRIOR_STRENGTH * prior.get(value, 0.0) + net)
-                    / (PRIOR_STRENGTH + amount),
-                    "confidence": amount / (PRIOR_STRENGTH + amount),
-                }
-            )
+    rows = [
+        {
+            "user_id": user_id,
+            "slot": slot,
+            "attribute": attribute,
+            "value": value,
+            "score": taste.score,
+            "confidence": taste.confidence,
+        }
+        for (user_id, slot, attribute, value), taste in learn(session, today).items()
+    ]
     session.execute(delete(SlotPreference))
     if rows:
         session.execute(insert(SlotPreference), rows)
     session.commit()
-    return len({user_id for user_id, _, _ in groups})
+    return len({row["user_id"] for row in rows})
 
 
 def load(session: Session, user_id: UUID) -> dict[tuple[str, str, str], Taste]:
