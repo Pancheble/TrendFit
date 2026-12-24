@@ -92,6 +92,22 @@ cd server && uv run python -m experiments.virtual_users
 docker compose exec server uv run python -m app.tryon.cleanup
 ```
 
+### 테스트 결제
+
+토스페이먼츠 테스트 모드를 쓴다. 실제 돈은 나가지 않는다. 레포 맨 위의 `.env`(커밋되지 않는다)나 셸에 키 두 개를 넣고 띄운다. 주문서형(결제위젯) 연동 키다. 없으면 결제 화면이 "지금은 결제할 수 없어요"라고 나오고 나머지는 그대로 된다.
+
+| 환경 변수 | 무엇 |
+| --- | --- |
+| `TOSS_CLIENT_KEY` | 화면의 결제 수단을 그릴 때 쓰는 클라이언트 키 |
+| `TOSS_SECRET_KEY` | 서버가 승인하고 취소할 때 쓰는 시크릿 키 |
+
+- `test_`로 시작하는 키만 받는다. 실제 결제용 키를 넣으면 키가 없는 것으로 본다.
+- 결제하기를 누르면 재고를 10분 동안 잡는다. 그 안에 끝나지 않은 결제의 재고와, 답을 받지 못한 승인과 취소는 1분마다 정리한다. 손으로 돌리려면 아래 명령을 쓴다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 부른다.
+
+```bash
+docker compose exec server uv run python -m app.order.sweep
+```
+
 ### 폴더
 
 | 폴더 | 내용 |
