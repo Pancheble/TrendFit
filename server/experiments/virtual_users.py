@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from testcontainers.community.postgres import PostgresContainer
 
 from app.catalog.virtual import build
+from app.db import get_engine
 from app.reco import ranking
 from app.reco.log import Slot, Swap
 from app.reco.models import Action, ActionKind, Ranking
@@ -52,6 +53,7 @@ OUT = Path(__file__).parents[2] / "docs/validation/virtual-users"
 
 FINAL_SEEDS = range(1, 21)
 TUNING_SEEDS = range(101, 111)
+FIXED_SEEDS = range(201, 221)  # 고친 방법만 잰다. 고치기 전에 본 적 없는 난수다
 T95 = {20: 2.093, 10: 2.262}  # 난수 개수 → 95% 구간의 t 값
 PEOPLE, CROWD, CROWD_ACTIONS = 20, 200, 10
 CHECKPOINTS = (0, 1, 2, 5, 10, 20, 30, 40, 60)
@@ -135,6 +137,7 @@ Catalog = Mapping[Slot, Sequence[Item]]
 Outfit = Mapping[Slot, Item]
 Scores = Mapping[UUID, float]
 Shares = Mapping[tuple[str, str], Mapping[str, float]]
+Tastes = Mapping[tuple[str, str, str], Taste]  # (칸, 속성, 값) → 한 사람의 취향
 Hits = dict[str, dict[str, list[float]]]  # 방법 → 종류 → 지점마다 맞힌 비율
 
 
@@ -224,10 +227,12 @@ class Person:
             kind = ActionKind.VIEW
 
         slot = rng.choice(SLOTS)
+        # 조회는 다른 날 또 할 수 있고, 찜이나 구매는 안 한 상품에서 고른다
         fresh = [i for i in self.seen[slot] if (kind, i.id) not in self.done]
         shown = rng.sample(fresh, min(SHOWN, len(fresh)))
         item = shown[0] if mistake else self.favorite(shown, NOISE[kind], step)
-        self.done.add((kind, item.id))
+        if kind != ActionKind.VIEW:
+            self.done.add((kind, item.id))
         detail: dict[str, Any] = {}
         if kind in (ActionKind.CART_ADD, ActionKind.PURCHASE):
             detail = {"size": item.size, "quantity": 1}
@@ -331,25 +336,42 @@ def hit_rate(person: Person, after: int, score: Callable[[Item], Any]) -> float:
 
 
 def product_score(item: Item, taste: Callable[[str, str], float]) -> float:
-    return sum(weight * taste(name, value) for name, value, weight in item.weights)
+    total = sum(weight * taste(name, value) for name, value, weight in item.weights)
+    return round(total, 9)  # 더한 순서 때문에 생긴 끝자리 차이로 동점을 가르지 않는다
 
 
 def by_taste(
     item: Item,
     shares: Shares,
     ranks: Mapping[UUID, int],
-    tastes: Mapping[tuple[UUID, str, str, str], Taste],
-    who: UUID,
+    tastes: Tastes,
+    popular: Scores | None = None,
 ) -> tuple[float, int, UUID]:
+    """popular를 주면 고친 방법이다. 값의 몫이 있던 자리에 상품 자체의 인기를 넣는다."""
     slot = item.slot.value
 
     def taste(name: str, value: str) -> float:
         # preference.load와 같다. 행동이 없는 속성은 인기 그대로다
-        if mine := tastes.get((who, slot, name, value)):
+        share = shares.get((slot, name), {}).get(value, 0.0)
+        mine = tastes.get((slot, name, value)) or Taste(share, 0.0)
+        if popular is None:
             return mine.score
-        return shares.get((slot, name), {}).get(value, 0.0)
+        return mine.score + (1 - mine.confidence) * (popular[item.id] - share)
 
     return product_score(item, taste), ranks.get(item.id, 0), item.id
+
+
+def of_max(items: Sequence[Item], ranks: Mapping[UUID, int]) -> Scores:
+    top = max(ranks.get(item.id, 0) for item in items)
+    return {item.id: ranks.get(item.id, 0) / (top or 1) for item in items}
+
+
+def of_rank(items: Sequence[Item], ranks: Mapping[UUID, int]) -> Scores:
+    scores = [ranks.get(item.id, 0) for item in items]
+    return {
+        item.id: sum(other < ranks.get(item.id, 0) for other in scores) / len(items)
+        for item in items
+    }
 
 
 def by_sum(
@@ -395,6 +417,7 @@ def simulate(
     settings: Mapping[str, Settings] = SETTINGS,
     *,
     baselines: bool = True,
+    fixes: Sequence[str] = (),
     people: int = PEOPLE,
     checkpoints: Sequence[int] = CHECKPOINTS,
 ) -> Hits:
@@ -420,6 +443,14 @@ def simulate(
     session.commit()
     ranks = {row.product_id: row.score for row in session.scalars(select(Ranking))}
     shares: Shares = popularity(session)
+    popular = {
+        fix: {
+            key: value
+            for items in catalog.values()
+            for key, value in FIXES[fix](items, ranks).items()
+        }
+        for fix in fixes
+    }
 
     found: defaultdict[tuple[str, str], list[list[float]]] = defaultdict(list)
     history: list[dict[str, Any]] = []
@@ -447,23 +478,30 @@ def simulate(
                 learned["outfit"] = learn(session, today)
                 instead.rollback()
 
+        mine: dict[str, defaultdict[UUID, dict[tuple[str, str, str], Taste]]] = {}
+        for method, tastes in learned.items():
+            mine[method] = defaultdict(dict)
+            for (user_id, *key), taste in tastes.items():
+                mine[method][user_id][key[0], key[1], key[2]] = taste
+
         rates: defaultdict[tuple[str, str], list[float]] = defaultdict(list)
         for person in persons:
-            ways: dict[str, Callable[[Item], Any]] = {
-                name: partial(
-                    by_taste, shares=shares, ranks=ranks, tastes=tastes, who=person.id
+            ways: dict[str, Callable[[Item], Any]] = {}
+            for method, by_user in mine.items():
+                score = partial(
+                    by_taste, shares=shares, ranks=ranks, tastes=by_user[person.id]
                 )
-                for name, tastes in learned.items()
-            }
+                ways[method] = score
+                if method not in CANDIDATES:
+                    for fix in fixes:
+                        ways[f"{method}+{fix}"] = partial(score, popular=popular[fix])
             if baselines:
-                ways |= {
-                    "popular": lambda item: (ranks.get(item.id, 0), item.id),
-                    "sum": partial(by_sum, ranks=ranks, summed=summed, who=person.id),
-                }
-            for name, score in ways.items():
-                rates[name, person.kind].append(hit_rate(person, after, score))
-        for key, values in rates.items():
-            found[key].append(values)
+                ways["popular"] = lambda item: (ranks.get(item.id, 0), item.id)
+                ways["sum"] = partial(by_sum, ranks=ranks, summed=summed, who=person.id)
+            for method, way in ways.items():
+                rates[method, person.kind].append(hit_rate(person, after, way))
+        for way_and_kind, values in rates.items():
+            found[way_and_kind].append(values)
 
     session.rollback()
     result: Hits = defaultdict(dict)
@@ -475,8 +513,15 @@ def simulate(
 # 아래는 여러 난수로 돌리고 요약하는 부분이다
 
 
+FIXES = {"최고 점수로 나누기": of_max, "낮은 상품의 비율": of_rank}
+
+
 def run_seed(
-    url: str, settings: Mapping[str, Settings], baselines: bool, seed: int
+    url: str,
+    settings: Mapping[str, Settings],
+    baselines: bool,
+    fixes: Sequence[str],
+    seed: int,
 ) -> Hits:
     """난수마다 DB를 따로 쓴다."""
     engine = create_engine(url, isolation_level="AUTOCOMMIT")
@@ -485,7 +530,7 @@ def run_seed(
     engine.dispose()
     engine = create_engine(make_url(url).set(database=f"seed_{seed}"))
     with Session(engine) as session:
-        hits = simulate(session, seed, settings, baselines=baselines)
+        hits = simulate(session, seed, settings, baselines=baselines, fixes=fixes)
     engine.dispose()
     return hits
 
@@ -528,11 +573,11 @@ def gap(
     return estimate([at(r, a, kinds, points) - at(r, b, kinds, points) for r in runs])
 
 
-def first_win(runs: Sequence[Hits], method: str, kind: str) -> str:
+def first_win(runs: Sequence[Hits], method: str, kinds: Sequence[str]) -> str:
     """인기순보다 확실히 높고 그 뒤로도 그런 첫 지점."""
     answer = "60번까지 없음"
     for point in reversed(AFTER_FIRST):
-        if gap(runs, method, "popular", [kind], [point]).verdict != "높음":
+        if gap(runs, method, "popular", kinds, [point]).verdict != "높음":
             break
         answer = f"{CHECKPOINTS[point]}번"
     return answer
@@ -543,15 +588,33 @@ def table(head: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
     return "\n".join("| " + " | ".join(line) + " |" for line in lines) + "\n"
 
 
-def report(final: Sequence[Hits], tuning: Sequence[Hits], best: str) -> str:
-    def level(method: str, kinds: Sequence[str], points: Sequence[int]) -> str:
-        found = estimate([at(run, method, kinds, points) for run in final])
+def report(
+    final: Sequence[Hits],
+    tuning: Sequence[Hits],
+    best: str,
+    fixed: Sequence[Hits],
+    fix: str,
+) -> str:
+    def level(
+        method: str,
+        kinds: Sequence[str],
+        points: Sequence[int],
+        runs: Sequence[Hits] = final,
+    ) -> str:
+        found = estimate([at(run, method, kinds, points) for run in runs])
         return f"{found.mean:.1f}% ±{found.half:.1f}"
 
-    def versus(runs: Sequence[Hits], a: str, b: str, kinds: Sequence[str]) -> str:
-        found = gap(runs, a, b, kinds)
+    def versus(
+        runs: Sequence[Hits],
+        a: str,
+        b: str,
+        kinds: Sequence[str],
+        points: Sequence[int] = AFTER_FIRST,
+    ) -> str:
+        found = gap(runs, a, b, kinds, points)
         return f"{found.mean:+.1f} ±{found.half:.1f} {found.verdict}"
 
+    after_fix = ["popular", "sum", f"outfit+{fix}", "ours", f"ours+{fix}"]
     groups = [
         *((name, [kind]) for kind, name in KINDS.items()),
         ("여섯 종류 평균", ALL),
@@ -582,7 +645,7 @@ def report(final: Sequence[Hits], tuning: Sequence[Hits], best: str) -> str:
         table(
             ["가상 사용자", *(METHODS[m] for m in METHODS if m != "popular")],
             [
-                [n, *(first_win(final, m, k) for m in METHODS if m != "popular")]
+                [n, *(first_win(final, m, [k]) for m in METHODS if m != "popular")]
                 for k, n in KINDS.items()
             ],
         ),
@@ -603,40 +666,106 @@ def report(final: Sequence[Hits], tuning: Sequence[Hits], best: str) -> str:
             ["가상 사용자", best],
             [[n, versus(final, best, "ours", k)] for n, k in groups],
         ),
+        "인기를 상품 자체의 인기로 고친 방법(%p, 고르는 난수의 여섯 종류 평균, 가상 사용자)",
+        table(
+            ["상품의 인기", "고친 칸별 모델 - 칸별 모델"],
+            [[f, versus(tuning, f"ours+{f}", "ours", ALL)] for f in FIXES],
+        ),
+        f"고치기 전후의 맞힌 비율({fix}, 새 난수, 1~60번 평균, 가상 사용자)",
+        table(
+            ["가상 사용자", "인기순", "행동 점수 합산", "고친 코디 전체 반영"]
+            + ["고치기 전 칸별 모델", "고친 칸별 모델"],
+            [
+                [n, *(level(m, k, AFTER_FIRST, fixed) for m in after_fix)]
+                for n, k in groups
+            ],
+        ),
+        "고친 칸별 모델에서 다른 방법을 뺀 차이(%p, 새 난수, 가상 사용자)",
+        table(
+            ["가상 사용자", "- 인기순", "- 행동 점수 합산", "- 고친 코디 전체 반영"]
+            + ["- 고치기 전 칸별 모델"],
+            [
+                [n, *(versus(fixed, after_fix[-1], m, k) for m in after_fix[:-1])]
+                for n, k in groups
+            ],
+        ),
+        "행동 수마다 고친 칸별 모델의 맞힌 비율(새 난수, 가상 사용자)",
+        table(
+            ["가상 사용자", *(f"{c}번" for c in CHECKPOINTS), "인기순을 넘은 첫 지점"],
+            [
+                [
+                    n,
+                    *(
+                        level(after_fix[-1], k, [p], fixed)
+                        for p in range(len(CHECKPOINTS))
+                    ),
+                    first_win(fixed, after_fix[-1], k),
+                ]
+                for n, k in groups
+            ],
+        ),
+        "행동 수마다 고친 칸별 모델 - 인기순(%p, 새 난수, 가상 사용자)",
+        table(
+            ["가상 사용자", *(f"{c}번" for c in CHECKPOINTS[1:])],
+            [
+                [
+                    n,
+                    *(
+                        versus(fixed, after_fix[-1], "popular", k, [p])
+                        for p in AFTER_FIRST
+                    ),
+                ]
+                for n, k in groups
+            ],
+        ),
+        "고친 칸별 모델에서 하나씩 뺐을 때(%p, 뺀 것 - 고친 칸별 모델, 새 난수, 가상 사용자)",
+        table(
+            ["가상 사용자", *ABLATIONS.values()],
+            [
+                [n, *(versus(fixed, f"{a}+{fix}", after_fix[-1], k) for a in ABLATIONS)]
+                for n, k in groups
+            ],
+        ),
     ]
     return "\n".join(parts)
 
 
-def draw(final: Sequence[Hits]) -> None:
-    def line(method: str, kind: str) -> list[charts.Point]:
-        found = (
-            estimate([run[method][kind][p] for run in final])
-            for p in range(len(CHECKPOINTS))
-        )
-        return [charts.Point(e.mean, e.half) for e in found]
+def draw(final: Sequence[Hits], fixed: Sequence[Hits], fix: str) -> None:
+    people = "사람이 아니라 가상 사용자"
 
-    curves = charts.curves(
-        "행동 수에 따라 취향을 맞힌 비율 (사람이 아니라 가상 사용자)",
-        CHECKPOINTS,
-        list(METHODS.values()),
-        {
-            name: [line(method, kind) for method in METHODS]
+    def curves(
+        file: str, title: str, runs: Sequence[Hits], ways: Sequence[str]
+    ) -> None:
+        def line(method: str, kind: str) -> list[charts.Point]:
+            found = (
+                estimate([run[method][kind][p] for run in runs])
+                for p in range(len(CHECKPOINTS))
+            )
+            return [charts.Point(e.mean, e.half) for e in found]
+
+        panels = {
+            name: [line(method, kind) for method in ways]
             for kind, name in KINDS.items()
-        },
-    )
-    (OUT / "curves.svg").write_text(curves, encoding="utf-8")
-    removed = charts.gaps(
-        "하나씩 뺐을 때 맞힌 비율의 변화 (사람이 아니라 가상 사용자)",
-        list(KINDS.values()),
-        {
-            name: [
-                charts.Point(e.mean, e.half)
-                for e in (gap(final, method, "ours", [kind]) for kind in KINDS)
-            ]
-            for method, name in ABLATIONS.items()
-        },
-    )
-    (OUT / "ablation.svg").write_text(removed, encoding="utf-8")
+        }
+        names = [
+            ("고친 " if "+" in way else "") + METHODS[way.split("+")[0]] for way in ways
+        ]
+        drawn = charts.curves(f"{title} ({people})", CHECKPOINTS, names, panels)
+        (OUT / file).write_text(drawn, encoding="utf-8")
+
+    def gaps(file: str, title: str, runs: Sequence[Hits], suffix: str) -> None:
+        panels = {}
+        for method, name in ABLATIONS.items():
+            found = [gap(runs, method + suffix, "ours" + suffix, [k]) for k in KINDS]
+            panels[name] = [charts.Point(e.mean, e.half) for e in found]
+        drawn = charts.gaps(f"{title} ({people})", list(KINDS.values()), panels)
+        (OUT / file).write_text(drawn, encoding="utf-8")
+
+    curves("curves.svg", "행동 수에 따라 취향을 맞힌 비율", final, list(METHODS))
+    ways = ["popular", "sum", f"outfit+{fix}", f"ours+{fix}"]
+    curves("curves-fixed.svg", "고친 뒤 취향을 맞힌 비율", fixed, ways)
+    gaps("ablation.svg", "하나씩 뺐을 때 맞힌 비율의 변화", final, "")
+    gaps("ablation-fixed.svg", "고친 뒤 하나씩 뺐을 때의 변화", fixed, f"+{fix}")
 
 
 def main() -> None:
@@ -649,14 +778,25 @@ def main() -> None:
         blank = make_url(url).set(database="blank")
         os.environ["DATABASE_URL"] = blank.render_as_string(hide_password=False)
         command.upgrade(Config(Path(__file__).parents[1] / "alembic.ini"), "head")
+        get_engine().dispose()  # 연결이 남아 있으면 이 DB를 본떠 만들 수 없다
         workers = max(1, min(6, (os.cpu_count() or 2) // 2))
         with ProcessPoolExecutor(workers) as pool:
             # 고르는 난수에서 후보 하나를 정한 뒤에 마지막 난수를 돌린다
             tried = {"ours": DEFAULTS, **CANDIDATES}
-            tuning = list(pool.map(partial(run_seed, url, tried, False), TUNING_SEEDS))
+            tuning = list(
+                pool.map(
+                    partial(run_seed, url, tried, False, tuple(FIXES)), TUNING_SEEDS
+                )
+            )
             best = max(CANDIDATES, key=lambda c: gap(tuning, c, "ours").mean)
             chosen = {**SETTINGS, best: CANDIDATES[best]}
-            final = list(pool.map(partial(run_seed, url, chosen, True), FINAL_SEEDS))
+            final = list(
+                pool.map(partial(run_seed, url, chosen, True, ()), FINAL_SEEDS)
+            )
+            fix = max(FIXES, key=lambda f: gap(tuning, f"ours+{f}", "ours").mean)
+            fixed = list(
+                pool.map(partial(run_seed, url, SETTINGS, True, (fix,)), FIXED_SEEDS)
+            )
 
     OUT.mkdir(exist_ok=True)
     saved = {
@@ -664,14 +804,14 @@ def main() -> None:
         "행동 수": CHECKPOINTS,
         "고르는 난수": dict(zip(TUNING_SEEDS, tuning, strict=True)),
         "마지막 난수": dict(zip(FINAL_SEEDS, final, strict=True)),
+        "고친 방법의 난수": dict(zip(FIXED_SEEDS, fixed, strict=True)),
     }
     (OUT / "results.json").write_text(
         json.dumps(saved, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8",
     )
-    draw(final)
-    (OUT / "tables.md").write_text(report(final, tuning, best), encoding="utf-8")
-    print(report(final, tuning, best))
+    draw(final, fixed, fix)
+    print(report(final, tuning, best, fixed, fix))
 
 
 if __name__ == "__main__":

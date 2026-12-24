@@ -52,7 +52,7 @@ def curves(
     """종류마다 한 칸, 방법마다 선 하나. 띠는 95% 구간이다."""
     body = []
     for i, (name, (color, dash)) in enumerate(zip(names, STYLES, strict=True)):
-        x = 24 + i * 150
+        x = 24 + i * 170
         body.append(
             f'<line x1="{x}" y1="56" x2="{x + 24}" y2="56" stroke="{color}" '
             f'stroke-width="2.5"{dash}/>'
@@ -119,13 +119,13 @@ def gaps(title: str, rows: Sequence[str], panels: Mapping[str, Sequence[Point]])
             return start + (value + limit) / (2 * limit) * wide
 
         body.append(label(px(0), top - 14, panel, 14, INK, BOLD + MIDDLE))
-        for value in (-limit, 0, limit):
+        for value in (-limit / 2, 0, limit / 2):
             x, color = px(value), SOFT if value == 0 else GRID
             body.append(
                 f'<line x1="{x:.1f}" y1="{top}" x2="{x:.1f}" y2="{bottom}" '
                 f'stroke="{color}"/>'
             )
-            tick = f"{value:+d}%p" if value else "0"
+            tick = f"{value:+g}%p" if value else "0"
             body.append(label(x, bottom + 18, tick, 11, SOFT, MIDDLE))
         for i, p in enumerate(points):
             y = top + step * i + 18
