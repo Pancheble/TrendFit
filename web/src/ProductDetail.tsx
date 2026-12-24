@@ -108,7 +108,10 @@ function Goods({ product }: { product: Detail }) {
       if (values) await agree(setup.data!, "body");
       const { response } = values
         ? await api.PUT("/api/me/measurements", { body: values })
-        : await api.DELETE("/api/me/measurements");
+        : await api.DELETE("/api/me/measurements", {
+            // 입어 보기에서 넣은 키, 몸무게, 신발 사이즈는 남긴다
+            params: { query: { keep_body: true } },
+          });
       if (!response.ok) throw new Error("내 치수를 저장하지 못했어요");
       return values ?? {};
     },

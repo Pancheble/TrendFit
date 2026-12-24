@@ -9,11 +9,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
-from test_cart import member
+from test_cart import lines, member
 from test_products import product
 
-from app.catalog.models import Product
+from app.catalog.models import Product, ProductSize
 from app.contract import Attributes, Category, ProductKind
+from app.main import app
 from app.outfit.models import Outfit, OutfitItem
 from app.reco.log import Slot
 from app.reco.models import Action
@@ -34,7 +35,13 @@ def me(session: Session) -> TestClient:
         LIP: Category.LIP,
     }
     products: dict[UUID, Product] = {
-        i: product(id=i, name=str(i.int), attributes=Attributes(category=c))
+        i: product(
+            id=i,
+            name=str(i.int),
+            price=10_000,
+            attributes=Attributes(category=c),
+            sizes=[ProductSize(size="M", position=0, stock=5)],
+        )
         for i, c in rows.items()
     }
     items = [
@@ -400,3 +407,75 @@ def test_남의_작업과_이미지를_볼_수_없다(me: TestClient, client: Te
     assert start_anonymous.status_code == 401
     unknown = me.post("/api/tryons", json={"outfit_id": str(uuid4())})
     assert unknown.status_code == 404
+
+
+def held(response: Any) -> set[tuple[str, str, int]]:
+    return {(i, size, quantity) for i, size, quantity, _ in lines(response.json())}
+
+
+def stock(session: Session, product_id: UUID, value: int) -> None:
+    session.execute(
+        update(ProductSize)
+        .where(ProductSize.product_id == product_id)
+        .values(stock=value)
+    )
+    session.commit()
+
+
+def add(browser: TestClient, url: str, *ids: UUID, **extra: Any) -> Any:
+    body = {"sizes": {str(i): "M" for i in ids}, **extra}
+    return browser.post(f"{url}/cart", json=body)
+
+
+def test_지금_칸의_상품만_담고_바꾼_뒤는_고르기_전에는_담지_않는다(
+    me: TestClient, session: Session
+) -> None:
+    url = start(me)
+    job = swap(me, url, SKIRT).json()["candidate"]["job_id"]
+    work()
+    opened = me.get(url).json()
+    assert opened["total"] == opened["available_total"] == 20_000
+    assert [s["size"] for s in opened["slots"][0]["product"]["sizes"]] == ["M"]
+
+    assert held(add(me, url, TOP, PANTS)) == {(str(TOP), "M", 1), (str(PANTS), "M", 1)}
+    assert add(me, url, TOP, SKIRT).status_code == 409  # 지금 칸에 없는 상품
+
+    decide(me, url, job, "keep")
+    swap_lip = swap(me, url, LIP, "lip").json()["candidate"]["job_id"]
+    work()
+    decide(me, url, swap_lip, "keep")
+    # 다른 탭에서 예전 칸을 보고 담으면 아무것도 담지 않는다
+    assert add(me, url, TOP, PANTS).status_code == 409
+    assert add(me, url, TOP, SKIRT).status_code == 409  # 립 사이즈가 없다
+    assert len(held(me.get("/api/me/cart"))) == 2
+
+    assert len(held(add(me, url, TOP, SKIRT, LIP))) == 4
+    kinds = [kind for kind, _ in actions(session) if kind.startswith("cart")]
+    assert len(kinds) == 5  # 담을 때마다 상품당 한 번
+
+
+def test_품절이면_먼저_묻고_담을_수_없으면_아무것도_담지_않는다(
+    me: TestClient, session: Session
+) -> None:
+    url = start(me)
+    stock(session, PANTS, 0)
+    assert me.get(url).json()["available_total"] == 10_000
+
+    assert add(me, url, TOP).status_code == 409
+    assert add(me, url, TOP, PANTS, skip_sold_out=False).status_code == 409
+    wrong = {"sizes": {str(TOP): "XXL"}, "skip_sold_out": True}
+    assert me.post(f"{url}/cart", json=wrong).status_code == 404
+    assert held(me.get("/api/me/cart")) == set()
+    assert held(add(me, url, TOP, skip_sold_out=True)) == {(str(TOP), "M", 1)}
+
+    stock(session, TOP, 0)
+    assert add(me, url, skip_sold_out=True).status_code == 409
+
+
+def test_남의_입어_보기는_담을_수_없다(me: TestClient) -> None:
+    url = start(me)
+    other = member("b@example.com")
+    assert add(other, url, TOP, PANTS).status_code == 404
+    assert held(other.get("/api/me/cart")) == set()
+    stranger = TestClient(app, base_url="https://testserver")
+    assert add(stranger, url, TOP, PANTS).status_code == 401

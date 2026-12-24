@@ -1,15 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { fetchMe } from "./Account";
 import { api, type Outfit } from "./api/client";
 import { categoryLabels } from "./labels";
+import { AddLook, SizeSelect, useLookCart, won } from "./LookCart";
 import { useStartTryOn } from "./TryOn";
 import { Heart, HeartButton } from "./wish";
-
-const won = (price: number) => `${price.toLocaleString("ko-KR")}원`;
-const badge =
-  "rounded bg-neutral-100 px-1.5 py-1 text-[11px] leading-none font-semibold text-neutral-600";
 
 /** 저장한 코디. 찜과 같은 방식이다 */
 function useSavedOutfits() {
@@ -159,7 +155,7 @@ export function OutfitDetail() {
       {outfits.isPending && <p role="status">불러오는 중이에요</p>}
       {outfits.isError && <p role="alert">코디를 불러오지 못했어요.</p>}
       {outfits.data && !outfit && <p>없는 코디예요.</p>}
-      {/* 코디가 바뀌면 고른 사이즈를 버린다 */}
+      {/* 코디가 바뀌면 담기 결과를 버린다 */}
       {outfit && <Look key={outfit.id} outfit={outfit} />}
       {outfit && (
         <section className="flex flex-col gap-4">
@@ -184,59 +180,20 @@ export function OutfitDetail() {
 }
 
 function Look({ outfit }: { outfit: Outfit }) {
-  const client = useQueryClient();
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe });
-  const [picked, setPicked] = useState<Record<string, string>>({});
-  const [message, setMessage] = useState("");
-  const [asking, setAsking] = useState(false);
   const tryOn = useStartTryOn();
-
-  const soldOut = outfit.items.filter((p) => p.stock === 0);
-  const available = outfit.items.filter((p) => p.stock > 0);
-  /** 사이즈가 하나뿐이면 고르지 않아도 된다. 그 사이 품절된 선택은 버린다 */
-  const sizeOf = (product: Outfit["items"][number]) => {
-    const only = product.sizes.length === 1 ? product.sizes[0] : undefined;
-    const size = only?.size ?? picked[product.id];
-    return product.sizes.find((s) => s.size === size && s.stock > 0)?.size;
-  };
-
-  const add = useMutation({
-    mutationFn: async (skip: boolean) => {
-      const { data, error } = await api.POST("/api/outfits/{outfit_id}/cart", {
+  const cart = useLookCart({
+    items: outfit.items,
+    storageKey: outfit.id,
+    send: (body) =>
+      api.POST("/api/outfits/{outfit_id}/cart", {
         params: { path: { outfit_id: outfit.id } },
-        body: {
-          sizes: Object.fromEntries(
-            available.map((p) => [p.id, sizeOf(p) ?? ""]),
-          ),
-          skip_sold_out: skip,
-        },
-      });
-      if (data) return data;
-      const detail = error && "detail" in error ? error.detail : undefined;
-      throw new Error(
-        typeof detail === "string" ? detail : "장바구니에 담지 못했어요",
-      );
-    },
-    onSuccess: (data) => {
-      setAsking(false);
-      client.setQueryData(["cart", me.data?.id], data);
-    },
-    // 그 사이에 재고가 바뀌었을 수 있다
-    onError: () => client.invalidateQueries({ queryKey: ["outfits"] }),
+        body,
+      }),
+    refresh: "outfits",
+    onStart: () => tryOn.reset(),
   });
-
-  function submit(skip: boolean) {
-    add.reset();
-    tryOn.reset();
-    if (me.data === null)
-      return setMessage("로그인하면 담을 수 있어요. 위의 로그인을 눌러 주세요");
-    const missing = available.find((p) => !sizeOf(p));
-    if (missing)
-      return setMessage(`${missing.name}의 사이즈를 먼저 골라 주세요`);
-    setMessage("");
-    if (soldOut.length > 0 && !skip) return setAsking(true);
-    add.mutate(skip);
-  }
+  const { soldOut } = cart;
 
   return (
     <div className="grid items-start gap-5 md:grid-cols-[5fr_7fr] md:gap-10">
@@ -282,37 +239,7 @@ function Look({ outfit }: { outfit: Outfit }) {
                   {product.name}
                 </Link>
                 <p className="font-bold tabular-nums">{won(product.price)}</p>
-                {product.stock === 0 ? (
-                  <span className={badge}>품절</span>
-                ) : (
-                  product.sizes.length > 1 && (
-                    <select
-                      aria-label={`${product.name} 사이즈`}
-                      className="h-11 max-w-full rounded-lg border border-neutral-300 bg-white px-2 text-sm"
-                      value={sizeOf(product) ?? ""}
-                      onChange={(event) => {
-                        setPicked({
-                          ...picked,
-                          [product.id]: event.target.value,
-                        });
-                        setMessage("");
-                        add.reset();
-                      }}
-                    >
-                      <option value="">사이즈 고르기</option>
-                      {product.sizes.map((s) => (
-                        <option
-                          key={s.size}
-                          value={s.size}
-                          disabled={s.stock === 0}
-                        >
-                          {s.size}
-                          {s.stock === 0 && " · 품절"}
-                        </option>
-                      ))}
-                    </select>
-                  )
-                )}
+                <SizeSelect cart={cart} product={product} />
               </div>
               <HeartButton
                 id={product.id}
@@ -323,85 +250,29 @@ function Look({ outfit }: { outfit: Outfit }) {
           ))}
         </ol>
 
-        {asking && soldOut.length > 0 && (
-          <div
-            role="group"
-            aria-label="품절 상품 처리"
-            className="flex flex-col gap-2 rounded-lg bg-neutral-100 p-4 text-sm"
+        <AddLook
+          cart={cart}
+          label={`${won(outfit.available_total)} 한 번에 담기`}
+          availableTotal={outfit.available_total}
+          error={tryOn.error?.message}
+        >
+          <button
+            type="button"
+            className="h-14 rounded-lg border border-neutral-900 text-base font-bold disabled:border-neutral-300 disabled:text-neutral-400"
+            disabled={tryOn.isPending}
+            onClick={() => {
+              if (me.data === null)
+                return cart.say(
+                  "로그인하면 입어 볼 수 있어요. 위의 로그인을 눌러 주세요",
+                );
+              cart.say("");
+              tryOn.mutate(outfit.id);
+            }}
           >
-            <p className="font-bold">
-              품절 상품이 {soldOut.length}개 있어요. 어떻게 할까요?
-            </p>
-            {available.length > 0 && (
-              <button
-                type="button"
-                className="h-12 rounded-lg bg-neutral-900 font-bold text-white disabled:bg-neutral-400"
-                disabled={add.isPending}
-                onClick={() => submit(true)}
-              >
-                품절 빼고 {won(outfit.available_total)} 담기
-              </button>
-            )}
-            {soldOut.map((product) => (
-              <Link
-                key={product.id}
-                to={similar(product)}
-                className="flex min-h-12 items-center justify-center rounded-lg border border-neutral-900 bg-white px-3 text-center font-bold"
-              >
-                {product.name} 대신 비슷한 상품 보기
-              </Link>
-            ))}
-          </div>
-        )}
-
-        <button
-          type="button"
-          className="h-14 rounded-lg border border-neutral-900 text-base font-bold disabled:border-neutral-300 disabled:text-neutral-400"
-          disabled={tryOn.isPending}
-          onClick={() => {
-            add.reset();
-            if (me.data === null)
-              return setMessage(
-                "로그인하면 입어 볼 수 있어요. 위의 로그인을 눌러 주세요",
-              );
-            setMessage("");
-            tryOn.mutate(outfit.id);
-          }}
-        >
-          입어 보기
-        </button>
-        <button
-          type="button"
-          className="h-14 rounded-lg bg-neutral-900 text-base font-bold text-white disabled:bg-neutral-300"
-          disabled={available.length === 0 || add.isPending}
-          onClick={() => submit(false)}
-        >
-          {available.length === 0
-            ? "모두 품절이에요"
-            : `${won(outfit.available_total)} 한 번에 담기`}
-        </button>
-        <p role="status" className="min-h-5 text-sm text-[#c81e5b]">
-          {message || add.error?.message || tryOn.error?.message}
-          {add.isSuccess && !message && (
-            <span className="text-neutral-900">
-              장바구니에 담았어요.{" "}
-              <Link to="/cart" className="font-bold underline">
-                장바구니 보기
-              </Link>
-            </span>
-          )}
-        </p>
+            입어 보기
+          </button>
+        </AddLook>
       </div>
     </div>
   );
-}
-
-/** ponytail: 같은 카테고리와 색에서 품절을 뺀 목록. 추천 모델이 생기면 바꾼다 */
-function similar({ attributes }: Outfit["items"][number]) {
-  const query = new URLSearchParams({
-    category: attributes.category,
-    in_stock: "true",
-  });
-  if (attributes.color) query.set("color", attributes.color.name);
-  return `/products?${query}`;
 }

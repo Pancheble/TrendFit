@@ -95,7 +95,7 @@ def agree(body: Agree, user: CurrentUser, session: SessionDep) -> None:
         session.commit()
 
 
-# 지우기는 DELETE /api/me/measurements가 줄 전체를 지운다
+# 모두 지우기는 DELETE /api/me/measurements가 줄 전체를 지운다
 @router.put("/body-profile", responses=errors(401, 403))
 def put_body(body: BodyProfile, user: CurrentUser, session: SessionDep) -> BodyProfile:
     require_consent(session, user.id, ConsentKind.BODY)

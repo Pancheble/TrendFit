@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import selectinload
 
@@ -162,8 +162,16 @@ def put_measurements(
 
 
 @router.delete("/me/measurements", status_code=204, responses=errors(401))
-def delete_measurements(user: CurrentUser, session: SessionDep) -> None:
-    session.execute(delete(BodyMeasurements).where(BodyMeasurements.user_id == user.id))
+def delete_measurements(
+    user: CurrentUser, session: SessionDep, keep_body: bool = False
+) -> None:
+    """keep_body면 상품 화면의 치수(cm)만 지운다. 키, 몸무게, 신발은 남긴다."""
+    mine = BodyMeasurements.user_id == user.id
+    if keep_body:
+        empty = dict.fromkeys(MyMeasurements.model_fields)
+        session.execute(update(BodyMeasurements).where(mine).values(empty))
+    else:
+        session.execute(delete(BodyMeasurements).where(mine))
     session.commit()
 
 

@@ -12,6 +12,8 @@ from app.catalog.models import Product
 from app.catalog.router import ProductOut
 from app.contract import ProductKind
 from app.db import SessionDep
+from app.order.router import AddLook, Cart, put_look_in_cart
+from app.outfit.router import OutfitProduct
 from app.outfit.router import find as find_outfit
 from app.reco.log import Slot, Swap, mark_swap, record_swap
 from app.reco.models import ActionKind
@@ -86,6 +88,7 @@ class Wearing(BaseModel):
 
 
 class SlotOut(Wearing):
+    product: OutfitProduct | None  # 담을 때 사이즈를 고른다
     locked: bool
 
 
@@ -104,6 +107,8 @@ class TryonOut(BaseModel):
     image: Image | None  # 지금 모습
     image_pending: bool  # 처음 여는 이미지를 만드는 중
     candidate: Candidate | None
+    total: int  # 지금 칸에 든 모든 상품
+    available_total: int  # 품절을 뺀 합. 한 번에 담으면 이만큼 담긴다
 
 
 def owned(session: Session, user: User, tryon_id: UUID, *, lock: bool = False) -> Tryon:
@@ -161,14 +166,25 @@ def out(session: Session, tryon: Tryon) -> TryonOut:
             TryonJob.status.in_((JobStatus.QUEUED, JobStatus.RUNNING)),
         )
     )
+    products = look.products.values()
+    slots = []
+    for slot in Slot:
+        if slot in tryon.slots or slot in SWAPPABLE:
+            product = look.products.get(slot)
+            slots.append(
+                SlotOut(
+                    slot=slot,
+                    product=product and OutfitProduct.model_validate(product),
+                    hair=wearing(look, slot).hair,
+                    locked=slot in tryon.locked,
+                )
+            )
     return TryonOut(
         id=tryon.id,
         outfit_id=tryon.outfit_id,
-        slots=[
-            SlotOut(**wearing(look, slot).model_dump(), locked=slot in tryon.locked)
-            for slot in Slot
-            if slot in tryon.slots or slot in SWAPPABLE
-        ],
+        slots=slots,
+        total=sum(p.price for p in products),
+        available_total=sum(p.price for p in products if p.stock > 0),
         image=image_of(image or None),
         image_pending=bool(pending),
         candidate=candidate,
@@ -207,6 +223,21 @@ def start_tryon(body: Start, user: CurrentUser, session: SessionDep) -> TryonOut
 @router.get("/{tryon_id}", responses=errors(401, 404))
 def get_tryon(tryon_id: UUID, user: CurrentUser, session: SessionDep) -> TryonOut:
     return out(session, owned(session, user, tryon_id))
+
+
+@router.post("/{tryon_id}/cart", responses=errors(401, 404, 409))
+def add_tryon_to_cart(
+    tryon_id: UUID, body: AddLook, user: CurrentUser, session: SessionDep
+) -> Cart:
+    """지금 모습의 상품을 담는다. 고르기 전인 바꾼 뒤는 담지 않는다."""
+    # 잠가서 담는 동안 칸이 바뀌지 않게 한다
+    tryon = owned(session, user, tryon_id, lock=True)
+    products = list(load_look(session, tryon.slots).products.values())
+    # 화면이 본 상품이 칸에 없으면 다른 탭에서 바꿨거나 지워진 것이다.
+    # 새로 든 상품은 보낸 사이즈가 없어 아래에서 걸린다
+    if body.sizes.keys() - {p.id for p in products}:
+        raise HTTPException(409, "그 사이에 칸이 바뀌었어요. 다시 확인해 주세요")
+    return put_look_in_cart(session, user.id, products, body)
 
 
 @router.put("/{tryon_id}/locks", responses=errors(401, 404))

@@ -75,6 +75,15 @@ class ChangeLine(BaseModel):
     selected: bool | None = None
 
 
+class AddLook(BaseModel):
+    """코디 하나를 한 번에 담기. 담을 상품은 서버가 정한다."""
+
+    model_config = ConfigDict(extra="forbid")  # 가격 같은 값을 받지 않는다
+
+    sizes: dict[UUID, str]  # 상품 ID → 고른 사이즈
+    skip_sold_out: bool = False
+
+
 def read_cart(session: Session, user_id: UUID) -> Cart:
     rows = session.execute(
         select(CartItem, Product, ProductSize.stock, Seller.name)
@@ -184,6 +193,30 @@ def put_in_cart(
         size=size,
         quantity=total,
     )
+
+
+def put_look_in_cart(
+    session: Session, user_id: UUID, products: list[Product], body: AddLook
+) -> Cart:
+    """상품마다 하나씩 담는다. 하나라도 담을 수 없으면 아무것도 담지 않는다."""
+    available = [p for p in products if p.stock > 0]
+    if len(available) < len(products) and not body.skip_sold_out:
+        raise HTTPException(409, "품절 상품이 있어요. 어떻게 할지 골라 주세요")
+    if not available:
+        raise HTTPException(409, "모든 상품이 품절이에요")
+    # 잠그는 순서를 같게 해서 동시에 담아도 교착하지 않는다
+    for product in sorted(available, key=lambda p: p.id):
+        size = body.sizes.get(product.id)
+        if size is None:
+            raise HTTPException(409, f"{product.name}의 사이즈를 골라 주세요")
+        try:
+            put_in_cart(session, user_id, product.id, size, 1)
+        except HTTPException as error:  # commit하지 않아 앞에서 담은 것도 되돌아간다
+            raise HTTPException(
+                error.status_code, f"{product.name}: {error.detail}"
+            ) from None
+    session.commit()
+    return read_cart(session, user_id)
 
 
 @router.post("", responses=errors(401, 404, 409))

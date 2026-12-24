@@ -118,7 +118,10 @@ export interface paths {
         /** Put Measurements */
         put: operations["put_measurements_api_me_measurements_put"];
         post?: never;
-        /** Delete Measurements */
+        /**
+         * Delete Measurements
+         * @description keep_body면 상품 화면의 치수(cm)만 지운다. 키, 몸무게, 신발은 남긴다.
+         */
         delete: operations["delete_measurements_api_me_measurements_delete"];
         options?: never;
         head?: never;
@@ -325,6 +328,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tryons/{tryon_id}/cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Tryon To Cart
+         * @description 지금 모습의 상품을 담는다. 고르기 전인 바꾼 뒤는 담지 않는다.
+         */
+        post: operations["add_tryon_to_cart_api_tryons__tryon_id__cart_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tryons/{tryon_id}/locks": {
         parameters: {
             query?: never;
@@ -503,8 +526,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AddOutfit */
-        AddOutfit: {
+        /**
+         * AddLook
+         * @description 코디 하나를 한 번에 담기. 담을 상품은 서버가 정한다.
+         */
+        AddLook: {
             /** Sizes */
             sizes: {
                 [key: string]: string;
@@ -965,7 +991,7 @@ export interface components {
         /** SlotOut */
         SlotOut: {
             slot: components["schemas"]["Slot"];
-            product: components["schemas"]["ProductOut"] | null;
+            product: components["schemas"]["OutfitProduct"] | null;
             hair: components["schemas"]["HairStyle"] | null;
             /** Locked */
             locked: boolean;
@@ -1016,6 +1042,10 @@ export interface components {
             /** Image Pending */
             image_pending: boolean;
             candidate: components["schemas"]["Candidate"] | null;
+            /** Total */
+            total: number;
+            /** Available Total */
+            available_total: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -1380,7 +1410,9 @@ export interface operations {
     };
     delete_measurements_api_me_measurements_delete: {
         parameters: {
-            query?: never;
+            query?: {
+                keep_body?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: {
@@ -1830,7 +1862,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AddOutfit"];
+                "application/json": components["schemas"]["AddLook"];
             };
         };
         responses: {
@@ -2096,6 +2128,70 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_tryon_to_cart_api_tryons__tryon_id__cart_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tryon_id: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddLook"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cart"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

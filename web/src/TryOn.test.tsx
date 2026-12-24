@@ -27,6 +27,8 @@ const base: Tryon = {
   image: { url: "/now", sample: true },
   image_pending: false,
   candidate: null,
+  total: 0,
+  available_total: 0,
 };
 
 const ready: TryonSetup = {
@@ -51,6 +53,7 @@ function open(
     if (pathname === "/api/products")
       return Response.json({ items: [], total: 0, brands: [] });
     if (pathname === "/api/me/tryon-setup") return Response.json(setup);
+    if (pathname === "/api/me/wishlist") return Response.json([]);
     if (request.method === "GET") return Response.json(first);
     return Response.json(answer(pathname, await request.json()));
   });
@@ -156,5 +159,71 @@ test("동의해야 사진을 고를 수 있고, 가상 얼굴로도 시작한다
   fireEvent.click(screen.getByRole("button", { name: "긴 얼굴" }));
   await vi.waitFor(() =>
     expect(sent).toEqual([["/api/tryons/t/person", { person: "face_long" }]]),
+  );
+});
+
+const product = (
+  id: string,
+  sizes: [string, number][],
+): NonNullable<Tryon["slots"][number]["product"]> => ({
+  id,
+  kind: "virtual_seller",
+  name: id,
+  price: 10000,
+  list_price: null,
+  brand: null,
+  image_url: null,
+  attributes: {
+    category: "bottom",
+    color: null,
+    fit: null,
+    pattern: null,
+    length: null,
+    materials: [],
+    moods: [],
+  },
+  stock: sizes.reduce((sum, [, stock]) => sum + stock, 0),
+  sizes: sizes.map(([size, stock]) => ({ size, stock, measurements: null })),
+});
+
+test("지금 칸의 상품을 사이즈를 골라 담고, 다시 열어도 고른 사이즈가 남는다", async () => {
+  const worn: Tryon = {
+    ...base,
+    slots: [
+      {
+        ...slot("bottom"),
+        product: product("치마", [
+          ["S", 1],
+          ["M", 1],
+        ]),
+      },
+      slot("hair"),
+      { ...slot("lip"), product: product("립", [["단일", 1]]) },
+    ],
+    total: 20000,
+    available_total: 20000,
+  };
+  const sent: [string, unknown][] = [];
+  const answer = (path: string, body: unknown) => {
+    sent.push([path, body]);
+    return worn;
+  };
+  open(worn, answer);
+  const select = await screen.findByRole("combobox", { name: "치마 사이즈" });
+  fireEvent.change(select, { target: { value: "M" } });
+
+  cleanup();
+  open(worn, answer);
+  const again = await screen.findByRole("combobox", { name: "치마 사이즈" });
+  expect((again as HTMLSelectElement).value).toBe("M");
+
+  fireEvent.click(screen.getByRole("button", { name: "이 코디 담기" }));
+  await vi.waitFor(() =>
+    expect(sent).toEqual([
+      [
+        "/api/tryons/t/cart",
+        { sizes: { 치마: "M", 립: "단일" }, skip_sold_out: false },
+      ],
+    ]),
   );
 });

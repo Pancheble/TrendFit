@@ -1,0 +1,228 @@
+// 코디 보기와 입어 보기가 함께 쓰는 '한 번에 담기'. 사이즈를 고르고, 품절이면 먼저 묻는다
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { Link } from "react-router";
+import { fetchMe } from "./Account";
+import type { Cart, Outfit } from "./api/client";
+
+export const won = (price: number) => `${price.toLocaleString("ko-KR")}원`;
+
+type Item = Outfit["items"][number];
+
+export function useLookCart({
+  items,
+  storageKey,
+  send,
+  refresh,
+  onStart,
+}: {
+  items: Item[];
+  /** 고른 사이즈를 둘 이름. 코디나 입어 보기마다 다르게 준다 */
+  storageKey: string;
+  send: (body: {
+    sizes: Record<string, string>;
+    skip_sold_out: boolean;
+  }) => Promise<{ data?: Cart; error?: unknown }>;
+  /** 담지 못했을 때 다시 받을 것 */
+  refresh: string;
+  onStart?: () => void;
+}) {
+  const client = useQueryClient();
+  const me = useQuery({ queryKey: ["me"], queryFn: fetchMe });
+  const [, setVersion] = useState(0);
+  const [message, setMessage] = useState("");
+  const [asking, setAsking] = useState(false);
+
+  // 다른 화면에 갔다 와도 남게 탭에 둔다. 사람마다 따로다
+  const key = `sizes:${me.data?.id}:${storageKey}`;
+  const picked: Record<string, string> = JSON.parse(
+    sessionStorage.getItem(key) ?? "{}",
+  );
+
+  const soldOut = items.filter((p) => p.stock === 0);
+  const available = items.filter((p) => p.stock > 0);
+  /** 사이즈가 하나뿐이면 고르지 않아도 된다. 그 사이 품절된 선택은 버린다 */
+  const sizeOf = (product: Item) => {
+    const only = product.sizes.length === 1 ? product.sizes[0] : undefined;
+    const size = only?.size ?? picked[product.id];
+    return product.sizes.find((s) => s.size === size && s.stock > 0)?.size;
+  };
+
+  const add = useMutation({
+    mutationFn: async (skip: boolean) => {
+      const { data, error } = await send({
+        sizes: Object.fromEntries(
+          available.map((p) => [p.id, sizeOf(p) ?? ""]),
+        ),
+        skip_sold_out: skip,
+      });
+      if (data) return data;
+      const detail =
+        error && typeof error === "object" && "detail" in error
+          ? error.detail
+          : undefined;
+      throw new Error(
+        typeof detail === "string" ? detail : "장바구니에 담지 못했어요",
+      );
+    },
+    onSuccess: (data) => {
+      setAsking(false);
+      client.setQueryData(["cart", me.data?.id], data);
+    },
+    // 그 사이에 재고나 칸이 바뀌었을 수 있다
+    onError: () => client.invalidateQueries({ queryKey: [refresh] }),
+  });
+
+  /** 담기 결과를 지우고 다른 말을 보여 준다 */
+  function say(text: string) {
+    add.reset();
+    setMessage(text);
+  }
+
+  return {
+    items,
+    soldOut,
+    available,
+    sizeOf,
+    message,
+    asking,
+    add,
+    say,
+    pick(id: string, size: string) {
+      sessionStorage.setItem(key, JSON.stringify({ ...picked, [id]: size }));
+      setVersion((v) => v + 1);
+      say("");
+    },
+    submit(skip: boolean) {
+      onStart?.();
+      if (me.data === null)
+        return say("로그인하면 담을 수 있어요. 위의 로그인을 눌러 주세요");
+      const missing = available.find((p) => !sizeOf(p));
+      if (missing) return say(`${missing.name}의 사이즈를 먼저 골라 주세요`);
+      say("");
+      if (soldOut.length > 0 && !skip) return setAsking(true);
+      add.mutate(skip);
+    },
+  };
+}
+
+type LookCart = ReturnType<typeof useLookCart>;
+
+export function SizeSelect({
+  cart,
+  product,
+}: {
+  cart: LookCart;
+  product: Item;
+}) {
+  if (product.stock === 0)
+    return (
+      <span className="rounded bg-neutral-100 px-1.5 py-1 text-[11px] leading-none font-semibold text-neutral-600">
+        품절
+      </span>
+    );
+  if (product.sizes.length <= 1) return null;
+  return (
+    <select
+      aria-label={`${product.name} 사이즈`}
+      className="h-11 max-w-full rounded-lg border border-neutral-300 bg-white px-2 text-sm"
+      value={cart.sizeOf(product) ?? ""}
+      onChange={(event) => cart.pick(product.id, event.target.value)}
+    >
+      <option value="">사이즈 고르기</option>
+      {product.sizes.map((s) => (
+        <option key={s.size} value={s.size} disabled={s.stock === 0}>
+          {s.size}
+          {s.stock === 0 && " · 품절"}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** 품절 묻기, 담기 버튼, 결과. children은 묻는 칸과 버튼 사이에 둔다 */
+export function AddLook({
+  cart,
+  label,
+  availableTotal,
+  disabled,
+  error,
+  children,
+}: {
+  cart: LookCart;
+  label: string;
+  availableTotal: number;
+  disabled?: boolean;
+  error?: string;
+  children?: ReactNode;
+}) {
+  const { items, soldOut, available, add } = cart;
+  return (
+    <>
+      {cart.asking && soldOut.length > 0 && (
+        <div
+          role="group"
+          aria-label="품절 상품 처리"
+          className="flex flex-col gap-2 rounded-lg bg-neutral-100 p-4 text-sm"
+        >
+          <p className="font-bold">
+            품절 상품이 {soldOut.length}개 있어요. 어떻게 할까요?
+          </p>
+          {available.length > 0 && (
+            <button
+              type="button"
+              className="h-12 rounded-lg bg-neutral-900 font-bold text-white disabled:bg-neutral-400"
+              disabled={disabled || add.isPending}
+              onClick={() => cart.submit(true)}
+            >
+              품절 빼고 {won(availableTotal)} 담기
+            </button>
+          )}
+          {soldOut.map((product) => (
+            <Link
+              key={product.id}
+              to={similar(product)}
+              className="flex min-h-12 items-center justify-center rounded-lg border border-neutral-900 bg-white px-3 text-center font-bold"
+            >
+              {product.name} 대신 비슷한 상품 보기
+            </Link>
+          ))}
+        </div>
+      )}
+      {children}
+      <button
+        type="button"
+        className="h-14 rounded-lg bg-neutral-900 text-base font-bold text-white disabled:bg-neutral-300"
+        disabled={disabled || available.length === 0 || add.isPending}
+        onClick={() => cart.submit(false)}
+      >
+        {items.length === 0
+          ? "담을 상품이 없어요"
+          : available.length === 0
+            ? "모두 품절이에요"
+            : label}
+      </button>
+      <p role="status" className="min-h-5 text-sm text-[#c81e5b]">
+        {cart.message || add.error?.message || error}
+        {add.isSuccess && !cart.message && (
+          <span className="text-neutral-900">
+            장바구니에 담았어요.{" "}
+            <Link to="/cart" className="font-bold underline">
+              장바구니 보기
+            </Link>
+          </span>
+        )}
+      </p>
+    </>
+  );
+}
+
+/** ponytail: 같은 카테고리와 색에서 품절을 뺀 목록. 추천 모델이 생기면 바꾼다 */
+function similar({ attributes }: Item) {
+  const query = new URLSearchParams({
+    category: attributes.category,
+    in_stock: "true",
+  });
+  if (attributes.color) query.set("color", attributes.color.name);
+  return `/products?${query}`;
+}
