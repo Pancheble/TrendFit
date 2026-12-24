@@ -30,6 +30,7 @@
 
 * [검증 지표](validation/metrics.md)
 * [가상 사용자 실험](validation/virtual-users.md)
+* [트렌드 판정 백테스트](validation/trend-backtest.md)
 * [과제 요건 대응](validation/requirements.md)
 
 ## 진행
