@@ -6,6 +6,7 @@ import { Cart } from "./Cart";
 import { Categories } from "./Categories";
 import "./index.css";
 import { Layout } from "./Layout";
+import { OutfitDetail, OutfitList } from "./Outfits";
 import { ProductDetail } from "./ProductDetail";
 import { ProductList } from "./ProductList";
 import { Wishlist } from "./Wishlist";
@@ -25,6 +26,8 @@ createRoot(document.getElementById("root")!).render(
               element={<ProductList key="sale" page="sale" />}
             />
             <Route path="/brands/:brand" element={<ProductList />} />
+            <Route path="/outfits" element={<OutfitList />} />
+            <Route path="/outfits/:id" element={<OutfitDetail />} />
             <Route path="/categories" element={<Categories />} />
             <Route path="/wishlist" element={<Wishlist />} />
             <Route path="/cart" element={<Cart />} />

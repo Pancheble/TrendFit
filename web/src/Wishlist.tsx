@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import type { Product } from "./api/client";
 import { categoryLabels } from "./labels";
+import { SavedOutfits } from "./Outfits";
 import { ProductCard } from "./ProductList";
 import { useWishlist } from "./wish";
 
@@ -64,6 +65,7 @@ export function Wishlist() {
           </section>
         </>
       )}
+      <SavedOutfits />
     </main>
   );
 }

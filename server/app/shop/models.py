@@ -61,7 +61,7 @@ class BodyMeasurements(Base):
 
 
 class WishlistItem(Base):
-    """찜한 상품. 코디 찜은 코디가 생길 때 따로 둔다."""
+    """찜한 상품. 저장한 코디는 `outfit_saves`에 따로 둔다."""
 
     __tablename__ = "wishlist_items"
 

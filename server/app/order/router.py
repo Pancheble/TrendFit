@@ -153,13 +153,16 @@ def get_cart(user: CurrentUser, session: SessionDep) -> Cart:
     return read_cart(session, user.id)
 
 
-@router.post("", responses=errors(401, 404, 409))
-def add_to_cart(body: AddToCart, user: CurrentUser, session: SessionDep) -> Cart:
-    """같은 상품과 사이즈를 다시 담으면 수량을 더한다."""
-    stock = stock_of(session, body.product_id, body.size)
-    statement = insert(CartItem).values(user_id=user.id, **body.model_dump())
+def put_in_cart(
+    session: Session, user_id: UUID, product_id: UUID, size: str, quantity: int
+) -> None:
+    """같은 상품과 사이즈를 다시 담으면 수량을 더한다. commit은 부르는 쪽이 한다."""
+    stock = stock_of(session, product_id, size)
+    statement = insert(CartItem).values(
+        user_id=user_id, product_id=product_id, size=size, quantity=quantity
+    )
     # 한 문장으로 더해서 동시에 담아도 수량이 사라지지 않는다
-    quantity = session.scalar(
+    total = session.scalar(
         statement.on_conflict_do_update(
             index_elements=["user_id", "product_id", "size"],
             set_={
@@ -168,8 +171,14 @@ def add_to_cart(body: AddToCart, user: CurrentUser, session: SessionDep) -> Cart
             },
         ).returning(CartItem.quantity)
     )
-    assert quantity is not None
-    check_stock(quantity, stock)  # 넘으면 commit하지 않는다
+    assert total is not None
+    check_stock(total, stock)  # 넘으면 commit하지 않는다
+
+
+@router.post("", responses=errors(401, 404, 409))
+def add_to_cart(body: AddToCart, user: CurrentUser, session: SessionDep) -> Cart:
+    """같은 상품과 사이즈를 다시 담으면 수량을 더한다."""
+    put_in_cart(session, user.id, **body.model_dump())
     session.commit()
     return read_cart(session, user.id)
 

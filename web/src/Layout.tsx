@@ -12,6 +12,7 @@ const tabs: [string, string][] = [
     `/products?category=${category}`,
     pageLabels[category],
   ]),
+  ["/outfits", "코디"],
 ];
 
 const iconLink =
