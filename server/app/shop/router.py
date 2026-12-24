@@ -16,7 +16,7 @@ from app.shop.auth import (
     start_session,
     verify_password,
 )
-from app.shop.models import LoginAttempt, User
+from app.shop.models import BodyMeasurements, LoginAttempt, User
 
 router = APIRouter(tags=["shop"])
 
@@ -108,3 +108,45 @@ def logout(
 @router.get("/me", responses=errors(401))
 def me(user: CurrentUser) -> Me:
     return Me.model_validate(user)
+
+
+Cm = Annotated[float | None, Field(ge=10, le=250)]
+
+
+class MyMeasurements(BaseModel):
+    """내 치수(cm). 어깨너비만 너비이고 나머지는 둘레다."""
+
+    model_config = ConfigDict(from_attributes=True, extra="forbid")
+
+    shoulder: Cm = None
+    chest: Cm = None
+    waist: Cm = None
+    hip: Cm = None
+    thigh: Cm = None
+
+
+# 대상 회원은 로그인 세션에서만 정한다. 남의 것을 고를 방법이 없다
+@router.get("/me/measurements", responses=errors(401))
+def get_measurements(user: CurrentUser, session: SessionDep) -> MyMeasurements:
+    saved = session.get(BodyMeasurements, user.id)
+    return MyMeasurements.model_validate(saved) if saved else MyMeasurements()
+
+
+@router.put("/me/measurements", responses=errors(401))
+def put_measurements(
+    body: MyMeasurements, user: CurrentUser, session: SessionDep
+) -> MyMeasurements:
+    values = body.model_dump()
+    session.execute(
+        insert(BodyMeasurements)
+        .values(user_id=user.id, **values)
+        .on_conflict_do_update(index_elements=["user_id"], set_=values)
+    )
+    session.commit()
+    return body
+
+
+@router.delete("/me/measurements", status_code=204, responses=errors(401))
+def delete_measurements(user: CurrentUser, session: SessionDep) -> None:
+    session.execute(delete(BodyMeasurements).where(BodyMeasurements.user_id == user.id))
+    session.commit()

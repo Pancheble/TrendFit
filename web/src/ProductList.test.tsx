@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Product } from "./api/client";
 import { ProductList } from "./ProductList";
@@ -16,7 +17,9 @@ function renderWith(response: Response) {
   });
   render(
     <QueryClientProvider client={client}>
-      <ProductList />
+      <MemoryRouter>
+        <ProductList />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }

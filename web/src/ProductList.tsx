@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { api, type Attributes, type Product } from "./api/client";
 import {
   categoryLabels,
@@ -62,7 +63,11 @@ function ProductCard({ product }: { product: Product }) {
       )}
       <p className="text-xs text-neutral-600">{kindLabels[product.kind]}</p>
       {product.brand && <p className="mt-1 text-sm">{product.brand}</p>}
-      <h2 className="mt-1 font-medium">{product.name}</h2>
+      <h2 className="mt-1 font-medium">
+        <Link to={`/products/${product.id}`} className="underline">
+          {product.name}
+        </Link>
+      </h2>
       <p className="mt-1 text-lg font-bold">
         {product.price.toLocaleString("ko-KR")}원
       </p>
