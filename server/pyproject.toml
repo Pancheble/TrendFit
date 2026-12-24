@@ -20,7 +20,7 @@ package = false
 [tool.mypy]
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["app", "tests", "migrations"]
+files = ["app", "tests", "migrations", "experiments"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
