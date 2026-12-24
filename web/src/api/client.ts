@@ -23,3 +23,7 @@ export type SwapIn = components["schemas"]["SwapIn"];
 export type Choice = components["schemas"]["Choice"];
 export type TryonSetup = components["schemas"]["Setup"];
 export type Person = components["schemas"]["Person"];
+export type Recommendation = components["schemas"]["TurnOut"];
+export type CosmeticConditions = components["schemas"]["Conditions"];
+export type CosmeticChange = components["schemas"]["Change"];
+export type SkinType = components["schemas"]["SkinType"];
