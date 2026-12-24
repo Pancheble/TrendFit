@@ -93,7 +93,8 @@ function Cards({ outfits }: { outfits: Outfit[] }) {
             <Link to={`/outfits/${outfit.id}`} className="min-w-0 pt-2">
               <p className="text-sm font-semibold break-keep">{outfit.name}</p>
               <p className="text-[13px] text-neutral-600 tabular-nums">
-                상품 {outfit.items.length}개 · {won(outfit.total)}
+                상품 {outfit.items.length}개 ·{" "}
+                <span className="whitespace-nowrap">{won(outfit.total)}</span>
               </p>
             </Link>
             <SaveButton outfit={outfit} />
