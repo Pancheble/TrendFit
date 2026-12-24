@@ -58,7 +58,9 @@ test("품절은 못 고르고, 치수가 없어도 고를 수 있고, 넣으면 
   fireEvent.change(pick, { target: { value: "M" } });
   expect(screen.getByText("핏 확인 불가")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "장바구니" }));
-  expect(screen.getByRole("status").textContent).toContain("담기지 않았어요");
+  expect(screen.getByRole("status").textContent).toContain(
+    "로그인하면 담을 수 있어요",
+  );
 
   fireEvent.click(screen.getByRole("button", { name: "사이즈" }));
   fireEvent.change(await screen.findByLabelText("가슴둘레"), {

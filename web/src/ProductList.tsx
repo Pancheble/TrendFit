@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, type ListQuery, type Product } from "./api/client";
 import { categoryLabels, colorLabels, pageLabels } from "./labels";
+import { HeartButton } from "./wish";
 
 // 가격대는 [가장 싼 값, 가장 비싼 값]. 양 끝을 포함한다
 const priceBands: [string, number?, number?][] = [
@@ -354,14 +355,20 @@ function Chip({
 const badge =
   "rounded bg-neutral-100 px-1.5 py-1 text-[11px] leading-none font-semibold text-neutral-600";
 
-function ProductCard({ product }: { product: Product }) {
+export function ProductCard({ product }: { product: Product }) {
   const { list_price, price, stock } = product;
   const rate =
     list_price && list_price > price
       ? Math.round((1 - price / list_price) * 100)
       : 0;
   return (
-    <li className="min-w-0">
+    <li className="relative min-w-0">
+      {/* 사진 위에 얹지만 링크 안에 버튼을 넣지 않는다 */}
+      <HeartButton
+        id={product.id}
+        name={product.name}
+        className="absolute top-0 right-0 z-[1] size-11"
+      />
       <Link to={`/products/${product.id}`} className="block hover:opacity-80">
         <div className="aspect-[5/6] overflow-hidden bg-[#e6e9ee]">
           {product.image_url && (

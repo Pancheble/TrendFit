@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { fetchMe } from "./Account";
 import { api, type ProductDetail as Detail } from "./api/client";
 import {
@@ -20,6 +20,7 @@ import {
   moodLabels,
   patternLabels,
 } from "./labels";
+import { HeartButton } from "./wish";
 
 // 실측을 재는 분류. 화장품과 가방에는 핏 비교를 보이지 않는다
 const worn = ["outer", "top", "bottom", "dress", "shoes"];
@@ -121,13 +122,35 @@ function Goods({ product }: { product: Detail }) {
   const color = attributes.color && colorLabels[attributes.color.name];
   const diffs = compare(size?.measurements, body);
 
-  // ponytail: 장바구니는 #42가 여기에 size.size와 quantity를 이어 붙인다
+  const addToCart = useMutation({
+    mutationFn: async (body: { size: string; quantity: number }) => {
+      const { data, error } = await api.POST("/api/me/cart", {
+        body: { product_id: product.id, ...body },
+      });
+      if (data) return data;
+      const detail = error?.detail;
+      throw new Error(
+        typeof detail === "string" ? detail : "장바구니에 담지 못했어요",
+      );
+    },
+    onSuccess: (data) => client.setQueryData(["cart", userId], data),
+    onError: () =>
+      client.invalidateQueries({ queryKey: ["product", product.id] }),
+  });
+
   function add() {
-    setMessage(
-      size
-        ? "아직 담기지 않았어요. 장바구니와 구매는 준비 중이에요."
-        : "사이즈를 먼저 골라 주세요",
-    );
+    addToCart.reset();
+    if (!size) return setMessage("사이즈를 먼저 골라 주세요");
+    if (me.data === null)
+      return setMessage("로그인하면 담을 수 있어요. 위의 로그인을 눌러 주세요");
+    setMessage("");
+    addToCart.mutate({ size: size.size, quantity });
+  }
+
+  // ponytail: 바로 구매는 #44가 잇는다
+  function buy() {
+    addToCart.reset();
+    setMessage("구매는 아직 준비 중이에요. 장바구니에는 담을 수 있어요");
   }
 
   return (
@@ -183,6 +206,7 @@ function Goods({ product }: { product: Detail }) {
                 setPicked(event.target.value);
                 setWanted(1);
                 setMessage("");
+                addToCart.reset();
               }}
             >
               <option value="">
@@ -269,11 +293,16 @@ function Goods({ product }: { product: Detail }) {
             </div>
           )}
           <div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-[3.5rem_1fr_1fr] gap-2">
+              <HeartButton
+                id={product.id}
+                name={product.name}
+                className="h-14 rounded-lg border border-neutral-300"
+              />
               <button
                 type="button"
                 className={buttonStyle}
-                disabled={soldOut}
+                disabled={soldOut || addToCart.isPending}
                 onClick={add}
               >
                 장바구니
@@ -282,13 +311,21 @@ function Goods({ product }: { product: Detail }) {
                 type="button"
                 className={`${buttonStyle} bg-neutral-900 text-white`}
                 disabled={soldOut}
-                onClick={add}
+                onClick={buy}
               >
                 {soldOut ? "품절" : "구매하기"}
               </button>
             </div>
             <p role="status" className="mt-2 min-h-5 text-sm text-[#c81e5b]">
-              {message}
+              {message || addToCart.error?.message}
+              {addToCart.isSuccess && !message && (
+                <span className="text-neutral-900">
+                  장바구니에 담았어요.{" "}
+                  <Link to="/cart" className="font-bold underline">
+                    장바구니 보기
+                  </Link>
+                </span>
+              )}
             </p>
           </div>
           {product.seller_name && (
