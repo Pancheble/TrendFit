@@ -73,3 +73,21 @@ class RankingRun(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SlotPreference(Base):
+    """취향 배치의 결과. 행동이 있는 사람, 칸, 속성만 있고 배치마다 통째로 바꾼다.
+
+    직접 읽지 말고 `app.reco.preference.load`로 읽는다. 행동이 없는 칸은 인기로 채운다.
+    """
+
+    __tablename__ = "slot_preferences"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    slot: Mapped[str] = mapped_column(primary_key=True)
+    attribute: Mapped[str] = mapped_column(primary_key=True)  # color, fit, ...
+    value: Mapped[str] = mapped_column(primary_key=True)  # navy, slim, ...
+    score: Mapped[float]  # -1(피한다)~1(고른다)
+    confidence: Mapped[float]  # 0(인기 그대로)~1(그 사람 그대로)
