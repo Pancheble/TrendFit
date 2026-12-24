@@ -48,6 +48,20 @@
 - PR 본문에 한 줄로 기록한다: 크기, 실제로 돌린 모델과 effort, 시도 횟수, 올렸는지.
 - 마일스톤이 끝나면 이 기록을 모아 표를 고칠지 제안한다. 바꾸는 것은 사람이 정한다.
 
+## 검사와 테스트
+
+로컬에서 띄우는 방법은 `README.md`에 있다. 검사에는 [uv](https://docs.astral.sh/uv/)와 Node 24가 필요하고, 서버 테스트는 Docker가 켜져 있어야 한다(PostgreSQL을 스스로 띄우고 지운다). CI(`.github/workflows/ci.yml`)가 PR마다 같은 것을 돌린다.
+
+| 어디서 | 처음 한 번 | 포맷 고치기 | 포맷 검사 | 타입 검사 | 테스트 |
+|---|---|---|---|---|---|
+| `server/` | `uv sync` | `uv run ruff format . && uv run ruff check --fix .` | `uv run ruff format --check . && uv run ruff check .` | `uv run mypy` | `uv run pytest` |
+| `web/` | `npm ci` | `npm run format` | `npm run format:check` | `npm run typecheck` | `npm test` |
+
+- **계약**: 서버의 요청·응답 형식을 바꾸면 `web/`에서 `npm run api:gen`을 돌려 `src/api/schema.d.ts`를 함께 커밋한다. 어긋났는지는 `npm run api:check`로 본다. 이 파일은 손으로 고치지 않는다.
+- **공통 속성**: `server/app/contract.py`에만 정의한다. 다른 모듈은 여기서 가져다 쓴다.
+- **DB 변경**: 모델을 고친 뒤 `server/`에서 `DATABASE_URL=postgresql+psycopg://trendfit:trendfit@localhost/trendfit uv run alembic revision --autogenerate -m "설명"`으로 마이그레이션을 만들고 내용을 확인한다. 둘이 어긋나면 테스트가 실패한다.
+- **새 서버 테스트**: `server/tests/test_products.py`를 본보기로 삼는다. 진짜 PostgreSQL에 준비하고, API를 부르고, 응답만 확인한다.
+
 ## 다음 할 일 알려 주기
 
 한 단계가 끝나면 보고 마지막에 "다음:"으로 시작하는 줄을 두고, 사람이 할 일과 부를 말을 그대로 복사해 쓸 수 있게 적는다. 다음 이슈 번호는 추측하지 말고 이슈 목록에서 찾는다. "다음 뭐 해?"라고 물으면 `docs/NEXT.md`와 이슈 상태를 보고 답한다.
@@ -91,9 +105,9 @@
 | 라벨 | `type:*`(접두사마다), `ready-for-agent`. `size:s`·`size:m`·`size:l`(하위 세션의 모델을 정한다. 없으면 `size:l`). `size:x`는 지금 쓰지 않는다. `area:*`(구성 요소, 범위 이름과 같음). `stage:1`~`stage:5`(단계, 마일스톤과 같음) |
 | ready-for-agent | 사람 없이 에이전트가 바로 할 수 있는 이슈에만 붙인다 |
 | 프로젝트 보드 | TrendFit: Todo, In Progress, In Review, Done |
-| 브랜치 규칙 | `dev`: 삭제·강제 push 금지, PR 필수(승인 0), 한 줄 기록, `pr-title` 통과. `main`: 삭제·강제 push 금지, 한 줄 기록 |
+| 브랜치 규칙 | `dev`: 삭제·강제 push 금지, PR 필수(승인 0), 한 줄 기록, `pr-title`·`server`·`web`·`contract` 통과. `main`: 삭제·강제 push 금지, 한 줄 기록 |
 
-- CI(포맷·타입·테스트)가 생기면 `dev` 브랜치 규칙의 필수 검사에 더한다.
+- `server`, `web`, `contract`는 `.github/workflows/ci.yml`의 job 이름이다. job을 더하거나 이름을 바꾸면 `dev` 브랜치 규칙의 필수 검사도 함께 고친다.
 
 ## 버전 규칙
 
