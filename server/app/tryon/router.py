@@ -29,6 +29,14 @@ router = APIRouter(prefix="/tryons", tags=["tryon"])
 Swappable = Literal[Slot.BOTTOM, Slot.HAIR, Slot.LIP]
 SWAPPABLE = (Slot.BOTTOM, Slot.HAIR, Slot.LIP)
 
+# 취향으로 배우지 않게 표시를 함께 남기는 선택
+NOT_TASTE: dict[
+    Choice, Literal[ActionKind.ONLY_THIS_TIME, ActionKind.AWKWARD_REVERT]
+] = {
+    Choice.ONLY_THIS_TIME: ActionKind.ONLY_THIS_TIME,
+    Choice.AWKWARD: ActionKind.AWKWARD_REVERT,
+}
+
 
 class Start(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -317,22 +325,23 @@ def decide(
     assert job.slot is not None
 
     slot = Slot(job.slot)
-    record_swap(
-        session,
-        user.id,
-        Swap(
-            swap_id=job.id,
-            slot=slot,
-            before=tryon.slots.get(slot),
-            after=job.slots[slot],
-            kept={Slot(s): v for s, v in tryon.slots.items() if s != slot},
-        ),
-    )
-    if body.choice == Choice.ONLY_THIS_TIME:
-        mark_swap(session, user.id, job.id, ActionKind.ONLY_THIS_TIME)
-    if body.choice == Choice.AWKWARD:  # 전 모습으로 돌아간다
-        mark_swap(session, user.id, job.id, ActionKind.AWKWARD_REVERT)
-    else:
+    with session.begin_nested() as recording:
+        record_swap(
+            session,
+            user.id,
+            Swap(
+                swap_id=job.id,
+                slot=slot,
+                before=tryon.slots.get(slot),
+                after=job.slots[slot],
+                kept={Slot(s): v for s, v in tryon.slots.items() if s != slot},
+            ),
+        )
+        mark = NOT_TASTE.get(body.choice)
+        # 표시 없이 바꾼 것만 남으면 취향으로 잘못 배운다. 차라리 둘 다 남기지 않는다
+        if mark and not mark_swap(session, user.id, job.id, mark):
+            recording.rollback()
+    if body.choice != Choice.AWKWARD:  # 어색하면 전 모습 그대로 둔다
         tryon.slots = job.slots
         tryon.image_job_id = job.id
     job.choice = body.choice

@@ -24,6 +24,7 @@ services:
       && uv run python -m app.seed
       && { test -s /keys/photo.key || uv run --no-sync python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())' > /keys/photo.key; }
       && { while true; do uv run --no-sync python -m app.reco.ranking; sleep 3600; done & }
+      && { while true; do uv run --no-sync python -m app.reco.preference; sleep 600; done & }
       && { while true; do uv run --no-sync python -m app.tryon.cleanup; sleep 3600; done & }
       && exec uv run uvicorn app.main:app --host 0.0.0.0 --reload --reload-dir app"
     environment:
