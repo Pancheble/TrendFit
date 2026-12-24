@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.catalog.models import Product
 from app.catalog.virtual import build
+from app.cosmetics.sample import seed_ingredients
 from app.db import get_engine
 from app.outfit.seed import seed_outfits
 
@@ -21,6 +22,7 @@ def seed(session: Session) -> None:
     session.add_all(p for p in products if p.id not in existing)
     session.flush()
     seed_outfits(session, products)
+    seed_ingredients(session, products)
     session.commit()
 
 

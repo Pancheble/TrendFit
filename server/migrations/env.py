@@ -1,6 +1,7 @@
 from alembic import context
 
 import app.catalog.models  # 새 모듈의 모델도 여기서 불러와야 자동 생성에 잡힌다
+import app.cosmetics.models
 import app.order.models
 import app.outfit.models
 import app.reco.models
