@@ -92,6 +92,24 @@ cd server && uv run python -m experiments.virtual_users
 docker compose exec server uv run python -m app.tryon.cleanup
 ```
 
+### 트렌드 판정
+
+후보 키워드의 검색량을 네이버 데이터랩에서 받아 꾸준히 유행, 반짝 유행, 시즌을 가른다. 띄울 때 한 번 돌고, 그 뒤 하루에 한 번 돈다. 손으로 돌리려면 아래 명령을 쓴다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 부른다.
+
+```bash
+docker compose exec server uv run python -m app.trend.batch
+```
+
+- 레포 맨 위의 `.env`(커밋되지 않는다)나 셸에 `DATALAB_CLIENT_ID`와 `DATALAB_CLIENT_SECRET`을 넣는다. 없으면 판정을 쉬고 마지막 판정을 그대로 둔다.
+- 후보 키워드는 `server/app/trend/keywords.json`에 적는다. 지금 든 것은 예시다.
+- 검색량은 저장하지 않는다. 저장해도 되는 기간을 아직 확인하지 못했다([이용 조건](docs/tech/data-sources.md)).
+
+과거로 돌아가 판정이 맞았을지 재는 백테스트는 명령 하나다. 재는 말은 `server/experiments/trend_cases.json`에 적는다. 기준과 재는 방법은 [docs/validation/trend-backtest.md](docs/validation/trend-backtest.md)에 있다.
+
+```bash
+cd server && uv run python -m experiments.trend_backtest
+```
+
 ### 폴더
 
 | 폴더 | 내용 |

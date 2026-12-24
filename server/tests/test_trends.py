@@ -1,0 +1,275 @@
+"""트렌드 배치와 API. 데이터랩만 가짜로 바꾼다. 여기 나오는 검색량은 모두 만든 값이다."""
+
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.trend import batch, datalab, router
+from app.trend.keywords import PATH, Keyword, load
+from app.trend.models import DatalabCalls, Trend
+
+TODAY = date(2026, 12, 24)  # 목요일
+LAST = date(2026, 12, 14)  # 끝난 마지막 주의 월요일
+COAT = Keyword(name="롱코트", words=("롱코트", "울 롱코트"))
+JACKET = Keyword(name="가죽 재킷", words=("가죽자켓",))
+Values = dict[date, float]
+
+
+def flat(level: float = 50.0) -> Values:
+    return {LAST - timedelta(weeks=i): level for i in range(520)}
+
+
+def risen(weeks: int = 20) -> Values:
+    """작년까지 평평하다가 두 배로 올라 유지된다."""
+    values = flat(40)
+    for i in range(weeks):
+        values[LAST - timedelta(weeks=i)] = 90.0
+    return values
+
+
+class FakeDatalab:
+    def __init__(self) -> None:
+        self.answers: dict[str, Values | int | Exception] = {}
+        self.asked: list[dict[str, Any]] = []
+
+    def send(self, body: dict[str, Any]) -> tuple[int, Any]:
+        self.asked.append(body)
+        name = body["keywordGroups"][0]["groupName"]
+        answer = self.answers.get(name, 500)
+        if isinstance(answer, Exception):
+            raise answer
+        if isinstance(answer, int):
+            return answer, None
+        data = [
+            {"period": day.isoformat(), "ratio": value}
+            for day, value in sorted(answer.items())
+        ]
+        return 200, {"results": [{"title": name, "data": data}]}
+
+
+@pytest.fixture
+def fake(monkeypatch: pytest.MonkeyPatch) -> FakeDatalab:
+    found = FakeDatalab()
+    monkeypatch.setattr(datalab, "send", found.send)
+    monkeypatch.setattr(datalab, "today", lambda: TODAY)
+    monkeypatch.setattr("app.trend.datalab.time.sleep", lambda _: None)
+    monkeypatch.setattr(router, "load", lambda: [COAT, JACKET])
+    return found
+
+
+def listed(client: TestClient) -> dict[str, dict[str, Any]]:
+    body = client.get("/api/trends").json()
+    return {item["keyword"]: item for item in body["items"]}
+
+
+def test_키워드마다_유형과_점수와_이유와_날짜가_나온다(
+    session: Session, client: TestClient, fake: FakeDatalab
+) -> None:
+    fake.answers = {"가죽자켓": risen(), "롱코트": flat()}
+
+    assert batch.run(session, [COAT, JACKET]) == 2
+
+    [found] = client.get("/api/trends").json()["items"]  # 평평한 말은 나오지 않는다
+    assert found["keyword"] == "가죽 재킷"
+    assert found["type"] == "steady"
+    assert 0 < found["score"] <= 100
+    # 4주 합으로 재서, 오른 지 20주째에 19주째라고 나온다
+    assert "19주째" in found["reason"]
+    assert found["year_on_year"] == 125
+    assert found["week"] == LAST.isoformat()
+    assert datetime.fromisoformat(found["judged_at"]) <= datetime.now(UTC)
+
+
+def test_검색량은_저장하지_않는다(
+    session: Session, client: TestClient, fake: FakeDatalab
+) -> None:
+    fake.answers = {"가죽자켓": risen()}
+    batch.run(session, [JACKET])
+    client.get("/api/trends/가죽 재킷/graph")
+
+    assert {column.name for column in Trend.__table__.columns} == {
+        "keyword",
+        "type",
+        "score",
+        "reason",
+        "year_on_year",
+        "week",
+        "judged_at",
+    }
+    assert {c.name for c in DatalabCalls.__table__.columns} == {"day", "count"}
+
+
+@pytest.mark.parametrize(
+    "trouble",
+    [500, 429, TimeoutError(), {}, {LAST - timedelta(weeks=1): 50.0}],
+    ids=["오류", "한도", "시간 초과", "빈 응답", "지난주 값이 아직 없음"],
+)
+def test_자료가_안_들어오면_마지막_판정과_날짜를_유지한다(
+    session: Session, client: TestClient, fake: FakeDatalab, trouble: Any
+) -> None:
+    fake.answers = {"가죽자켓": risen()}
+    batch.run(session, [JACKET])
+    before = listed(client)
+
+    fake.answers = {"가죽자켓": trouble}
+    assert batch.run(session, [JACKET]) == 0
+
+    assert listed(client) == before
+
+
+def test_키워드_하나가_안_돼도_나머지는_판정한다(
+    session: Session, client: TestClient, fake: FakeDatalab
+) -> None:
+    fake.answers = {"롱코트": 500, "가죽자켓": risen()}
+
+    assert batch.run(session, [COAT, JACKET]) == 1
+    assert set(listed(client)) == {"가죽 재킷"}
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_키가_틀리면_더_묻지_않는다(
+    session: Session, fake: FakeDatalab, status: int
+) -> None:
+    fake.answers = {"롱코트": status, "가죽자켓": risen()}
+
+    assert batch.run(session, [COAT, JACKET]) == 0
+    assert len(fake.asked) == 1
+
+
+def test_키가_없으면_부르지_않고_마지막_판정을_둔다(
+    session: Session,
+    client: TestClient,
+    fake: FakeDatalab,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake.answers = {"가죽자켓": risen()}
+    batch.run(session, [JACKET])
+    monkeypatch.undo()
+    monkeypatch.delenv("DATALAB_CLIENT_ID", raising=False)
+
+    assert batch.run(session, [JACKET]) == 0
+    assert set(listed(client)) == {"가죽 재킷"}
+
+
+def test_목록에서_뺀_키워드는_사라진다(
+    session: Session, client: TestClient, fake: FakeDatalab
+) -> None:
+    fake.answers = {"롱코트": risen(), "가죽자켓": risen()}
+    batch.run(session, [COAT, JACKET])
+
+    batch.run(session, [JACKET])
+
+    assert set(listed(client)) == {"가죽 재킷"}
+
+
+def test_한_번도_판정하지_않았으면_비어_있다(
+    session: Session, client: TestClient
+) -> None:
+    assert client.get("/api/trends").json() == {"items": [], "judged_at": None}
+
+
+def test_그래프는_계절을_뺀_값이고_볼_때마다_다시_받는다(
+    session: Session, client: TestClient, fake: FakeDatalab
+) -> None:
+    fake.answers = {"가죽자켓": risen()}
+
+    body = client.get("/api/trends/가죽 재킷/graph").json()
+    client.get("/api/trends/가죽 재킷/graph")
+
+    assert len(fake.asked) == 2
+    assert len(body["points"]) == 104
+    assert body["points"][-1]["week"] == LAST.isoformat()
+    assert body["points"][0]["value"] == pytest.approx(100, abs=1)
+    assert body["points"][-1]["value"] == pytest.approx(225, abs=5)
+
+
+def test_그래프를_못_받으면_판정은_그대로_보인다(
+    session: Session, client: TestClient, fake: FakeDatalab
+) -> None:
+    fake.answers = {"가죽자켓": risen()}
+    batch.run(session, [JACKET])
+    fake.answers = {"가죽자켓": 500}
+
+    assert client.get("/api/trends/가죽 재킷/graph").status_code == 503
+    assert set(listed(client)) == {"가죽 재킷"}
+    assert client.get("/api/trends/없는 말/graph").status_code == 404
+
+
+def test_그래프가_한_달_한도를_다_쓰지_못한다(
+    session: Session,
+    client: TestClient,
+    fake: FakeDatalab,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake.answers = {"가죽자켓": risen()}
+    monkeypatch.setattr(router, "GRAPH_LIMIT", 2)
+
+    codes = [client.get("/api/trends/가죽 재킷/graph").status_code for _ in range(4)]
+
+    assert codes == [200, 200, 503, 503]
+    assert len(fake.asked) == 2
+    assert session.scalars(select(DatalabCalls.count)).one() == 4
+    assert batch.run(session, [JACKET]) == 1  # 하루 배치는 막지 않는다
+
+
+def test_한도에_걸리면_한_번만_다시_묻는다(fake: FakeDatalab) -> None:
+    fake.answers = {"가죽자켓": 429}
+    with pytest.raises(datalab.Unavailable):
+        datalab.weekly(JACKET.words, TODAY)
+    assert len(fake.asked) == 2
+
+
+@pytest.mark.parametrize("weekday", range(7))
+def test_주가_무슨_요일에_시작해도_끝난_주만_쓴다(weekday: int) -> None:
+    first = date(2026, 11, 2) + timedelta(days=weekday)
+    points = {first + timedelta(weeks=i): 1.0 for i in range(9)}
+
+    series = datalab.whole_weeks(points, TODAY - timedelta(days=1))
+
+    assert series.weeks[-1] + timedelta(days=6) <= TODAY - timedelta(days=1)
+    assert series.weeks[-1] + timedelta(days=13) > TODAY - timedelta(days=1)
+
+
+def test_응답에서_빠진_주는_0으로_채운다() -> None:
+    points = {LAST: 5.0, LAST - timedelta(weeks=3): 100.0}
+
+    series = datalab.whole_weeks(points, TODAY)
+
+    assert series.values == [100.0, 0.0, 0.0, 5.0]
+
+
+def test_키워드_하나씩_2016년부터_묻는다(fake: FakeDatalab) -> None:
+    fake.answers = {"롱코트": flat()}
+    datalab.weekly(COAT.words, TODAY)
+
+    assert fake.asked == [
+        {
+            "startDate": "2016-01-01",
+            "endDate": "2026-12-24",
+            "timeUnit": "week",
+            "keywordGroups": [
+                {"groupName": "롱코트", "keywords": ["롱코트", "울 롱코트"]}
+            ],
+        }
+    ]
+
+
+def test_키워드_목록을_읽을_수_있다() -> None:
+    assert load(PATH)
+
+
+def test_유행이_하나도_없어도_마지막으로_판정한_때는_나온다(
+    session: Session, client: TestClient, fake: FakeDatalab
+) -> None:
+    assert client.get("/api/trends").json() == {"items": [], "judged_at": None}
+    fake.answers = {"롱코트": flat()}
+
+    batch.run(session, [COAT])
+
+    found = client.get("/api/trends").json()
+    assert found["items"] == []
+    assert found["judged_at"] is not None
