@@ -23,6 +23,7 @@ services:
       && uv run alembic upgrade head
       && uv run python -m app.seed
       && { while true; do uv run --no-sync python -m app.reco.ranking; sleep 3600; done & }
+      && { while true; do uv run --no-sync python -m app.reco.preference; sleep 600; done & }
       && exec uv run uvicorn app.main:app --host 0.0.0.0 --reload --reload-dir app"
     environment:
       DATABASE_URL: postgresql+psycopg://trendfit:trendfit@db/trendfit

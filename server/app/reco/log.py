@@ -27,7 +27,8 @@ def record(
     product_id: UUID | None = None,
     dedup_key: str | None = None,
     **detail: Any,
-) -> None:
+) -> bool:
+    """남겼으면(이미 있던 것도) True, 실패했으면 False다."""
     # 본래 작업의 오류는 삼키지 않게 try 밖에서 먼저 보낸다
     session.flush()
     try:
@@ -47,6 +48,8 @@ def record(
             )
     except Exception:
         logger.exception("행동 기록 실패: %s", kind)
+        return False
+    return True
 
 
 def record_view(session: Session, user_id: UUID, product_id: UUID) -> None:
@@ -128,9 +131,9 @@ def mark_swap(
     user_id: UUID,
     swap_id: UUID,
     kind: Literal[ActionKind.ONLY_THIS_TIME, ActionKind.AWKWARD_REVERT],
-) -> None:
+) -> bool:
     """원본을 고치지 않고, 그 칸 바꾸기를 가리키는 표시를 하나 더 쌓는다."""
-    record(
+    return record(
         session,
         user_id,
         kind,
