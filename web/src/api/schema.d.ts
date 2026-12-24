@@ -577,7 +577,9 @@ export interface operations {
             path: {
                 product_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
