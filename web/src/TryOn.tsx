@@ -10,7 +10,7 @@ import {
   type Tryon,
 } from "./api/client";
 import { hairLabels, slotLabels } from "./labels";
-import { BodyForm, PersonPicker, useSetup } from "./TryOnPerson";
+import { BodyForm, consentOf, PersonPicker, useSetup } from "./TryOnPerson";
 import { HeartButton } from "./wish";
 
 type SlotName = SwapIn["slot"];
@@ -128,8 +128,8 @@ export function TryOn() {
       {tryon.isLoading && <p role="status">불러오는 중이에요</p>}
       {setup.isError && <p role="alert">{setup.error.message}</p>}
       {tryon.data && setup.data ? (
-        // 치수는 처음 한 번만 받고, 모습을 골라야 입어 볼 수 있다
-        !setup.data.body ? (
+        // 치수와 동의를 받고, 모습을 골라야 입어 볼 수 있다
+        !setup.data.body || !consentOf(setup.data, "body").agreed ? (
           <BodyForm setup={setup.data} />
         ) : (
           <>

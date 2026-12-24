@@ -5,9 +5,11 @@ import secrets
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.main import app
+from app.shop.models import BodyMeasurements, Consent, ConsentKind, User
 
 URL = "/api/me/measurements"
 EMPTY = {"shoulder": None, "chest": None, "waist": None, "hip": None, "thigh": None}
@@ -20,8 +22,16 @@ def member(email: str) -> TestClient:
     return browser
 
 
+def agree(browser: TestClient) -> None:
+    consents = browser.get("/api/me/tryon-setup").json()["consents"]
+    version = next(c["version"] for c in consents if c["kind"] == "body")
+    body = {"kind": "body", "version": version}
+    assert browser.post("/api/me/consents", json=body).status_code == 204
+
+
 def test_저장한_치수는_본인에게만_보인다(session: Session) -> None:
     a, b = member("a@example.com"), member("b@example.com")
+    agree(a)
 
     assert a.put(URL, json={"chest": 96, "waist": 78.5}).status_code == 200
 
@@ -31,6 +41,27 @@ def test_저장한_치수는_본인에게만_보인다(session: Session) -> None
     assert a.get(URL).json()["chest"] == 96
 
     assert a.put(URL, json={"hip": 95}).json() == EMPTY | {"hip": 95}
+    assert a.delete(URL).status_code == 204
+    assert a.get(URL).json() == EMPTY
+
+
+def test_동의하지_않으면_저장은_거절하고_읽기와_지우기는_된다(
+    session: Session,
+) -> None:
+    a = member("a@example.com")
+    assert a.put(URL, json={"chest": 96}).status_code == 403
+
+    # 신체 치수를 말하지 않던 예전 문구에 한 동의는 치지 않는다
+    user_id = session.scalars(select(User.id)).one()
+    old = Consent(user_id=user_id, kind=ConsentKind.BODY, version="2026-12-24", text="")
+    session.add(old)
+    session.commit()
+    assert a.put(URL, json={"chest": 96}).status_code == 403
+
+    # 동의를 받기 전에 저장된 치수
+    session.add(BodyMeasurements(user_id=user_id, chest=96))
+    session.commit()
+    assert a.get(URL).json()["chest"] == 96
     assert a.delete(URL).status_code == 204
     assert a.get(URL).json() == EMPTY
 
@@ -47,6 +78,7 @@ def test_잘못된_치수는_거절하고_보낸_값을_돌려주거나_남기�
     session: Session, caplog: pytest.LogCaptureFixture
 ) -> None:
     a = member("a@example.com")
+    agree(a)
 
     with caplog.at_level(logging.DEBUG, logger="app"):
         response = a.put(URL, json={"chest": 98765})

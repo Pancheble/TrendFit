@@ -27,11 +27,6 @@ class Person(StrEnum):
     FACE_SQUARE = "face_square"
 
 
-class ConsentKind(StrEnum):
-    BODY = "body"  # 신체 정보
-    PHOTO = "photo"  # 사진
-
-
 class JobStatus(StrEnum):
     QUEUED = "queued"
     RUNNING = "running"
@@ -46,23 +41,6 @@ class Choice(StrEnum):
     KEEP = "keep"
     ONLY_THIS_TIME = "only_this_time"
     AWKWARD = "awkward"
-
-
-class Consent(Base):
-    """언제 어떤 내용에 동의했는지. 문구가 바뀌어도 그때 본 글이 남는다."""
-
-    __tablename__ = "consents"
-
-    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    user_id: Mapped[UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), index=True
-    )
-    kind: Mapped[ConsentKind] = mapped_column(String)
-    version: Mapped[str]
-    text: Mapped[str]
-    agreed_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
 
 
 class Photo(Base):

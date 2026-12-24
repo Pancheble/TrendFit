@@ -2,7 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { fetchMe } from "./Account";
-import { api, type ProductDetail as Detail } from "./api/client";
+import {
+  api,
+  type ProductDetail as Detail,
+  type TryonSetup,
+} from "./api/client";
 import {
   bodyParts,
   compare,
@@ -20,6 +24,7 @@ import {
   moodLabels,
   patternLabels,
 } from "./labels";
+import { agree, Consent, consentOf, useSetup } from "./TryOnPerson";
 import { HeartButton } from "./wish";
 
 // 실측을 재는 분류. 화장품과 가방에는 핏 비교를 보이지 않는다
@@ -92,12 +97,15 @@ function Goods({ product }: { product: Detail }) {
       return data;
     },
   });
+  // 치수를 저장하기 전에 받을 동의
+  const setup = useSetup(userId);
   // 로그인하지 않고 넣은 값. 이 화면에만 두고 어디에도 보내지 않는다
   const [unsaved, setUnsaved] = useState<MyMeasurements | null>(null);
   const body = userId ? saved.data : unsaved;
 
   const save = useMutation({
     mutationFn: async (values: MyMeasurements | null) => {
+      if (values) await agree(setup.data!, "body");
       const { response } = values
         ? await api.PUT("/api/me/measurements", { body: values })
         : await api.DELETE("/api/me/measurements");
@@ -106,6 +114,9 @@ function Goods({ product }: { product: Detail }) {
     },
     onSuccess: (values) =>
       client.setQueryData(["measurements", userId], values),
+    // 동의했는지와 입어 보기에 쓸 치수가 달라진다
+    onSettled: () =>
+      client.invalidateQueries({ queryKey: ["tryon-setup", userId] }),
   });
 
   const only = product.sizes.length === 1 ? product.sizes[0] : undefined;
@@ -359,17 +370,18 @@ function Goods({ product }: { product: Detail }) {
         <Info product={product} />
       ) : (
         <div className="flex flex-col gap-6">
-          {wearable && userId && saved.isError && (
+          {wearable && userId && (saved.isError || setup.isError) && (
             <p role="alert">내 치수를 불러오지 못했어요.</p>
           )}
           {/* 저장한 값을 받기 전에 폼을 만들면 빈 값으로 덮어쓸 수 있다 */}
           {wearable &&
             me.data !== undefined &&
-            (!userId || saved.data !== undefined) && (
+            (!userId || (saved.data !== undefined && setup.data)) && (
               <MyForm
                 key={`${userId}-${JSON.stringify(body)}`}
                 body={body}
                 signedIn={!!userId}
+                setup={userId ? setup.data : undefined}
                 pending={save.isPending}
                 onSave={(values) =>
                   userId ? save.mutate(values) : setUnsaved(values)
@@ -419,14 +431,20 @@ function Info({ product }: { product: Detail }) {
 function MyForm({
   body,
   signedIn,
+  setup,
   pending,
   onSave,
 }: {
   body: MyMeasurements | null | undefined;
   signedIn: boolean;
+  setup: TryonSetup | undefined;
   pending: boolean;
   onSave: (values: MyMeasurements | null) => void;
 }) {
+  // 로그인하지 않으면 저장하지 않으니 동의도 받지 않는다
+  const ask = !!setup && !consentOf(setup, "body").agreed;
+  const [ok, setOk] = useState(false);
+
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -473,11 +491,14 @@ function MyForm({
           </label>
         ))}
       </div>
+      {ask && (
+        <Consent setup={setup} kind="body" checked={ok} onChange={setOk} />
+      )}
       <div className="flex gap-2">
         <button
           type="submit"
           className={`${buttonStyle} flex-1 bg-neutral-900 text-white`}
-          disabled={pending}
+          disabled={pending || (ask && !ok)}
         >
           {signedIn ? "저장하고 비교하기" : "비교하기"}
         </button>

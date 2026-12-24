@@ -29,10 +29,10 @@ export function useSetup(userId: string | undefined) {
 
 type Kind = TryonSetup["consents"][number]["kind"];
 
-const consentOf = (setup: TryonSetup, kind: Kind) =>
+export const consentOf = (setup: TryonSetup, kind: Kind) =>
   setup.consents.find((c) => c.kind === kind)!;
 
-async function agree(setup: TryonSetup, kind: Kind) {
+export async function agree(setup: TryonSetup, kind: Kind) {
   const { version, agreed } = consentOf(setup, kind);
   if (agreed) return;
   const { response, error } = await api.POST("/api/me/consents", {
@@ -41,7 +41,7 @@ async function agree(setup: TryonSetup, kind: Kind) {
   if (!response.ok) throw reason(error, "동의를 저장하지 못했어요");
 }
 
-function Consent({
+export function Consent({
   setup,
   kind,
   checked,
@@ -69,7 +69,7 @@ function Consent({
   );
 }
 
-/** 입어 보기를 처음 열 때 한 번만 받는다 */
+/** 입어 보기를 처음 열 때와 동의 문구가 바뀌었을 때 받는다 */
 export function BodyForm({ setup }: { setup: TryonSetup }) {
   const client = useQueryClient();
   const [ok, setOk] = useState(consentOf(setup, "body").agreed);
@@ -85,6 +85,15 @@ export function BodyForm({ setup }: { setup: TryonSetup }) {
     },
     onSuccess: () => client.invalidateQueries(),
   });
+  // 동의하지 않아도 저장한 치수는 지울 수 있어야 한다
+  const forget = useMutation({
+    mutationFn: async () => {
+      const { response } = await api.DELETE("/api/me/measurements");
+      if (!response.ok) throw new Error("지우지 못했어요. 다시 해 주세요");
+    },
+    onSuccess: () => client.resetQueries({ queryKey: ["measurements"] }),
+    onSettled: () => client.invalidateQueries({ queryKey: ["tryon-setup"] }),
+  });
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -98,18 +107,22 @@ export function BodyForm({ setup }: { setup: TryonSetup }) {
 
   return (
     <form
+      // 지우면 채워 둔 값도 비운다
+      key={setup.body ? "saved" : "empty"}
       aria-label="내 치수"
       className={`${card} max-w-md`}
       onSubmit={onSubmit}
     >
-      <h2 className="text-lg font-bold">처음 한 번만 알려 주세요</h2>
+      <h2 className="text-lg font-bold">
+        {setup.body ? "다시 동의해 주세요" : "처음 한 번만 알려 주세요"}
+      </h2>
       {(
         [
-          ["height", "키 (cm)", 100, 250, 0.1],
-          ["weight", "몸무게 (kg)", 25, 300, 0.1],
-          ["shoe", "신발 사이즈 (mm)", 200, 330, 1],
+          ["height", "height_cm", "키 (cm)", 100, 250, 0.1],
+          ["weight", "weight_kg", "몸무게 (kg)", 25, 300, 0.1],
+          ["shoe", "shoe_mm", "신발 사이즈 (mm)", 200, 330, 1],
         ] as const
-      ).map(([name, label, min, max, step]) => (
+      ).map(([name, key, label, min, max, step]) => (
         <label key={name} className="flex flex-col gap-1 text-sm font-bold">
           {label}
           <input
@@ -117,6 +130,7 @@ export function BodyForm({ setup }: { setup: TryonSetup }) {
             type="number"
             inputMode="decimal"
             required
+            defaultValue={setup.body?.[key]}
             min={min}
             max={max}
             step={step}
@@ -129,6 +143,17 @@ export function BodyForm({ setup }: { setup: TryonSetup }) {
       <button type="submit" className={solid} disabled={!ok || save.isPending}>
         저장하고 시작하기
       </button>
+      {setup.body && (
+        <button
+          type="button"
+          className="min-h-11 self-start text-sm underline disabled:text-neutral-400"
+          disabled={forget.isPending}
+          onClick={() => forget.mutate()}
+        >
+          저장한 치수 지우기
+        </button>
+      )}
+      {forget.isError && <p role="alert">{forget.error.message}</p>}
     </form>
   );
 }
