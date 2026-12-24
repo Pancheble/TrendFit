@@ -1,6 +1,9 @@
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.catalog.router import router as catalog_router
 from app.shop.router import router as shop_router
@@ -8,6 +11,11 @@ from app.shop.router import router as shop_router
 app = FastAPI(title="TrendFit")
 app.include_router(catalog_router, prefix="/api")
 app.include_router(shop_router, prefix="/api")
+# 직접 그린 가상 상품 그림. 출처는 catalog/images/README.md
+app.mount(
+    "/api/product-images",
+    StaticFiles(directory=Path(__file__).parent / "catalog" / "images"),
+)
 
 
 @app.exception_handler(RequestValidationError)

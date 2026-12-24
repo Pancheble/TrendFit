@@ -27,6 +27,9 @@ const lip: Product = {
   kind: "virtual_seller",
   name: "벨벳 립",
   price: 18000,
+  list_price: 20000,
+  brand: "테스터랩",
+  image_url: "/api/product-images/tint-red-solid.png",
   attributes: {
     category: "lip",
     color: { name: "red", l: 45, a: 60, b: 30 },
@@ -43,6 +46,8 @@ test("상품의 이름, 가격, 아는 속성만 보인다", async () => {
 
   expect(await screen.findByRole("heading", { name: "벨벳 립" })).toBeTruthy();
   expect(screen.getByText("18,000원")).toBeTruthy();
+  expect(screen.getByText("20,000원")).toBeTruthy();
+  expect(screen.getByText("테스터랩")).toBeTruthy();
   expect(screen.getByText("가상 입점사 상품")).toBeTruthy();
   expect(
     screen.getAllByRole("definition").map((row) => row.textContent),

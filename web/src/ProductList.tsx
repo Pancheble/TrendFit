@@ -52,11 +52,25 @@ export function ProductList() {
 function ProductCard({ product }: { product: Product }) {
   return (
     <li className="rounded-lg border border-neutral-200 p-4">
+      {product.image_url && (
+        <img
+          src={product.image_url}
+          alt=""
+          loading="lazy"
+          className="mb-3 aspect-[4/5] w-full rounded object-cover"
+        />
+      )}
       <p className="text-xs text-neutral-600">{kindLabels[product.kind]}</p>
+      {product.brand && <p className="mt-1 text-sm">{product.brand}</p>}
       <h2 className="mt-1 font-medium">{product.name}</h2>
       <p className="mt-1 text-lg font-bold">
         {product.price.toLocaleString("ko-KR")}원
       </p>
+      {product.list_price != null && product.list_price > product.price && (
+        <p className="text-sm text-neutral-600">
+          정가 <s>{product.list_price.toLocaleString("ko-KR")}원</s>
+        </p>
+      )}
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         {attributeRows(product.attributes).map(([name, value]) => (
           <div key={name} className="contents">

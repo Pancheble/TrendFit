@@ -18,6 +18,9 @@ class ProductOut(BaseModel):
     kind: ProductKind
     name: str
     price: int
+    list_price: int | None
+    brand: str | None
+    image_url: str | None
     attributes: Attributes
 
 
