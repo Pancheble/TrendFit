@@ -67,7 +67,6 @@ class Length(StrEnum):
     SHORT = "short"
     REGULAR = "regular"
     LONG = "long"
-    MAXI = "maxi"
 
 
 class Material(StrEnum):
