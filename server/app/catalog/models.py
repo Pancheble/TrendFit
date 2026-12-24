@@ -1,14 +1,20 @@
 from datetime import datetime
+from decimal import Decimal
+from enum import StrEnum
 from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
     REAL,
+    BigInteger,
     CheckConstraint,
     DateTime,
     Dialect,
     Enum,
     ForeignKey,
+    Identity,
+    Numeric,
+    String,
     TypeDecorator,
     func,
 )
@@ -134,3 +140,65 @@ class ProductEmbedding(Base):
     )
     model: Mapped[str] = mapped_column(primary_key=True)
     vector: Mapped[list[float]] = mapped_column(ARRAY(REAL))
+
+
+class TagSource(StrEnum):
+    IMAGE = "image"
+    TEXT = "text"  # 상품명과 설명
+
+
+class ReviewReason(StrEnum):
+    CONFLICT = "conflict"  # 사진과 설명이 다르다
+    LOW_CONFIDENCE = "low_confidence"
+
+
+class TagRun(Base):
+    """상품 하나를 한 번 태깅한 기록. 상품의 지금 상태는 마지막 줄이다."""
+
+    __tablename__ = "tag_runs"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    product_id: Mapped[UUID] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), index=True
+    )
+    tagger: Mapped[str]  # 태깅한 모델. tagger.NAME이다
+    fingerprint: Mapped[str]  # 태깅한 내용. 같으면 다시 부르지 않는다
+    error: Mapped[str | None]  # 실패한 원인. 성공이면 null이다
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6))  # 실패해도 쓴 만큼 남는다
+    duration_ms: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ProductTag(Base):
+    """출처마다 읽은 속성 값. 상품 속성에 쓰지 않은 값도 남긴다."""
+
+    __tablename__ = "product_tags"
+
+    product_id: Mapped[UUID] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), primary_key=True
+    )
+    attribute: Mapped[str] = mapped_column(primary_key=True)
+    source: Mapped[TagSource] = mapped_column(String, primary_key=True)
+    value: Mapped[str | list[str]] = mapped_column(JSONB)
+    confidence: Mapped[float]
+    applied: Mapped[bool]  # 이 값으로 상품 속성을 채웠다
+
+
+class TagReview(Base):
+    """사람이 볼 속성. resolved_at이 null이면 기다리는 중이다.
+
+    고친 값은 다시 태깅해도 지우지 않고 늘 먼저 쓴다.
+    """
+
+    __tablename__ = "tag_reviews"
+
+    product_id: Mapped[UUID] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), primary_key=True
+    )
+    attribute: Mapped[str] = mapped_column(primary_key=True)
+    reason: Mapped[ReviewReason] = mapped_column(String)
+    # 사람이 정한 값. 비우기로 했으면 null이다
+    value: Mapped[str | list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
