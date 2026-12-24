@@ -288,6 +288,124 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tryons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Tryon
+         * @description 코디의 옷을 칸마다 넣는다. 스킨케어처럼 칸이 없는 상품은 뺀다.
+         */
+        post: operations["start_tryon_api_tryons_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tryons/{tryon_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tryon */
+        get: operations["get_tryon_api_tryons__tryon_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tryons/{tryon_id}/locks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Locks
+         * @description 고정할 칸 전체를 받는다. 바꿔 보던 칸을 고정하면 바꾼 뒤를 버린다.
+         */
+        put: operations["set_locks_api_tryons__tryon_id__locks_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tryons/{tryon_id}/swaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Swap
+         * @description 지금 모습에서 칸 하나를 바꾼 이미지를 부탁하고 바로 답한다.
+         *
+         *     작업 번호는 candidate.job_id다. 앞서 부탁한 것은 새것으로 바뀐다.
+         */
+        post: operations["swap_api_tryons__tryon_id__swaps_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tryons/{tryon_id}/swaps/{job_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide
+         * @description 바꾼 결과를 보고 고른다. 행동은 이때 한 번 남는다.
+         *
+         *     고르지 않고 지나친 것은 좋아서 바꾼 것인지 알 수 없어 남기지 않는다.
+         */
+        post: operations["decide_api_tryons__tryon_id__swaps__job_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tryons/{tryon_id}/images/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Image */
+        get: operations["get_image_api_tryons__tryon_id__images__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -339,6 +457,22 @@ export interface components {
              * @default []
              */
             moods: components["schemas"]["Mood"][];
+        };
+        /**
+         * Candidate
+         * @description 바꾼 뒤. 골라야 지금 모습이 된다.
+         */
+        Candidate: {
+            slot: components["schemas"]["Slot"];
+            product: components["schemas"]["ProductOut"] | null;
+            hair: components["schemas"]["HairStyle"] | null;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            status: components["schemas"]["JobStatus"];
+            image: components["schemas"]["Image"] | null;
         };
         /**
          * Cart
@@ -410,6 +544,12 @@ export interface components {
             selected?: boolean | null;
         };
         /**
+         * Choice
+         * @description 바꾼 결과를 보고 고른 것.
+         * @enum {string}
+         */
+        Choice: "keep" | "only_this_time" | "awkward";
+        /**
          * Color
          * @description 대표 색. 이름은 필터에, Lab은 색 사이의 거리 계산에 쓴다.
          */
@@ -427,6 +567,10 @@ export interface components {
          * @enum {string}
          */
         ColorName: "black" | "white" | "gray" | "beige" | "brown" | "khaki" | "navy" | "blue" | "green" | "yellow" | "orange" | "red" | "pink" | "purple";
+        /** Decision */
+        Decision: {
+            choice: components["schemas"]["Choice"];
+        };
         /** Error */
         Error: {
             /** Detail */
@@ -443,10 +587,33 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
+         * HairStyle
+         * @description 입어 보기에서만 고르는 헤어. 파는 상품이 아니라서 상품 표에 넣지 않는다.
+         * @enum {string}
+         */
+        HairStyle: "long_straight" | "long_wave" | "medium" | "bob";
+        /** Image */
+        Image: {
+            /** Url */
+            url: string;
+            /** Sample */
+            sample: boolean;
+        };
+        /**
+         * JobStatus
+         * @enum {string}
+         */
+        JobStatus: "queued" | "running" | "done" | "failed" | "canceled";
+        /**
          * Length
          * @enum {string}
          */
         Length: "short" | "regular" | "long";
+        /** Locks */
+        Locks: {
+            /** Slots */
+            slots: components["schemas"]["Slot"][];
+        };
         /** Login */
         Login: {
             /** Email */
@@ -648,10 +815,66 @@ export interface components {
             measurements: components["schemas"]["Measurements"] | null;
         };
         /**
+         * Slot
+         * @description 입어 보기의 칸.
+         * @enum {string}
+         */
+        Slot: "outer" | "top" | "bottom" | "dress" | "shoes" | "bag" | "hair" | "lip";
+        /** SlotOut */
+        SlotOut: {
+            slot: components["schemas"]["Slot"];
+            product: components["schemas"]["ProductOut"] | null;
+            hair: components["schemas"]["HairStyle"] | null;
+            /** Locked */
+            locked: boolean;
+        };
+        /**
          * Sort
          * @enum {string}
          */
         Sort: "popular" | "new" | "price_asc" | "discount";
+        /** Start */
+        Start: {
+            /**
+             * Outfit Id
+             * Format: uuid
+             */
+            outfit_id: string;
+        };
+        /**
+         * SwapIn
+         * @description 바꿀 칸 하나만 받는다. 나머지 칸은 서버가 가진 것을 쓴다.
+         */
+        SwapIn: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /**
+             * Slot
+             * @enum {string}
+             */
+            slot: "bottom" | "hair" | "lip";
+            /** Value */
+            value: string;
+        };
+        /** TryonOut */
+        TryonOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Outfit Id */
+            outfit_id: string | null;
+            /** Slots */
+            slots: components["schemas"]["SlotOut"][];
+            image: components["schemas"]["Image"] | null;
+            /** Image Pending */
+            image_pending: boolean;
+            candidate: components["schemas"]["Candidate"] | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1618,6 +1841,344 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_tryon_api_tryons_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Start"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TryonOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tryon_api_tryons__tryon_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tryon_id: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TryonOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_locks_api_tryons__tryon_id__locks_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tryon_id: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Locks"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TryonOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    swap_api_tryons__tryon_id__swaps_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tryon_id: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwapIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TryonOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_tryons__tryon_id__swaps__job_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tryon_id: string;
+                job_id: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TryonOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_image_api_tryons__tryon_id__images__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tryon_id: string;
+                job_id: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

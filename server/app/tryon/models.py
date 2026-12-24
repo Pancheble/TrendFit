@@ -1,0 +1,83 @@
+from datetime import datetime
+from enum import StrEnum
+from uuid import UUID, uuid4
+
+from sqlalchemy import DateTime, ForeignKey, LargeBinary, String, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base
+
+
+class HairStyle(StrEnum):
+    """입어 보기에서만 고르는 헤어. 파는 상품이 아니라서 상품 표에 넣지 않는다."""
+
+    LONG_STRAIGHT = "long_straight"
+    LONG_WAVE = "long_wave"
+    MEDIUM = "medium"
+    BOB = "bob"
+
+
+class JobStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+    CANCELED = "canceled"  # 시작하기 전에 다른 것으로 바뀌었다
+
+
+class Choice(StrEnum):
+    """바꾼 결과를 보고 고른 것."""
+
+    KEEP = "keep"
+    ONLY_THIS_TIME = "only_this_time"
+    AWKWARD = "awkward"
+
+
+class Tryon(Base):
+    """입어 보기 한 번. slots와 image_job_id가 "지금" 모습이다.
+
+    바꾼 결과는 사용자가 남기겠다고 할 때까지 candidate_job_id로만 가리킨다.
+    늦게 끝난 예전 작업은 아무도 가리키지 않으니 화면에 나올 수 없다.
+    """
+
+    __tablename__ = "tryons"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    outfit_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("outfits.id", ondelete="SET NULL")
+    )
+    # 칸 → 상품 ID나 헤어 스타일. 비어 있는 칸은 넣지 않는다
+    slots: Mapped[dict[str, str]] = mapped_column(JSONB)
+    locked: Mapped[list[str]] = mapped_column(JSONB, default=list)  # 고정한 칸
+    # 두 표가 서로를 가리키게 되어 외래 키는 걸지 않는다
+    image_job_id: Mapped[UUID | None]
+    candidate_job_id: Mapped[UUID | None]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class TryonJob(Base):
+    """이미지 작업 하나. id가 작업 번호이고, 칸 바꾸기면 행동 기록의 swap_id다."""
+
+    __tablename__ = "tryon_jobs"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    tryon_id: Mapped[UUID] = mapped_column(ForeignKey("tryons.id", ondelete="CASCADE"))
+    slot: Mapped[str | None]  # 바꾸는 칸. 처음 여는 이미지면 null
+    slots: Mapped[dict[str, str]] = mapped_column(JSONB)  # 그릴 모습 전체
+    status: Mapped[JobStatus] = mapped_column(
+        String, default=JobStatus.QUEUED, index=True
+    )
+    attempts: Mapped[int] = mapped_column(default=0)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # ponytail: 결과를 DB에 둔다. 비공개 S3가 생기면(#50) 키만 남긴다
+    image: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    media_type: Mapped[str | None]
+    sample: Mapped[bool | None]  # 진짜 편집이 아니라 예시 그림이다
+    choice: Mapped[Choice | None] = mapped_column(String)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

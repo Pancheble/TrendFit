@@ -10,6 +10,7 @@ import { OutfitDetail, OutfitList } from "./Outfits";
 import { ProductDetail } from "./ProductDetail";
 import { ProductList } from "./ProductList";
 import { Ranking } from "./Ranking";
+import { TryOn } from "./TryOn";
 import { Wishlist } from "./Wishlist";
 
 createRoot(document.getElementById("root")!).render(
@@ -30,6 +31,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/brands/:brand" element={<ProductList />} />
             <Route path="/outfits" element={<OutfitList />} />
             <Route path="/outfits/:id" element={<OutfitDetail />} />
+            <Route path="/tryon/:id" element={<TryOn />} />
             <Route path="/categories" element={<Categories />} />
             <Route path="/wishlist" element={<Wishlist />} />
             <Route path="/cart" element={<Cart />} />
