@@ -9,6 +9,7 @@ import { Layout } from "./Layout";
 import { OutfitDetail, OutfitList } from "./Outfits";
 import { ProductDetail } from "./ProductDetail";
 import { ProductList } from "./ProductList";
+import { Ranking } from "./Ranking";
 import { Wishlist } from "./Wishlist";
 
 createRoot(document.getElementById("root")!).render(
@@ -19,6 +20,7 @@ createRoot(document.getElementById("root")!).render(
           <Route element={<Layout />}>
             <Route path="/" element={<Navigate to="/products" replace />} />
             <Route path="/products" element={<ProductList />} />
+            <Route path="/ranking" element={<Ranking />} />
             <Route path="/products/:id" element={<ProductDetail />} />
             <Route path="/new" element={<ProductList key="new" page="new" />} />
             <Route

@@ -53,3 +53,23 @@ class Action(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class Ranking(Base):
+    """랭킹 배치의 결과. 점수가 있는 상품만 있고, 배치마다 통째로 바꾼다."""
+
+    __tablename__ = "rankings"
+
+    product_id: Mapped[UUID] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), primary_key=True
+    )
+    score: Mapped[int]
+
+
+class RankingRun(Base):
+    """마지막으로 랭킹을 만든 때. 한 줄이다. 기록이 없어 순위가 비어도 남는다."""
+
+    __tablename__ = "ranking_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

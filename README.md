@@ -46,6 +46,16 @@ docker compose exec server uv run python -m app.demo_accounts
 
 배포에서는 HTTPS를 쓰고 `COOKIE_SECURE`를 넣지 않는다.
 
+### 랭킹
+
+띄우면 랭킹 배치가 한 번 돌고, 그 뒤 1시간마다 돈다. 바로 반영하려면 손으로 돌린다.
+
+```bash
+docker compose exec server uv run python -m app.reco.ranking
+```
+
+배포(#43)에서는 EventBridge 스케줄이 같은 명령을 1시간마다 부른다.
+
 ### 폴더
 
 | 폴더 | 내용 |
