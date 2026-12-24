@@ -23,7 +23,12 @@ class Base(DeclarativeBase):
 
 @cache
 def get_engine() -> Engine:
-    return create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
+    return create_engine(
+        os.environ["DATABASE_URL"],
+        pool_pre_ping=True,
+        # 오류 로그에 비밀번호 해시 같은 값이 실리지 않게 한다
+        hide_parameters=True,
+    )
 
 
 def get_session() -> Iterator[Session]:
