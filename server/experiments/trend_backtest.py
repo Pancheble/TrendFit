@@ -105,17 +105,20 @@ def top(case: Case, values: Sequence[float]) -> int:
 
 
 def walk(case: Case, series: Series) -> Result:
+    # 기간이 끝난 뒤의 값은 판정에도, 정답인 정점에도 들어가지 않게 버린다
+    ended = sum(week <= case.end for week in series.weeks)
+    series = Series(series.weeks[:ended], series.values[:ended])
     weeks: list[date] = []
     types: list[TrendType | None] = []
     for i, week in enumerate(series.weeks):
-        if case.start <= week <= case.end:
+        if case.start <= week:
             # 그 주까지만 잘라 준다. 뒤의 값은 판정에 들어갈 수 없다
             found = judge(series.weeks[: i + 1], series.values[: i + 1])
             weeks.append(week)
             types.append(found.type if found else None)
     if not weeks:
         raise SystemExit(f"{case.name}: {case.start}~{case.end}에 검색량이 없다")
-    # 정점은 다 지난 뒤에 정하는 정답이라 전체 기간을 본다
+    # 정점은 다 지난 뒤에 정하는 정답이라 끝난 주까지 본다
     whole = dict(
         zip(series.weeks, without_season(series.weeks, series.values), strict=True)
     )

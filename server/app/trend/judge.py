@@ -96,15 +96,19 @@ def judge(weeks: Sequence[date], values: Sequence[float]) -> Judgement | None:
         kind, count, line = TrendType.STEADY, long, helds
         reason = f"{long}주째 높은 수준을 유지하고 있어요"
     elif (
-        (short >= 3 or (short == 2 and bursts[-1] >= bursts[-2]))
+        (short >= 3 or (short == 2 and bursts[-1] > bursts[-2]))
         and max(bursts) >= JUMP * calm
         and bursts[-1] >= max(bursts) / JUMP
     ):
         kind, count, line = TrendType.FLASH, short, bursts
-        since = HOLD - 1 - bursts.index(max(bursts))  # 정점이 몇 주 전인지
-        if since:
+        since = (
+            HOLD - 1 - bursts.index(max(bursts))
+        )  # 정점에 처음 닿은 것이 몇 주 전인지
+        if bursts[-1] < max(bursts):
             rose = max(short - since, 1)
             reason = f"{rose}주 만에 올랐고 내려가기 시작했어요"
+        elif bursts[-1] == bursts[-2]:
+            reason = f"{short}주째 높은 수준이고 지난주와 비슷해요"
         else:
             reason = f"{short}주째 빠르게 오르고 있어요"
     else:
@@ -113,6 +117,9 @@ def judge(weeks: Sequence[date], values: Sequence[float]) -> Judgement | None:
         if months:
             kind = TrendType.SEASON
             reason = f"매년 {months}에 많이 찾아요"
+        elif max(helds[-1], bursts[-1]) >= HIGH:
+            kind = TrendType.NONE
+            reason = "작년 이맘때보다 많이 찾지만 아직 유행은 아니에요"
         else:
             kind, reason = TrendType.NONE, "작년 이맘때와 비슷하게 찾아요"
 
@@ -153,7 +160,8 @@ def busy_months(weeks: Sequence[date], v: Sequence[float]) -> str | None:
 def without_season(weeks: Sequence[date], values: Sequence[float]) -> list[float]:
     """계절을 뺀 값. 지난 3년 같은 때가 그해 평균의 몇 배였는지로 나눈다.
 
-    뒤의 값을 보지 않는다. 견줄 지난해가 없으면 그대로 둔다.
+    견줄 지난해가 없으면 그대로 둔다. 거의 찾지 않던 때를 얼마로 칠지는 받은 값의
+    최댓값으로 정하니, 뒤의 값이 섞이면 안 될 때는 잘라서 준다.
     """
     floor = max(values, default=0) * FLOOR or 1
     v = [max(value, floor) for value in values]

@@ -99,6 +99,32 @@ def test_짧게_튀면_오를_때_잡고_꺼지면_반짝_유행이_아니다() 
     assert values[RISE + 12] > 1.8 and over and over.type == NONE
 
 
+@pytest.mark.parametrize(
+    ("ending", "kind", "said"),
+    [
+        ([20, 21], FLASH, "2주째 빠르게 오르고 있어요"),
+        # 2주째면 더 오르고 있어야 반짝 유행이다(문서의 "판정 기준")
+        ([20, 20], NONE, "작년 이맘때보다 많이 찾지만 아직 유행은 아니에요"),
+        ([20, 19], NONE, "작년 이맘때보다 많이 찾지만 아직 유행은 아니에요"),
+        ([10, 10], NONE, "작년 이맘때와 비슷하게 찾아요"),
+        ([20, 20, 20], FLASH, "3주째 높은 수준이고 지난주와 비슷해요"),
+        ([19, 20, 20], FLASH, "3주째 높은 수준이고 지난주와 비슷해요"),
+        ([20, 19, 20], FLASH, "3주째 빠르게 오르고 있어요"),
+        ([20, 20, 21], FLASH, "3주째 빠르게 오르고 있어요"),
+        ([20, 20, 19], FLASH, "1주 만에 올랐고 내려가기 시작했어요"),
+        ([18, 20, 19], FLASH, "2주 만에 올랐고 내려가기 시작했어요"),
+    ],
+)
+def test_오르는지_그대로인지_내려가는지를_나눠_말한다(
+    ending: list[float], kind: TrendType, said: str
+) -> None:
+    values = [10.0] * 248 + ending
+
+    found = judge(WEEKS[: len(values)], values)
+
+    assert found and (found.type, found.reason) == (kind, said)
+
+
 def test_매년_오는_계절은_시즌이고_많이_찾는_달을_말한다() -> None:
     assert set(types(lambda i, _: winter(i))) == {SEASON}
     last = judge(WEEKS, make(lambda i, _: winter(i)))
@@ -198,6 +224,39 @@ def test_백테스트는_그_주_뒤의_값을_보지_않는다() -> None:
         until = WEEKS.index(week) + 1
         alone = judge(WEEKS[:until], values[:until])
         assert alone and alone.type == found
+
+
+def test_기간이_끝난_뒤의_값이_정점과_결과를_바꾸지_않는다() -> None:
+    first, last = 202, 216
+    values = [0.1] * (last + 1)
+    for middle in (46, 98, 150):
+        values[middle - 2 : middle + 3] = [1.0] * 5
+    values[first] = 0.7
+    values[209:213] = [0.2, 0.25, 0.3, 0.4]
+    flashed = Case.model_validate(
+        {
+            "name": "말",
+            "words": ["말"],
+            "truth": "flash",
+            "start": WEEKS[first],
+            "end": WEEKS[last],
+        }
+    )
+
+    ended = walk(flashed, Series(WEEKS[: last + 1], values))
+    later = walk(flashed, Series(WEEKS[: last + 2], [*values, 100.0]))
+    # 뒤에 큰 값이 오면 데이터랩은 앞의 값을 같은 비율로 줄여 준다
+    scaled = walk(flashed, Series(WEEKS[: last + 1], [v / 100 for v in values]))
+
+    assert ended.right
+    for other in (later, scaled):
+        assert (other.weeks, other.types, other.caught, other.peak, other.right) == (
+            ended.weeks,
+            ended.types,
+            ended.caught,
+            ended.peak,
+            ended.right,
+        )
 
 
 def test_백테스트는_늦은_것과_대조군이_울린_것을_틀렸다고_적는다() -> None:
