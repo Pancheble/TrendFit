@@ -4,7 +4,14 @@ import { api } from "./api/client";
 import { pageLabels } from "./labels";
 import { Chip, Chips, navCategories, ProductCard } from "./ProductList";
 
-export function RankedAt({ at }: { at: string }) {
+/** 만든 때와 언제 바뀌는지. 모아서 갱신하니 "실시간"이라고 하지 않는다 */
+export function RankedAt({
+  at,
+  note = "1시간마다 갱신해요",
+}: {
+  at: string;
+  note?: string;
+}) {
   return (
     <p className="text-sm text-neutral-600">
       <time dateTime={at}>
@@ -15,7 +22,7 @@ export function RankedAt({ at }: { at: string }) {
           minute: "2-digit",
         })}
       </time>{" "}
-      기준 · 1시간마다 갱신해요
+      기준 · {note}
     </p>
   );
 }

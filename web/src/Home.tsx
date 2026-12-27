@@ -73,7 +73,7 @@ export function Home() {
 
 function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
   const [picked, setPicked] = useState<Tab["tab"]>("clothes");
-  const { items, personal } = tabs.find((t) => t.tab === picked)!;
+  const { items, personal, computed_at } = tabs.find((t) => t.tab === picked)!;
 
   return (
     <section className="flex flex-col gap-4">
@@ -93,6 +93,9 @@ function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
             "지금은 인기순이에요. 로그인하고 찜하거나 사면 달라져요."
           )}
         </p>
+        {personal && computed_at && (
+          <RankedAt at={computed_at} note="찜하거나 사면 다시 골라요" />
+        )}
       </div>
       <Chips label="추천 종류">
         {tabs.map(({ tab }) => (
