@@ -3,8 +3,7 @@ import { Link } from "react-router";
 import { fetchMe } from "./Account";
 import { api, type Cart as CartData, type CartLine } from "./api/client";
 import { demoNotice } from "./Checkout";
-
-const won = (price: number) => `${price.toLocaleString("ko-KR")}원`;
+import { won } from "./LookCart";
 
 type Change = { quantity?: number; selected?: boolean } | "remove";
 
@@ -118,7 +117,7 @@ function Line({
   pending: boolean;
   onChange: (to: Change) => void;
 }) {
-  const soldOut = line.status === "sold_out";
+  const soldOut = line.status === "sold_out" || line.status === "no_price";
   return (
     <li
       aria-label={`${line.name} ${line.size}`}
@@ -156,16 +155,18 @@ function Line({
           <span className="text-sm text-neutral-600">사이즈 {line.size}</span>
           {line.status !== "ok" && (
             <span className="text-sm font-semibold text-[#c81e5b]">
-              {soldOut
-                ? "품절 · 합계에서 뺐어요"
-                : `재고가 ${line.stock}개 남아 합계에서 뺐어요. 수량을 줄여 주세요`}
+              {line.status === "no_price"
+                ? "가격 정보가 없어 살 수 없어요. 합계에서 뺐어요"
+                : soldOut
+                  ? "품절 · 합계에서 뺐어요"
+                  : `재고가 ${line.stock}개 남아 합계에서 뺐어요. 수량을 줄여 주세요`}
             </span>
           )}
         </div>
         <strong
           className={`text-[17px] tabular-nums md:order-2 md:w-28 md:text-right ${line.status === "ok" ? "" : "text-neutral-500 line-through"}`}
         >
-          {won(line.amount)}
+          {won(line.price === null ? null : line.amount)}
         </strong>
         <div className="flex items-center justify-between gap-4 md:contents">
           <div className="flex flex-none items-center rounded-xl border border-neutral-200 md:order-1">

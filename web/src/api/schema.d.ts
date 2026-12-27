@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/open-data/open-beauty-facts.jsonl": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open Beauty Facts */
+        get: operations["open_beauty_facts_api_open_data_open_beauty_facts_jsonl_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/signup": {
         parameters: {
             query?: never;
@@ -791,7 +808,7 @@ export interface components {
             /** Image Url */
             image_url: string | null;
             /** Price */
-            price: number;
+            price: number | null;
             /** Stock */
             stock: number;
             status: components["schemas"]["CartStatus"];
@@ -802,12 +819,12 @@ export interface components {
          * CartStatus
          * @enum {string}
          */
-        CartStatus: "ok" | "sold_out" | "short";
+        CartStatus: "ok" | "sold_out" | "short" | "no_price";
         /**
          * Category
          * @enum {string}
          */
-        Category: "outer" | "top" | "bottom" | "dress" | "shoes" | "bag" | "lip" | "skincare" | "haircare";
+        Category: "outer" | "top" | "bottom" | "dress" | "shoes" | "bag" | "hat" | "lip" | "skincare" | "haircare";
         /** ChangeLine */
         ChangeLine: {
             /** Quantity */
@@ -1053,7 +1070,7 @@ export interface components {
             /** Name */
             name: string;
             /** Price */
-            price: number;
+            price: number | null;
             /** List Price */
             list_price: number | null;
             /** Brand */
@@ -1136,7 +1153,7 @@ export interface components {
             /** Name */
             name: string;
             /** Price */
-            price: number;
+            price: number | null;
             /** List Price */
             list_price: number | null;
             /** Brand */
@@ -1148,6 +1165,7 @@ export interface components {
             stock: number;
             /** Description */
             description: string;
+            source: components["schemas"]["SourceOut"] | null;
             /** Seller Name */
             seller_name: string | null;
             /** Sizes */
@@ -1165,6 +1183,8 @@ export interface components {
             items: components["schemas"]["ProductOut"][];
             /** Total */
             total: number;
+            /** Real Total */
+            real_total: number;
             /** Brands */
             brands: string[];
             /** Ranked At */
@@ -1181,7 +1201,7 @@ export interface components {
             /** Name */
             name: string;
             /** Price */
-            price: number;
+            price: number | null;
             /** List Price */
             list_price: number | null;
             /** Brand */
@@ -1238,6 +1258,27 @@ export interface components {
          * @enum {string}
          */
         Sort: "popular" | "new" | "price_asc" | "discount";
+        /**
+         * SourceOut
+         * @description 공급처에서 온 상품의 출처 표시. 라이선스가 화면에 보이라고 한 것이다.
+         */
+        SourceOut: {
+            /** Label */
+            label: string;
+            /** License */
+            license: string;
+            /** License Url */
+            license_url: string;
+            /** Url */
+            url: string;
+            /**
+             * Fetched On
+             * Format: date
+             */
+            fetched_on: string;
+            /** Changes */
+            changes: string;
+        };
         /** Start */
         Start: {
             /**
@@ -1387,6 +1428,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_beauty_facts_api_open_data_open_beauty_facts_jsonl_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": unknown;
                 };
             };
         };

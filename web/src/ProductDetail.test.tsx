@@ -18,6 +18,7 @@ const jacket: Detail = {
   list_price: 100000,
   brand: "연습옷장",
   image_url: null,
+  source: null,
   description: "",
   seller_name: "연습옷장",
   stock: 3,
@@ -128,4 +129,45 @@ test("로그인한 사람은 동의해야 치수를 저장한다", async () => {
     "/api/me/measurements",
   ]);
   expect(sent[0]![1]).toEqual({ kind: "body", version: "2" });
+});
+
+test("가격 없는 실제 상품은 살 수 없고 출처를 보인다", async () => {
+  const real: Detail = {
+    ...jacket,
+    kind: "real",
+    price: null,
+    list_price: null,
+    seller_name: null,
+    stock: 0,
+    sizes: [],
+    source: {
+      label: "Open Beauty Facts",
+      license: "ODbL 1.0",
+      license_url: "https://opendatacommons.org/licenses/odbl/1-0/",
+      url: "https://world.openbeautyfacts.org/product/1",
+      fetched_on: "2026-12-27",
+      changes: "분류를 바꿨어요.",
+    },
+  };
+  vi.stubGlobal("fetch", async (request: Request) =>
+    new URL(request.url).pathname === "/api/me"
+      ? Response.json({ detail: "로그인이 필요해요" }, { status: 401 })
+      : Response.json(real),
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[`/products/${real.id}`]}>
+        <Routes>
+          <Route path="/products/:id" element={<ProductDetail />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText("가격 정보 없음")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "장바구니" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "구매하기" })).toBeNull();
+  expect(
+    screen.getByRole("link", { name: "ODbL 1.0" }).getAttribute("href"),
+  ).toBe(real.source!.license_url);
 });

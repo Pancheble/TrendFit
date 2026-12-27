@@ -85,6 +85,41 @@ docker compose exec server uv run python -m app.catalog.review <상품 ID> color
 
 지금은 외부 API 없이 정해 둔 낱말과 가장 넓은 색만 보는 예시다. 임베딩도 자리만 채운 값이라 뜻 검색에 쓸 수 없다. 진짜 모델은 `server/app/catalog/tagger.py`의 `read`와 `embed`를 바꿔 끼우고 `NAME`을 바꾼다. 그러면 모든 상품을 다시 태깅한다.
 
+### 실제 상품 넣기
+
+공개 라이선스 상품(신발·가방·모자, 화장품) 약 1만 7천 개를 넣는다. 띄울 때 저절로 하지 않고, 안 해도 가상 입점사 상품 300개로 다 돌아간다. 원본과 사진은 `server/data/`에 두고 커밋하지 않는다(모두 합쳐 약 400MB).
+
+원본부터 받는다.
+
+```bash
+mkdir -p server/data/amazon_berkeley_objects server/data/open_beauty_facts
+```
+
+```bash
+(cd server/data/amazon_berkeley_objects && curl -fZ --remote-name-all "https://amazon-berkeley-objects.s3.amazonaws.com/listings/metadata/listings_{0,1,2,3,4,5,6,7,8,9,a,b,c,d,e,f}.json.gz" "https://amazon-berkeley-objects.s3.amazonaws.com/images/metadata/images.csv.gz")
+```
+
+```bash
+(cd server/data/open_beauty_facts && curl -fO "https://static.openbeautyfacts.org/data/openbeautyfacts-products.jsonl.gz")
+```
+
+그다음 공급처마다 돌린다. 수집 → 사진 → 중복 제거와 등록 → 태깅이 이어서 돌고, 끝에 출처별 건수가 나온다. 처음에는 사진을 받느라 몇 분 걸리고, 다시 돌리면 바뀐 것만 한다.
+
+```bash
+docker compose exec server uv run python -m app.catalog.ingest run amazon_berkeley_objects
+```
+
+```bash
+docker compose exec server uv run python -m app.catalog.ingest run open_beauty_facts
+```
+
+- 중간에 실패하면 그 단계부터 다시 돌린다: `run <공급처> --from photos`(`collect`, `photos`, `register`, `tag`)
+- 건수만 보기: `count`
+- 애매한 짝 보기: `pairs`. 같으면 `same <공급처> <번호> <번호>`, 다르면 `different …`로 정하고 `run <공급처> --from register`로 반영한다
+- 그 출처의 상품과 사진을 모두 내리기: `remove <공급처>`
+
+실제 상품은 가격이 없어서 찜까지만 되고 살 수는 없다. 센 수와 중복 기준은 [docs/validation/catalog-import.md](docs/validation/catalog-import.md)에 있다.
+
 ### 가상 사용자 실험
 
 칸별 취향이 행동 몇 번 만에 맞히고 언제 틀리는지 가상 사용자로 잰다. Docker를 켜고 돌리면 시험용 PostgreSQL을 따로 띄웠다가 지운다(4~5분). 난수를 고정해 같은 결과가 나온다.

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
@@ -21,7 +21,14 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.contract import Attributes, ContractModel, ProductKind
+from app.contract import (
+    Attributes,
+    Category,
+    ColorName,
+    ContractModel,
+    Material,
+    ProductKind,
+)
 from app.db import Base
 
 
@@ -81,6 +88,10 @@ class Product(Base):
     __table_args__ = (
         CheckConstraint("price > 0", name="price_positive"),
         CheckConstraint("list_price >= price", name="list_price_not_below_price"),
+        # 파는 상품은 가격이 있어야 한다
+        CheckConstraint(
+            "kind <> 'virtual_seller' OR price IS NOT NULL", name="seller_has_price"
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -96,7 +107,8 @@ class Product(Base):
         )
     )
     name: Mapped[str]
-    price: Mapped[int]  # 원. 지금 파는 값
+    # 원. 지금 파는 값. 공급처에 가격이 없는 실제 상품은 null이고 살 수 없다
+    price: Mapped[int | None]
     list_price: Mapped[int | None]  # 정가. price보다 크면 세일이다
     seller_id: Mapped[UUID | None] = mapped_column(ForeignKey("sellers.id"))
     brand: Mapped[str | None]
@@ -106,6 +118,11 @@ class Product(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # 공급처에서 온 상품만. 출처별로 한 번에 내릴 때도 source를 쓴다
+    source: Mapped[str | None] = mapped_column(index=True)  # sources.py의 이름
+    license: Mapped[str | None]
+    source_url: Mapped[str | None]
+    fetched_on: Mapped[date | None]
     sizes: Mapped[list["ProductSize"]] = relationship(
         order_by="ProductSize.position", cascade="all, delete-orphan"
     )
@@ -113,6 +130,10 @@ class Product(Base):
     @property
     def stock(self) -> int:
         return sum(size.stock for size in self.sizes)
+
+    @property
+    def buyable(self) -> bool:
+        return self.price is not None and self.stock > 0
 
 
 class ProductSize(Base):
@@ -201,4 +222,76 @@ class TagReview(Base):
     reason: Mapped[ReviewReason] = mapped_column(String)
     # 사람이 정한 값. 비우기로 했으면 null이다
     value: Mapped[str | list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ItemData(ContractModel):
+    """공급처의 상품 하나를 우리 형식으로 정리한 것. 없는 값은 지어내지 않는다."""
+
+    name: str
+    brand: str | None = None
+    description: str = ""
+    category: Category
+    color: ColorName | None = None
+    materials: tuple[Material, ...] = ()
+    model: str | None = None  # 제조사 모델 번호. 같은 상품인지 볼 때 쓴다
+    quantity: str | None = None  # 용량
+    ingredients: str | None = None  # 전성분 원문
+    photo: str | None = None  # 사진 파일 이름
+    photo_url: str | None = None  # 사진을 받을 주소
+
+
+class ItemDataJSON(TypeDecorator[ItemData]):
+    impl = JSONB(none_as_null=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: Any, dialect: Dialect) -> Any:
+        return None if value is None else value.model_dump(mode="json")
+
+    def process_result_value(self, value: Any, dialect: Dialect) -> ItemData | None:
+        return None if value is None else ItemData.model_validate(value)
+
+
+class SourceItem(Base):
+    """공급처의 상품 정보. 파이프라인이 어디까지 했는지도 여기에 남는다.
+
+    출처마다 표가 따로다. Open Beauty Facts는 ODbL이라 다른 출처와 섞지 않는다.
+    """
+
+    __abstract__ = True
+
+    source_id: Mapped[str] = mapped_column(primary_key=True)
+    data: Mapped[ItemData | None] = mapped_column(ItemDataJSON)
+    dropped: Mapped[str | None]  # 등록하지 않은 이유. 등록할 것이면 null이다
+    source_url: Mapped[str]
+    fetched_on: Mapped[date]
+    signature: Mapped[str | None]  # 사진의 지문(photos.signature)
+    photo_error: Mapped[str | None]  # 사진을 못 받은 원인. 다시 돌리면 또 받아 본다
+    # 같은 상품으로 묶인 줄은 같은 상품을 가리킨다
+    product_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("products.id", ondelete="SET NULL"), index=True
+    )
+
+
+class AboItem(SourceItem):
+    __tablename__ = "abo_items"
+
+
+class ObfItem(SourceItem):
+    __tablename__ = "obf_items"
+
+
+class DuplicateReview(Base):
+    """같은 상품인지 애매한 짝. same이 null이면 사람을 기다리는 중이다.
+
+    사람이 정한 답은 다시 돌려도 지우지 않는다.
+    """
+
+    __tablename__ = "duplicate_reviews"
+
+    source: Mapped[str] = mapped_column(primary_key=True)
+    one: Mapped[str] = mapped_column(primary_key=True)  # source_id. one < other
+    other: Mapped[str] = mapped_column(primary_key=True)
+    reason: Mapped[str]
+    same: Mapped[bool | None]
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

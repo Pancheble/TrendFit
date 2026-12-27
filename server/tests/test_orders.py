@@ -632,3 +632,20 @@ def test_토스에_닿지_못하면_모르는_것으로_본다(
     monkeypatch.setattr(toss, "API", "http://127.0.0.1:1")
     with pytest.raises(toss.Unknown):
         toss.confirm("key", "order", 1)
+
+
+def test_가격_없는_상품은_결제할_수_없다(shop: Session, bank: FakeToss) -> None:
+    me = member("a@example.com")
+    add(me, COAT)
+    # 가상 입점사 상품은 가격을 비울 수 없어 실제 상품으로 바꾼다
+    coat = shop.get_one(Product, COAT)
+    coat.kind, coat.price = ProductKind.REAL, None
+    shop.commit()
+
+    assert start(me, amount=0).status_code == 409
+    assert start(me, amount=100_000).status_code == 409
+    assert stock(shop, COAT) == 1
+
+    add(me, SHIRT)  # 함께 담은 다른 상품은 살 수 있다
+    payment = start(me).json()
+    assert payment["amount"] == 30_000
