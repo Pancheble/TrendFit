@@ -26,6 +26,7 @@ class Category(StrEnum):
     DRESS = "dress"
     SHOES = "shoes"
     BAG = "bag"
+    HAT = "hat"
     LIP = "lip"
     SKINCARE = "skincare"
     HAIRCARE = "haircare"

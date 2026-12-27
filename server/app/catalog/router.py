@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated, Any
 from uuid import UUID
@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import selectinload
 
 from app.catalog.models import Measurements, Product, ProductSize, Seller
+from app.catalog.sources import SOURCES
 from app.contract import Attributes, Category, ColorName, ProductKind
 from app.db import SessionDep
 from app.reco.log import record_view
@@ -19,6 +20,7 @@ from app.shop.auth import OptionalUser
 router = APIRouter(prefix="/products", tags=["catalog"])
 
 PAGE_SIZE = 48
+BRANDS = 40
 
 
 class ProductOut(BaseModel):
@@ -27,7 +29,7 @@ class ProductOut(BaseModel):
     id: UUID
     kind: ProductKind
     name: str
-    price: int
+    price: int | None  # null이면 가격 정보가 없고 살 수 없다
     list_price: int | None
     brand: str | None
     image_url: str | None
@@ -38,7 +40,10 @@ class ProductOut(BaseModel):
 class ProductList(BaseModel):
     items: list[ProductOut]
     total: int  # 조건에 맞는 상품 수
-    brands: list[str]  # 브랜드 말고 다른 조건 중 카테고리, 세일에 맞는 브랜드
+    real_total: int  # 그중 실제 상품. 가상 입점사 상품과 섞어 말하지 않는다
+    # 브랜드 말고 다른 조건 중 카테고리, 세일에 맞는 브랜드. 많으면 파는 상품이 있는
+    # 브랜드, 상품이 많은 브랜드 순서로 BRANDS개만 준다
+    brands: list[str]
     ranked_at: datetime | None  # 랭킹을 마지막으로 만든 때. 한 번도 없으면 null
 
 
@@ -68,8 +73,20 @@ class SizeOut(BaseModel):
     measurements: Measurements | None
 
 
+class SourceOut(BaseModel):
+    """공급처에서 온 상품의 출처 표시. 라이선스가 화면에 보이라고 한 것이다."""
+
+    label: str
+    license: str
+    license_url: str
+    url: str  # 원본 상품의 주소. 지금은 없는 페이지일 수 있다
+    fetched_on: date
+    changes: str  # 우리가 고친 것
+
+
 class ProductDetail(ProductOut):
     description: str
+    source: SourceOut | None
     seller_name: str | None
     sizes: list[SizeOut]
 
@@ -114,22 +131,34 @@ def list_products(
         .outerjoin(Ranking, Ranking.product_id == Product.id)
         .where(*filters)
         .options(selectinload(Product.sizes))
-        .order_by(*ORDER[sort], Product.created_at.desc(), Product.id)
+        .order_by(
+            *ORDER[sort],
+            # 살 수 없는 상품은 뒤에. 옛 자료라 신상에서도 앞에 두지 않는다
+            Product.price.is_(None),
+            Product.created_at.desc(),
+            Product.id,
+        )
         .offset(offset)
         .limit(PAGE_SIZE)
     )
-    total = session.scalar(select(func.count()).select_from(Product).where(*filters))
+    total, real_total = session.execute(
+        select(
+            func.count(), func.count().filter(Product.kind == ProductKind.REAL)
+        ).where(*filters)
+    ).one()
     brands = session.scalars(
         select(Product.brand)
         .where(*scope, Product.brand.is_not(None))
-        .distinct()
-        .order_by(Product.brand)
+        .group_by(Product.brand)
+        .order_by(func.count(Product.price).desc(), func.count().desc(), Product.brand)
+        .limit(BRANDS)
     )
     run = session.get(RankingRun, 1)
     return ProductList(
         items=[ProductOut.model_validate(p) for p in products],
-        total=total or 0,
-        brands=[b for b in brands if b is not None],
+        total=total,
+        real_total=real_total,
+        brands=sorted(b for b in brands if b is not None),
         ranked_at=run.computed_at if run else None,
     )
 
@@ -142,9 +171,20 @@ def get_product(
     if product is None or product.kind == ProductKind.SYNTHETIC:
         raise HTTPException(404, "없는 상품이에요")
     seller = product.seller_id and session.get(Seller, product.seller_id)
+    source = SOURCES[product.source] if product.source else None
     detail = ProductDetail(
         **ProductOut.model_validate(product).model_dump(),
         description=product.description,
+        source=SourceOut(
+            label=source.label,
+            license=product.license or source.license,
+            license_url=source.license_url,
+            url=product.source_url or source.home_url,
+            fetched_on=product.fetched_on or product.created_at.date(),
+            changes=source.changes,
+        )
+        if source
+        else None,
         seller_name=seller.name if seller else None,
         sizes=[SizeOut.model_validate(s) for s in product.sizes],
     )

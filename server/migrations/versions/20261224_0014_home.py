@@ -5,8 +5,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0014"
-# 0012는 #44, 0013은 #46이 쓴다. 먼저 머지된 것 뒤로 옮긴다
-down_revision: str | None = "0011"
+down_revision: str | None = "0018"
 
 
 def upgrade() -> None:

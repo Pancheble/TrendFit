@@ -45,7 +45,13 @@ def catalog(session: Session) -> None:
         RED: attributes("lip", "red"),
         CREAM: attributes("skincare", "white"),
     }.items():
-        session.add(product(id=product_id, attributes=found))
+        session.add(
+            product(
+                id=product_id,
+                image_url="/api/product-images/pants-navy-solid.png",
+                attributes=found,
+            )
+        )
     session.commit()
     for fan in people(session, 3):
         record(session, fan, ActionKind.PURCHASE, BLACK)

@@ -4,14 +4,17 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { Cart } from "./Cart";
 import { Categories } from "./Categories";
+import { Checkout, CheckoutDone, CheckoutFail } from "./Checkout";
 import { Home } from "./Home";
 import "./index.css";
 import { Layout } from "./Layout";
+import { Orders } from "./Orders";
 import { OutfitDetail, OutfitList } from "./Outfits";
 import { ProductDetail } from "./ProductDetail";
 import { ProductList } from "./ProductList";
 import { Profile } from "./Profile";
 import { Ranking } from "./Ranking";
+import { Sources } from "./Sources";
 import { TryOn } from "./TryOn";
 import { Wishlist } from "./Wishlist";
 
@@ -35,9 +38,14 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/outfits/:id" element={<OutfitDetail />} />
             <Route path="/tryon/:id" element={<TryOn />} />
             <Route path="/categories" element={<Categories />} />
+            <Route path="/sources" element={<Sources />} />
             <Route path="/wishlist" element={<Wishlist />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/cart" element={<Cart />} />
+            <Route path="/checkout" element={<Checkout />} />
+            <Route path="/checkout/done" element={<CheckoutDone />} />
+            <Route path="/checkout/fail/:id" element={<CheckoutFail />} />
+            <Route path="/orders" element={<Orders />} />
           </Route>
         </Routes>
       </BrowserRouter>
