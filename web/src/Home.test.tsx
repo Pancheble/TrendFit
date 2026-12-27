@@ -58,7 +58,15 @@ function homeOf(personal: boolean): HomeData {
           {
             product: product("남색 바지", "bottom"),
             reasons: personal
-              ? [{ ...wish, attributes: ["color", "fit"] }]
+              ? [
+                  {
+                    ...wish,
+                    source: "swap:1",
+                    kind: "swap",
+                    before: "검은 바지",
+                    attributes: ["color", "fit"],
+                  },
+                ]
               : [],
           },
           { product: product("카키 바지", "bottom"), reasons: [] },
@@ -102,8 +110,8 @@ test("추천마다 근거를 말하고, 근거가 없으면 인기 덕분이라�
   expect(
     await screen.findByText("색·핏이 같은 남색 바지를 찜했어요"),
   ).toBeTruthy();
-  // 찜한 상품 자체에는 자기와 같다고 말하지 않는다
-  expect(screen.getByText("이 상품을 찜했어요")).toBeTruthy();
+  // 고른 상품 자체에는 자기와 같다고 말하지 않는다
+  expect(screen.getByText("검은 바지 대신 이 상품을 골랐어요")).toBeTruthy();
   expect(screen.getByText("인기순으로 골랐어요")).toBeTruthy();
   // 방금 한 행동이 아직 안 보일 수 있으니 언제 만든 것인지 말한다
   expect(screen.getByText(/찜하거나 사면 다시 골라요/)).toBeTruthy();

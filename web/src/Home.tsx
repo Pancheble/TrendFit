@@ -117,7 +117,7 @@ function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
                 {reasons.map((reason) => (
                   <p key={reason.source}>
                     {evidenceText(
-                      // 그 상품 자체를 찜했거나 샀으면 속성을 견줄 것이 없다
+                      // 그 상품 자체를 골랐거나 봤으면 속성을 견줄 것이 없다
                       reason.after === product.name
                         ? { ...reason, after: "이 상품", attributes: [] }
                         : reason,

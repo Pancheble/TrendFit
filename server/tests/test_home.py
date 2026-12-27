@@ -126,6 +126,11 @@ def buy(session: Session, user: UUID, *bought: UUID) -> UUID:
     return order
 
 
+def wish(browser: TestClient, *products: UUID) -> None:
+    for product_id in products:
+        assert browser.put(f"/api/me/wishlist/{product_id}").status_code == 204
+
+
 def save_outfit(session: Session, *users: UUID) -> None:
     session.add(Outfit(id=UUID(int=300), name="코디", position=0))
     session.flush()
@@ -157,7 +162,7 @@ def test_같은_코디를_저장해도_다르게_행동하면_아래쪽만_달�
 def test_근거가_있는_칸이_먼저_나온다(
     session: Session, a: tuple[TestClient, UUID]
 ) -> None:
-    record(session, a[1], WISH, COAT)
+    change(session, a[1], None, COAT, Slot.OUTER)
     batch(session)
 
     # 바지가 더 인기 있어도 기록이 없는 칸이 앞자리를 차지하지 않는다
@@ -169,8 +174,8 @@ def test_근거가_있는_칸이_먼저_나온다(
 def test_옷_탭은_옷만_메이크업_탭은_화장품만_나온다(
     client: TestClient, session: Session, a: tuple[TestClient, UUID]
 ) -> None:
-    record(session, a[1], WISH, NAVY)
-    record(session, a[1], WISH, ROSE)
+    change(session, a[1], None, NAVY)
+    change(session, a[1], None, ROSE, Slot.LIP)
     change(session, a[1], None, "bob", Slot.HAIR)
     batch(session)
 
@@ -332,6 +337,29 @@ def test_산_상품은_빠지고_비슷한_옷은_내려간다(
     assert names(tab(a[0], "makeup")["items"]) == ["분홍 립 2", "빨간 립"]
     # 주문을 취소하면 다시 나온다
     record_purchase(session, a[1], order, [(NAVY, "F", 1)], ActionKind.PURCHASE_CANCEL)
+    batch(session)
+    assert "남색 바지" in names(tab(a[0])["items"])
+
+
+def test_찜한_상품은_빠지고_비슷한_것이_나오고_찜을_풀면_돌아온다(
+    session: Session, a: tuple[TestClient, UUID], b: tuple[TestClient, UUID]
+) -> None:
+    wish(a[0], NAVY, ROSE)
+    wish(b[0], KHAKI)
+    batch(session)
+
+    clothes = tab(a[0])
+    # 다른 사람이 찜한 카키 바지는 그대로 나온다
+    assert bottoms(clothes) == ["검은 바지", "남색 바지 2", "카키 바지"]
+    assert [r["after"] for r in reasons(clothes, "남색 바지 2")] == ["남색 바지"]
+    assert set(names(tab(a[0], "makeup")["items"])) == {"분홍 립 2", "빨간 립"}
+
+    # 배운 취향을 지워도 찜한 것은 그대로다
+    assert a[0].delete(f"/api/me/memory/product:{NAVY}").status_code == 204
+    batch(session)
+    assert "남색 바지" not in names(tab(a[0])["items"])
+
+    assert a[0].delete(f"/api/me/wishlist/{NAVY}").status_code == 204
     batch(session)
     assert "남색 바지" in names(tab(a[0])["items"])
 

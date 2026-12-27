@@ -11,8 +11,8 @@
   섞어 줄 세우면 아무 기록도 없는 칸이 앞에 온다. 그래서 근거가 많은 칸부터 하나씩
   번갈아 놓는다.
 - 점수가 근거마다의 몫으로 정확히 나뉘어서, 화면의 근거가 곧 순위에 쓰인 값이다.
-- 이미 산 상품은 빼고, 산 옷과 비슷한 옷은 점수를 깎는다. 화장품은 비슷한 것을 다시
-  사니 깎지 않는다.
+- 이미 산 상품과 지금 찜해 둔 상품은 뺀다. 산 옷과 비슷한 옷은 점수를 깎는다.
+  화장품은 비슷한 것을 다시 사니 깎지 않는다.
 - 저장, 찜, 구매가 있던 사람만 다시 만든다. 본 것만으로는 홈이 바뀌지 않는다.
 """
 
@@ -48,6 +48,7 @@ from app.reco.preference import (
     features,
     forgotten_at,
 )
+from app.shop.models import WishlistItem
 
 
 class Tab(StrEnum):
@@ -190,6 +191,18 @@ def owned(
     return found
 
 
+def wished(session: Session, users: Collection[UUID]) -> dict[UUID, set[UUID]]:
+    """사람마다 지금 찜해 둔 상품."""
+    found: defaultdict[UUID, set[UUID]] = defaultdict(set)
+    for user_id, product_id in session.execute(
+        select(WishlistItem.user_id, WishlistItem.product_id).where(
+            WishlistItem.user_id.in_(users)
+        )
+    ):
+        found[user_id].add(product_id)
+    return found
+
+
 def shares_of(item: Item, memory: Memory) -> dict[Source, float]:
     """이 상품의 점수에 근거마다 더하거나 뺀 값. 합하면 개인화 몫 전체다."""
     parts: defaultdict[Source, list[float]] = defaultdict(list)
@@ -259,7 +272,7 @@ def choose(
     items: Sequence[Item],
     tab: Tab,
     memory: Memory,
-    mine: Mapping[UUID, Features],
+    skip: Collection[UUID],
     mine_by_category: Mapping[Category, Sequence[Features]],
 ) -> list[Item]:
     def final(item: Item) -> float:
@@ -281,7 +294,7 @@ def choose(
 
     by_category = [
         sorted(
-            (i for i in items if i.category == category and i.id not in mine),
+            (i for i in items if i.category == category and i.id not in skip),
             key=lambda i: (-final(i), -i.rank, not i.priced, i.id),
         )
         for category in sorted(TABS[tab], key=interest, reverse=True)
@@ -317,6 +330,7 @@ def rebuild(session: Session, as_of: datetime | None = None) -> int:
         items = catalog(session)
         memories = remember(session, users, now.astimezone(UTC).date())
         bought = owned(session, users)
+        wishes = wished(session, users)
         known = {
             product_id: (attributes.category, features(attributes))
             for product_id, attributes in session.execute(
@@ -331,6 +345,7 @@ def rebuild(session: Session, as_of: datetime | None = None) -> int:
             mine = {p: known[p][1] for p in bought.get(user_id, ()) if p in known}
             if not memory.total and not mine:
                 continue  # 쓸 기록이 없다. 모두에게 같은 인기순을 보인다
+            skip = mine.keys() | wishes.get(user_id, set())
             by_category: defaultdict[Category, list[Features]] = defaultdict(list)
             for product_id, had in mine.items():
                 by_category[known[product_id][0]].append(had)
@@ -346,7 +361,7 @@ def rebuild(session: Session, as_of: datetime | None = None) -> int:
                 )
                 for tab in Tab
                 for position, item in enumerate(
-                    choose(items, tab, memory, mine, by_category)
+                    choose(items, tab, memory, skip, by_category)
                 )
             )
     session.commit()
