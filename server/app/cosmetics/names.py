@@ -17,6 +17,10 @@ from app.cosmetics.inci import FRAGRANT, OTHER_WORDS, OTHERS, US_COLORS
 from app.cosmetics.parse import key, split
 
 PARENTHESES = re.compile(r"\([^()]*\)")
+# 괄호 안에서 성분을 잇는 말. Limonene and Linalool
+AND = re.compile(
+    r"\s+(?:and|et|und|및)\s+|\s*[&+]\s*|(?<=[가-힣])[와과]\s+", re.IGNORECASE
+)
 # 색소 번호. 번호가 곧 그 색소라서 사전에 없어도 어느 것인지 안다. "Cl"은 잘못 읽은 것이다
 COLOR_NUMBER = re.compile(r"\bC\.?[Il]\.?\s*(\d{5})(?::\d)?(?!\d)")
 # 번호 옆에 붙는 색 이름. 이 밖의 말이 섞이면 다른 성분일 수 있어 모른다고 한다
@@ -209,6 +213,22 @@ def _slashed(text: str) -> set[str | None]:
     return {_BY_NAME.get(key(part)) for part in re.split(r"[/\\|]", text) if key(part)}
 
 
+def _apart(text: str) -> list[str]:
+    """괄호 안의 "A and B"를 나눈다. 아는 성분이 없으면 설명이거나 한 이름이라 그대로 둔다."""
+    parts = [part for part in AND.split(text) if key(part)]
+    return parts if not match(text) and any(map(match, parts)) else [text]
+
+
+def _mentions(text: str, own: str | None) -> bool:
+    """나누지 못한 글에 다른 성분의 이름이 들어 있나. "contains Limonene" 같은 것이다."""
+    words = re.findall(r"[^\s,;:/&+]+", text)[:40]
+    return any(
+        (found := _BY_NAME.get(key(" ".join(words[i : i + n])))) and found != own
+        for i in range(len(words))
+        for n in range(1, 5)
+    )
+
+
 def _uncover(name: str) -> list[str]:
     """괄호 안에 다른 성분이 적혀 있으면 따로 센다. 설명일 뿐이면 그대로 둔다.
 
@@ -217,14 +237,22 @@ def _uncover(name: str) -> list[str]:
     if _BY_NAME.get(key(name)):
         return [name]
     inside = [
-        part.name for text in PARENTHESES.findall(name) for part in split(text[1:-1])
+        one
+        for text in PARENTHESES.findall(name)
+        for part in split(text[1:-1])
+        for one in _apart(part.name)
     ]
     own = match(name)
     if set().union(*map(_slashed, inside)) <= {None, own}:
-        # 모르는 말이라도 "(dimethicone coated)"처럼 묶음의 이름이 들었으면 남긴다
+        # 모르는 말이라도 "(dimethicone coated)"처럼 묶음이나 다른 성분의 이름이 들었으면
+        # 남긴다. 버리면 그 성분이 없다고 말하게 된다
         return [
             name,
-            *(i for i in inside if match(i) != own and _GROUP_WORDS.search(i)),
+            *(
+                i
+                for i in inside
+                if match(i) != own and (_GROUP_WORDS.search(i) or _mentions(i, own))
+            ),
         ]
     return [PARENTHESES.sub(" ", name).strip(), *inside]
 

@@ -4,8 +4,10 @@
 어느 쪽이든 `Change`만 만들고, 성분이 들었는지는 전성분 표로 확인한다.
 
 한국어는 "향료 빼고"처럼 할 일이 뒤에 온다. 앞에서부터 읽으며 성분을 모아 두었다가
-"빼고, 넣어"를 만나면 모아 둔 것에 붙인다. 알아듣지 못한 말은 버리지 않고 돌려준다.
-"에센셜오일도 빼 줘"를 모르는 채로 넘어가면 뺀 줄 알게 된다.
+"빼고, 넣어"를 만나면 모아 둔 것에 붙인다. 이때 "있으면 안 돼", "들어 있는 건 빼 줘"처럼
+뒤에 부정이 오면 뜻이 뒤집히니, 다음 성분이 나올 때까지의 서술을 통째로 읽고 정한다.
+알아듣지 못한 말은 버리지 않고 돌려준다. "에센셜오일도 빼 줘"를 모르는 채로 넘어가면
+뺀 줄 알게 된다.
 """
 
 import re
@@ -20,13 +22,37 @@ RESET = re.compile(
 )
 # 붙여 쓴 "향료빼고"를 띄운다
 STUCK = re.compile(
-    r"(?<=[가-힣A-Za-z0-9])(?=빼|뺀|제외|말고|없는|없이|넣|들어간|포함|프리)"
+    r"(?<=[가-힣A-Za-z0-9])(?=빼|뺀|제외|말고|없는|없이|없으|있는|있으|넣|들어간|포함|프리)"
 )
-# 위에서부터 먼저 맞는 것으로 본다
-ACTIONS = (
-    (Op.FORGET, re.compile(r"상관|괜찮|취소|지워|빼지|없어도|있어도")),
-    (Op.EXCLUDE, re.compile(r"빼|뺀|뺄|제외|말고|없|프리|싫|피하|피할|넣지")),
-    (Op.INCLUDE, re.compile(r"넣|든|들어|있는|있으|있었|포함|추가|원해|필요")),
+# 서술을 띄어쓰기 없이 붙여 놓고 찾는다. 있다는 말(has)에 없다는 말(lack)이나 부정(no)이
+# 한 번 붙으면 빼는 것이고, 두 번 붙으면 도로 넣는 것이다
+HAS = (
+    r"넣|(?<![모든])든(?![지다든])|들(?=어|었)|있|포함|함유|추가|첨가"
+    r"|원하|원해|필요"
+)
+LACK = r"없|빼|뺀|뺄|뺐|빠진|빠지|제외|프리|피하|피할|피해|싫|별로|곤란|금지|말고"
+NO = (
+    r"지[는도를]?(?:마|말고?|않|못|안)"
+    r"|안(?=들|넣|돼|되|된|될|됨|됩|써|쓰|쓴|빼|뺀|든|있|없|포|하|한|할|해|했|맞|원|제외|추|함|피)"
+    r"|못(?=써|쓰|쓴|바르|넣|먹)"
+)
+STANCE = re.compile(f"(?P<has>{HAS})|(?P<lack>{LACK})|(?P<no>{NO})")
+# 있든 없든 된다는 말. "있어도 안 돼"는 아니다
+PERMIT = re.compile(
+    r"상관|(?<!안)괜찮(?!지)|취소|지워|(?:어|아|해|돼|여|빼|가)도(?!안|못|록)"
+)
+NEEDLESS = re.compile(r"필요[는가도]?(?:없|하지않|치않)")
+REFUSE = re.compile(r"안(?:돼|되|된|됨|됩|써|쓰|쓴|맞)|못(?:써|쓰|쓴|바르|먹)")
+ASKING = re.compile(r"여부|는지|은지|나요|까요")
+# 서술이 시작되는 낱말
+STARTS = re.compile(
+    rf"{HAS}|{LACK}|{NO}|{PERMIT.pattern}|{NEEDLESS.pattern}|(?:안|못)$"
+)
+JOINED = re.compile(r"(?:고|며|지만|는데|은데|니까|면서)$")  # 서술이 여기서 끊긴다
+# 서술에 섞여도 뜻이 바뀌지 않는 말
+PLAIN = re.compile(
+    r"(?:않|말[아라]|거|것|건|게|걸|돼|되|된|될|됨|됩|해|하|한|할|했|함|좋|싶|바라|바래|만|쪽|위주|꼭|주|줄|줬|써|쓰|쓴"
+    r"|바르|먹|맞|수)"
 )
 REQUEST = re.compile(r"줘|주세요|보여|찾아|추천|골라|알려")  # "세라마이드로 찾아 줘"
 ENDING = re.compile(
@@ -66,46 +92,58 @@ class Heard(NamedTuple):
 def understand(said: str) -> Heard:
     if RESET.search(said):
         return Heard([Change(op=Op.RESET)], [])
-    words = re.sub(r"[,.!?~]", " ", STUCK.sub(" ", said)).split()
+    words, breaks = _words(said)
     changes: list[Change] = []
     unknown: list[str] = []
     waiting: list[str] = []  # 할 일을 기다리는 성분
     unclear: list[str] = []
-    negative = skin_said = kind_said = False
+    skin_said = kind_said = False
+    led: list[str] = []  # 바로 앞의 "향료 든 크림"에서 크림에 딸린 성분
     at = 0
     while at < len(words):
         term, used = _term(words[at:])
         if term:
             waiting.append(term)
             at += used
+            kind_said = False
             continue
         word = words[at]
-        at += 1
         bare = ENDING.sub("", word)
-        if word.startswith("무") and (term := _term([word[1:]])[0]):  # 무알코올
-            changes.append(Change(op=Op.EXCLUDE, value=term))
+        begin, at = at, at + 1
+        if free := _free_of(word):
+            changes.append(Change(op=Op.EXCLUDE, value=free))
         elif bare in SKIN:
             changes.append(Change(op=Op.SKIN_TYPE, value=SKIN[bare]))
         elif bare in KINDS:
             changes.append(Change(op=Op.CATEGORY, value=KINDS[bare]))
             kind_said = True
             continue
-        elif action := _action(word, negative):
+        elif STARTS.match(word):
+            at = _end(words, begin, breaks)
+            told = words[begin:at]
+            action = _action(told, at in breaks and breaks[at] == "?")
+            rest = _rest(told)
+            before_kind = at < len(words) and ENDING.sub("", words[at]) in KINDS
+            if action is Op.INCLUDE and rest and not before_kind:
+                action = None  # "있으면 가려워"를 넣어 달라는 말로 읽지 않는다
             if action is Op.FORGET and skin_said and not waiting:
                 changes.append(Change(op=Op.SKIN_TYPE))
             if action is Op.EXCLUDE and kind_said and not waiting:
                 # "립은 말고". 종류를 빼는 조건은 없다. 고른 것으로 알아들으면 거꾸로다
-                changes.pop()
-                unknown.append(f"{words[at - 2]} {word}")
-            changes += [Change(op=action, value=term) for term in waiting]
-            unknown += unclear
-            waiting, unclear, negative, skin_said = [], [], False, False
+                changes = changes[: len(changes) - 1 - len(led)]
+                unknown += [*led, f"{words[begin - 1]} {word}"]
+            if action is None:  # 뜻을 알 수 없으면 조건을 고치지 않고 되묻게 한다
+                unknown += waiting
+            else:
+                changes += [Change(op=action, value=term) for term in waiting]
+            unknown += [*unclear, *rest]
+            led = waiting if action is Op.INCLUDE and before_kind else []
+            waiting, unclear, skin_said, kind_said = [], [], False, False
+            continue
         elif REQUEST.search(word):
             changes += [Change(op=Op.INCLUDE, value=term) for term in waiting]
             unknown += unclear
             waiting, unclear = [], []
-        elif word == "안":  # 안 들어간
-            negative = True
         elif bare in FILLER or word in FILLER:
             skin_said = skin_said or bare in ("피부", "타입", "피부타입")
         else:
@@ -113,6 +151,23 @@ def understand(said: str) -> Heard:
         kind_said = False
     # 넣을지 뺄지 말하지 않은 성분은 짐작하지 않는다
     return Heard(changes, [*unknown, *unclear, *waiting])
+
+
+def _words(said: str) -> tuple[list[str], dict[int, str]]:
+    """낱말과, 몇 번째 낱말까지에서 어떤 부호로 끊겼는지."""
+    words: list[str] = []
+    breaks: dict[int, str] = {}
+    for piece in re.split(r"([,.!?~]+(?=\s|$))", STUCK.sub(" ", said)):
+        if piece and piece[0] in ",.!?~":
+            breaks[len(words)] = "?" if "?" in piece else piece[0]
+        else:
+            words += re.sub(r"[,.!?~]", " ", piece).split()
+    return words, breaks
+
+
+def _free_of(word: str) -> str | None:
+    """무알코올의 알코올."""
+    return _term([word[1:]])[0] if word.startswith("무") else None
 
 
 def _term(words: list[str]) -> tuple[str | None, int]:
@@ -124,8 +179,58 @@ def _term(words: list[str]) -> tuple[str | None, int]:
     return None, 0
 
 
-def _action(word: str, negative: bool) -> Op | None:
-    action = next((op for op, said in ACTIONS if said.match(word)), None)
-    if negative and action is Op.INCLUDE:
-        return Op.EXCLUDE
-    return Op.FORGET if negative and action is Op.EXCLUDE else action
+def _end(words: list[str], begin: int, breaks: dict[int, str]) -> int:
+    """begin에서 시작한 서술이 끝나는 자리. 다음 성분이나 종류가 나오기 전까지다."""
+    for at in range(begin + 1, len(words)):
+        last, word = words[at - 1], words[at]
+        bare = ENDING.sub("", word)
+        if (
+            at in breaks
+            or (JOINED.search(last) and not word.startswith("싶"))
+            or last in ("줘", "주세요")
+            or bare in SKIN
+            or bare in KINDS
+            or _free_of(word)
+            or _term(words[at:])[0]
+        ):
+            return at
+    return len(words)
+
+
+def _action(told: list[str], asked: bool) -> Op | None:
+    """서술 전체의 뜻. 넣고 빼는 것이 분명하지 않으면 None이다."""
+    text = "".join(told)
+    if ASKING.search(text) or (asked and not re.search(r"[줘줄주]", text)):
+        return None
+    if needless := NEEDLESS.search(
+        text
+    ):  # "뺄 필요 없어". 앞에 아무 말이 없으면 모른다
+        return Op.FORGET if STANCE.search(text[: needless.start()]) else None
+    if PERMIT.search(text):
+        return Op.FORGET
+    found = [(m.lastgroup, m[0]) for m in STANCE.finditer(text)]
+    kinds = [kind for kind, _ in found]
+    if (len(kinds) - kinds.count("has")) % 2:
+        sure = "has" in kinds or "lack" in kinds or REFUSE.match(text)
+        return Op.EXCLUDE if sure else None
+    if "has" in kinds or ("lack", "없") in found:
+        return Op.INCLUDE
+    return Op.FORGET if kinds else None  # "빼지 마", "빼면 안 돼"
+
+
+def _rest(told: list[str]) -> list[str]:
+    """서술에서 알아듣지 못한 낱말."""
+    return [
+        ENDING.sub("", word)
+        for word in told
+        if not (
+            STANCE.search(word)
+            or PERMIT.search(word)
+            or NEEDLESS.search(word)
+            or PLAIN.match(word)
+            or REQUEST.search(word)
+            or word in ("안", "못")
+            or word in FILLER
+            or ENDING.sub("", word) in FILLER
+        )
+    ]

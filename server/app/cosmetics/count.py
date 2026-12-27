@@ -76,7 +76,7 @@ def report(products: Iterable[Names]) -> str:
     return "\n".join(
         [
             f"전성분 글이 있는 제품: {total:,}개",
-            f"  이름을 절반 넘게 알아본 제품: {half:,}개",
+            f"  이름을 절반 이상 알아본 제품: {half:,}개",
             f"  이름을 모두 알아본 제품: {whole:,}개 (뺄 성분을 확인할 수 있다)",
             f"상품-성분 연결: {links:,}건",
             f"  묶은 연결: {known:,}건 ({share})",

@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from test_preference import attributes
 from test_products import product
@@ -16,6 +16,7 @@ from test_products import product
 from app.contract import ProductKind
 from app.cosmetics import store
 from app.cosmetics.conditions import Change, Conditions, Op, SkinType, apply
+from app.cosmetics.count import report
 from app.cosmetics.dictionary import GROUPS
 from app.cosmetics.listen import understand
 from app.cosmetics.models import IngredientList, ProductIngredient
@@ -145,6 +146,15 @@ def test_전성분_글을_성분으로_나눈다() -> None:
             ["Phenoxyethanol", "Ethylhexylglycerin"],
         ),
         ("CI 77491/77492/77499", ["CI 77491", "CI 77492", "CI 77499"]),
+        ("Parfum (Limonene and Linalool)", ["Parfum", "Limonene", "Linalool"]),
+        ("Parfum (Limonene & Linalool)", ["Parfum", "Limonene", "Linalool"]),
+        ("향료(리모넨과 리날룰)", ["Parfum", "Limonene", "Linalool"]),
+        # 아는 성분만 묶고, 나머지는 모르는 이름으로 남겨 없다고 말하지 않게 한다
+        ("Parfum (Limonene and 처음 보는 향)", ["Parfum", "Limonene", None]),
+        ("Parfum (contains Limonene)", ["Parfum", None]),
+        # 설명이나 한 성분의 이름은 나누지 않는다
+        ("Glycerin (vegetable and natural)", ["Glycerin"]),
+        ("Glycerin (from plants and minerals)", ["Glycerin"]),
     ],
 )
 def test_괄호_안이나_붙여_적은_성분을_놓치지_않는다(
@@ -326,6 +336,55 @@ def test_괄호_안에만_적힌_성분도_뺀다(client: TestClient, session: S
     cosmetic(session, "세럼", "Aqua, Parfum (Limonene, Linalool)")
     assert shown(ask(client)) == {"세럼"}
     assert ask(client, ("exclude", "리모넨"))["total"] == 0
+
+
+def test_제외한_성분은_괄호_안에_어떻게_적혀도_나오지_않는다(
+    client: TestClient, session: Session
+) -> None:
+    cosmetic(session, "쉼표", "Aqua, Parfum (Limonene, Linalool)")
+    cosmetic(session, "접속사", "Aqua, Parfum (Limonene and Linalool)")
+    cosmetic(session, "설명", "Aqua, Parfum (contains Limonene)")
+    cosmetic(session, "물", "Aqua")
+    data = ask(client, ("exclude", "리모넨"))
+    assert shown(data) == {"물"}
+    assert data["unverified"] == 1  # "설명"은 나누지 못해 확인하지 못한 것으로 센다
+    assert shown(ask(client, ("include", "리모넨"))) == {"쉼표", "접속사"}
+
+
+def test_예전에_잘못_나눈_전성분도_다시_읽으면_고쳐진다(
+    client: TestClient, session: Session
+) -> None:
+    product_id = cosmetic(session, "접속사", "Aqua, Parfum (Limonene and Linalool)")
+    session.execute(  # 접속사를 나누지 못하던 때에 저장한 모양
+        delete(ProductIngredient).where(ProductIngredient.product_id == product_id)
+    )
+    session.add_all(
+        ProductIngredient(
+            product_id=product_id,
+            position=i,
+            raw_name=raw,
+            ingredient=inci,
+            may_contain=False,
+        )
+        for i, (raw, inci) in enumerate(
+            [("Aqua", "Water"), ("Parfum (Limonene and Linalool)", "Parfum")]
+        )
+    )
+    session.commit()
+    assert shown(ask(client, ("exclude", "리모넨"))) == {"접속사"}
+
+    assert store.rematch(session) == 1
+    assert store.rematch(session) == 0
+    assert shown(ask(client, ("exclude", "리모넨"))) == set()
+
+
+def test_이름을_절반_이상_알아본_제품을_센다() -> None:
+    known, strange = ("Aqua", "Water"), ("처음 보는 것", None)
+
+    text = report([[strange, strange], [known, strange], [known, known], []])
+
+    assert "이름을 절반 이상 알아본 제품: 2개" in text
+    assert "이름을 모두 알아본 제품: 1개" in text
 
 
 def ask(client: TestClient, *changes: tuple[str, str], **conditions: Any) -> Any:
@@ -514,6 +573,49 @@ def test_조건을_이어_말하면_바뀐_것만_고친다(client: TestClient, 
         ("파라벤이랑 에센셜오일 빼 줘", ["exclude parabens"], ["에센셜오일"]),
         ("립은 말고 크림", ["category skincare"], ["립은 말고"]),
         ("히알루론산", [], ["hyaluronics"]),  # 넣을지 뺄지 말하지 않았다
+        # 뒤에 오는 부정이 뜻을 뒤집는다
+        ("향료 들어 있는 건 빼 줘", ["exclude fragrances"], []),
+        ("향료 들어간 건 싫어", ["exclude fragrances"], []),
+        ("향료가 들어가지 않은 거", ["exclude fragrances"], []),
+        ("향료 포함 안 된 거", ["exclude fragrances"], []),
+        ("향료 넣고 싶지 않아", ["exclude fragrances"], []),
+        ("향료 있는 거 말고", ["exclude fragrances"], []),
+        ("향료는 안 돼", ["exclude fragrances"], []),
+        (
+            "향료랑 알코올은 있으면 안 돼",
+            ["exclude fragrances", "exclude alcohols"],
+            [],
+        ),
+        # 두 번 뒤집으면 넣는 것이다
+        ("향료 없으면 안 돼", ["include fragrances"], []),
+        ("향료 안 들어간 건 싫어", ["include fragrances"], []),
+        ("향료 있으면 좋겠어", ["include fragrances"], []),
+        # 빼지 말라는 것은 조건을 지우는 것이다
+        ("향료 빼면 안 돼", ["forget fragrances"], []),
+        ("향료 뺄 필요 없어", ["forget fragrances"], []),
+        ("향료 포함 안 해도 돼", ["forget fragrances"], []),
+        # 한 문장에 넣을 것과 뺄 것이 함께 있다
+        (
+            "향료 포함하지 말고 세라마이드 넣어 줘",
+            ["exclude fragrances", "include ceramides"],
+            [],
+        ),
+        (
+            "세라마이드는 있으면 좋겠고 향료는 포함하지 마",
+            ["include ceramides", "exclude fragrances"],
+            [],
+        ),
+        (
+            "세라마이드 많이 든 촉촉한 크림",
+            ["include ceramides", "category skincare"],
+            ["많", "촉촉한"],
+        ),
+        # 넣어 달라는 말인지 알 수 없으면 조건을 고치지 않고 되묻는다
+        ("향료 있으면 가려워", [], ["fragrances", "가려워"]),
+        ("향료 필요 없어", [], ["fragrances"]),
+        ("향료 포함 여부 알려 줘", [], ["fragrances", "여부"]),
+        ("향료 들어 있어?", [], ["fragrances"]),
+        ("향료 든 크림 말고", [], ["fragrances", "크림 말고"]),
         ("", [], []),
     ],
 )
@@ -523,6 +625,41 @@ def test_말을_조건의_변화로_바꾼다(
     heard = understand(said)
     assert [f"{change.op} {change.value}" for change in heard.changes] == changes
     assert heard.unknown == unknown
+
+
+@pytest.mark.parametrize(
+    ("said", "include", "exclude", "names"),
+    [
+        ("향료 빼 줘", [], ["fragrances"], {"물"}),
+        ("향료 포함하지 마", [], ["fragrances"], {"물"}),
+        ("향료가 있으면 안 돼", [], ["fragrances"], {"물"}),
+        ("향료 포함해 줘", ["fragrances"], [], {"향"}),
+    ],
+)
+def test_부정문으로_말해도_뺄_성분이_든_상품이_나오지_않는다(
+    client: TestClient,
+    session: Session,
+    said: str,
+    include: list[str],
+    exclude: list[str],
+    names: set[str],
+) -> None:
+    cosmetic(session, "향", "Water, Parfum")
+    cosmetic(session, "물", "Water")
+    before = {"exclude": ["alcohols"], "skin_type": "dry"}
+
+    data = client.post(URL, json={"said": said}).json()
+    after = client.post(URL, json={"conditions": before, "said": said}).json()
+
+    assert (data["conditions"]["include"], data["conditions"]["exclude"]) == (
+        include,
+        exclude,
+    )
+    assert shown(data) == names
+    assert data["unknown"] == []
+    # 앞에서 정한 다른 조건은 그대로다
+    assert after["conditions"]["exclude"] == ["alcohols", *exclude]
+    assert after["conditions"]["skin_type"] == "dry"
 
 
 def test_말로_조건을_이어_간다(client: TestClient, shelf: None) -> None:
