@@ -66,6 +66,25 @@ docker compose exec server uv run python -m app.reco.preference
 
 식과 시작값은 `server/app/reco/preference.py` 맨 위에 있고, 다른 모듈은 `load`로 읽는다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 10분마다 부른다.
 
+### 상품 태깅
+
+상품 사진과 설명에서 공통 속성과 임베딩을 뽑는다. 비어 있는 속성만 채우고, 새 상품과 내용이 바뀐 상품만 한다. 띄우면 한 번 돌고, 그 뒤 1시간마다 돈다. 바로 반영하려면 손으로 돌린다.
+
+```bash
+docker compose exec server uv run python -m app.catalog.tagging
+```
+
+실패한 상품은 저절로 다시 하지 않는다. 다시 하려면 뒤에 `--failed`를 붙인다. 상품마다 든 비용과 시간, 실패한 원인은 `tag_runs` 표에 남는다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 1시간마다 부른다.
+
+사진과 설명이 다르거나 확신도가 낮은 속성은 검토 목록에 모인다. 고친 값은 다시 태깅해도 바뀌지 않는다.
+
+```bash
+docker compose exec server uv run python -m app.catalog.review
+docker compose exec server uv run python -m app.catalog.review <상품 ID> color navy
+```
+
+지금은 외부 API 없이 정해 둔 낱말과 가장 넓은 색만 보는 예시다. 임베딩도 자리만 채운 값이라 뜻 검색에 쓸 수 없다. 진짜 모델은 `server/app/catalog/tagger.py`의 `read`와 `embed`를 바꿔 끼우고 `NAME`을 바꾼다. 그러면 모든 상품을 다시 태깅한다.
+
 ### 가상 사용자 실험
 
 칸별 취향이 행동 몇 번 만에 맞히고 언제 틀리는지 가상 사용자로 잰다. Docker를 켜고 돌리면 시험용 PostgreSQL을 따로 띄웠다가 지운다(4~5분). 난수를 고정해 같은 결과가 나온다.
