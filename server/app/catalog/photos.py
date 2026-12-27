@@ -6,8 +6,11 @@
 import os
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPException, HTTPSConnection
 from io import BytesIO
 from pathlib import Path
+from threading import Lock
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from PIL import Image
@@ -22,6 +25,13 @@ PHOTOS_URL = "/api/product-photos/"
 
 MAX_BYTES = 3 * 1024 * 1024  # 우리가 받는 작은 사진은 수십 KB다
 WORKERS = 32
+AGENT = {"User-Agent": "catalog-import/1.0"}
+
+# Open Beauty Facts 사진은 대량 다운로드용 저장소에서 먼저 찾고, 거기 없을 때만
+# 사진 서버에서 받는다. 사진 서버는 한 번에 한 장씩 받아 달라고 안내한다
+OBF_BUCKET = "https://openfoodfacts-images.s3.eu-west-3.amazonaws.com/data/"
+obf_server = HTTPSConnection("images.openbeautyfacts.org", timeout=30)
+one_at_a_time = Lock()
 
 
 def file_of(url: str) -> Path:
@@ -35,12 +45,47 @@ def file_of(url: str) -> Path:
 
 
 def fetch(url: str) -> bytes:
-    request = Request(url, headers={"User-Agent": "catalog-import/1.0"})
+    request = Request(url, headers=AGENT)
     with urlopen(request, timeout=30) as response:
         data: bytes = response.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise ValueError("사진이 너무 크다")
     return data
+
+
+def fetch_from_obf_server(path: str) -> bytes:
+    with one_at_a_time:
+        for last in (False, True):  # 쉬는 동안 연결이 끊겼으면 한 번 더
+            try:
+                obf_server.request("GET", f"/images/products/{path}", headers=AGENT)
+                response = obf_server.getresponse()
+                data: bytes = response.read(MAX_BYTES + 1)
+                break
+            except (OSError, HTTPException) as failure:
+                obf_server.close()
+                if last:
+                    raise OSError(f"{type(failure).__name__}: {failure}") from failure
+        if response.status != 200 or len(data) > MAX_BYTES:
+            obf_server.close()
+    if response.status in (403, 429):
+        raise RuntimeError(
+            f"사진 서버가 거절했어요({response.status}). "
+            "나중에 --from photos로 이어서 받아요"
+        )
+    if response.status != 200:
+        raise OSError(f"HTTP Error {response.status}")
+    if len(data) > MAX_BYTES:
+        raise ValueError("사진이 너무 크다")
+    return data
+
+
+def find(url: str) -> bytes:
+    try:
+        return fetch(url)
+    except HTTPError as failure:
+        if failure.code != 404 or not url.startswith(OBF_BUCKET):
+            raise
+    return fetch_from_obf_server(url.removeprefix(OBF_BUCKET))
 
 
 def download(wanted: Iterable[tuple[str, str]]) -> Iterator[tuple[str, str | None]]:
@@ -55,7 +100,7 @@ def download(wanted: Iterable[tuple[str, str]]) -> Iterator[tuple[str, str | Non
         if path.is_file():
             return name, None
         try:
-            data = clean(fetch(url))
+            data = clean(find(url))
         except (OSError, ValueError) as failure:
             return name, f"{type(failure).__name__}: {failure}"[:300]
         path.parent.mkdir(parents=True, exist_ok=True)

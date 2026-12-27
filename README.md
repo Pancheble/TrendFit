@@ -87,7 +87,7 @@ docker compose exec server uv run python -m app.catalog.review <상품 ID> color
 
 ### 실제 상품 넣기
 
-공개 라이선스 상품(신발·가방·모자, 화장품) 약 1만 7천 개를 넣는다. 띄울 때 저절로 하지 않고, 안 해도 가상 입점사 상품 300개로 다 돌아간다. 원본과 사진은 `server/data/`에 두고 커밋하지 않는다(모두 합쳐 약 400MB).
+공개 라이선스 상품(신발·가방·모자, 화장품) 약 1만 7천 개를 넣는다. 띄울 때 저절로 하지 않고, 안 해도 가상 입점사 상품 300개로 다 돌아간다. 원본과 사진은 `server/data/`에 두고 커밋하지 않는다(모두 합쳐 약 500MB).
 
 원본부터 받는다.
 
@@ -103,7 +103,7 @@ mkdir -p server/data/amazon_berkeley_objects server/data/open_beauty_facts
 (cd server/data/open_beauty_facts && curl -fO "https://static.openbeautyfacts.org/data/openbeautyfacts-products.jsonl.gz")
 ```
 
-그다음 공급처마다 돌린다. 수집 → 사진 → 중복 제거와 등록 → 태깅이 이어서 돌고, 끝에 출처별 건수가 나온다. 처음에는 사진을 받느라 몇 분 걸리고, 다시 돌리면 바뀐 것만 한다.
+그다음 공급처마다 돌린다. 수집 → 사진 → 중복 제거와 등록 → 태깅이 이어서 돌고, 끝에 출처별 건수가 나온다. 처음에는 사진을 받느라 신발·가방·모자는 몇 분, 화장품은 30분쯤 걸리고(사진 서버의 안내대로 한 장씩 받는다), 다시 돌리면 바뀐 것만 한다.
 
 ```bash
 docker compose exec server uv run python -m app.catalog.ingest run amazon_berkeley_objects
