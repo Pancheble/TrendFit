@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, type ListQuery, type Product } from "./api/client";
 import { categoryLabels, colorLabels, pageLabels } from "./labels";
+import { won } from "./LookCart";
 import { HeartButton } from "./wish";
 
 // 가격대는 [가장 싼 값, 가장 비싼 값]. 양 끝을 포함한다
@@ -48,6 +49,20 @@ function known<T extends string>(
 
 function price(value: string | null) {
   return value && /^\d{1,9}$/.test(value) ? Number(value) : undefined;
+}
+
+/** 실제 상품과 가상 입점사 상품의 수를 섞어 말하지 않는다 */
+function counts({ total, real_total }: { total: number; real_total: number }) {
+  const groups: [string, number][] = real_total
+    ? [
+        ["가상 입점사 상품", total - real_total],
+        ["실제 상품", real_total],
+      ]
+    : [["상품", total]];
+  return groups
+    .filter(([, count]) => count > 0 || total === 0)
+    .map(([name, count]) => `${name} ${count.toLocaleString("ko-KR")}개`)
+    .join(" · ");
 }
 
 /** 목록, 신상, 세일, 브랜드 홈은 조건만 다른 같은 화면이다 */
@@ -161,19 +176,21 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
         </Chips>
         {!brandHome && !!first?.brands.length && (
           <Chips label="브랜드">
-            {first.brands.map((brand) => (
-              <Chip
-                key={brand}
-                pressed={filters.brand === brand}
-                onClick={() =>
-                  update({
-                    brand: filters.brand === brand ? undefined : brand,
-                  })
-                }
-              >
-                {brand}
-              </Chip>
-            ))}
+            {[...new Set([filters.brand ?? [], first.brands].flat())].map(
+              (brand) => (
+                <Chip
+                  key={brand}
+                  pressed={filters.brand === brand}
+                  onClick={() =>
+                    update({
+                      brand: filters.brand === brand ? undefined : brand,
+                    })
+                  }
+                >
+                  {brand}
+                </Chip>
+              ),
+            )}
           </Chips>
         )}
         <Chips label="색">
@@ -212,11 +229,11 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
                 update({ in_stock: filters.in_stock ? undefined : "true" })
               }
             >
-              품절 빼기
+              살 수 있는 상품만
             </Chip>
             {first && (
               <span role="status" className="text-sm text-neutral-600">
-                상품 <b className="text-neutral-900">{first.total}</b>개
+                {counts(first)}
               </span>
             )}
           </div>
@@ -303,6 +320,8 @@ export const navCategories = [
   "top",
   "bottom",
   "shoes",
+  "bag",
+  "hat",
   "skincare",
   "lip",
   "haircare",
@@ -368,7 +387,7 @@ export function ProductCard({
 }) {
   const { list_price, price, stock } = product;
   const rate =
-    list_price && list_price > price
+    list_price !== null && price !== null && list_price > price
       ? Math.round((1 - price / list_price) * 100)
       : 0;
   return (
@@ -403,15 +422,17 @@ export function ProductCard({
           <h2 className="truncate text-sm text-neutral-700">{product.name}</h2>
           <p className="flex flex-wrap items-baseline gap-1 text-[15px] font-bold tabular-nums md:text-base">
             {rate > 0 && <span className="text-[#c81e5b]">{rate}%</span>}
-            <span>{price.toLocaleString("ko-KR")}원</span>
+            <span className={price === null ? "text-sm font-medium" : ""}>
+              {won(price)}
+            </span>
             {rate > 0 && (
               <s className="text-xs font-normal text-neutral-500">
-                {list_price!.toLocaleString("ko-KR")}원
+                {won(list_price)}
               </s>
             )}
           </p>
           <p className="min-h-5">
-            {stock === 0 ? (
+            {price === null ? null : stock === 0 ? (
               <span className={badge}>품절</span>
             ) : (
               stock < 4 && <span className={badge}>남은 수량 {stock}</span>

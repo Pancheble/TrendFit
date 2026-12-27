@@ -196,7 +196,7 @@ def put(
     session: Session,
     part: str,
     color: ColorName | None = ColorName.BLACK,
-    price: int = 10_000,
+    price: int | None = 10_000,
     stock: int = 1,
     **values: Any,
 ) -> UUID:
@@ -302,6 +302,53 @@ def test_품절과_합성_상품은_넣지_않는다(client: TestClient, session
     assert (look["total"], look["available_total"]) == (20_000, 10_000)
     assert compose(client, fake).status_code == 409
     assert str(gone) not in ids(look)
+
+
+@pytest.mark.parametrize("budget", [None, 1_000_000, 10_000])
+@pytest.mark.parametrize("pinned", [True, False], ids=["고정", "고정 안 함"])
+@pytest.mark.parametrize("stock", [1, 0], ids=["재고 있음", "품절"])
+@pytest.mark.parametrize("price", [30_000, None], ids=["가격 있음", "가격 없음"])
+def test_가격_재고_고정_예산을_어떻게_섞어도_상품이나_이유를_답한다(
+    client: TestClient,
+    closet: Session,
+    price: int | None,
+    stock: int,
+    pinned: bool,
+    budget: int | None,
+) -> None:
+    shoe = put(closet, "shoes", price=price, stock=stock, kind=ProductKind.REAL)
+    body = {} if budget is None else {"budget": budget}
+
+    answer = compose(client, *([shoe] if pinned else []), **body)
+
+    if pinned and price is None and budget is not None:
+        assert answer.status_code == 409
+        assert answer.json()["detail"] == (
+            "고정한 상품(신발)은 가격 정보가 없어서 예산에 맞출 수 없어요."
+            " 예산을 풀면 코디를 볼 수 있어요"
+        )
+        return
+    if budget == 10_000:  # 다섯 부위를 가장 싸게 채워도 모자란다
+        least = 80_000 + (30_000 if pinned else 20_000)
+        assert answer.status_code == 409
+        assert answer.json()["detail"] == (
+            f"이 예산으로는 한 벌을 채울 수 없어요. {least:,}원부터 돼요"
+        )
+        return
+    assert answer.status_code == 200
+    looks = answer.json()
+    assert looks
+    seen = [str(shoe) in ids(look) for look in looks]
+    # 고정하면 늘 있고, 고정하지 않으면 가격과 재고가 모두 있을 때만 후보다
+    assert all(seen) if pinned else any(seen) == (price is not None and stock > 0)
+    for look in looks:
+        prices = [item["price"] for item in look["items"]]
+        assert look["total"] == sum(p for p in prices if p is not None)
+        assert look["available_total"] == sum(
+            item["price"] for item in look["items"] if item["price"] and item["stock"]
+        )
+        assert budget is None or look["total"] <= budget
+        assert prices.count(None) == (pinned and price is None)
 
 
 def test_색이_어울리는_쪽을_고른다(client: TestClient, session: Session) -> None:

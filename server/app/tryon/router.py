@@ -183,8 +183,8 @@ def out(session: Session, tryon: Tryon) -> TryonOut:
         id=tryon.id,
         outfit_id=tryon.outfit_id,
         slots=slots,
-        total=sum(p.price for p in products),
-        available_total=sum(p.price for p in products if p.stock > 0),
+        total=sum(p.price or 0 for p in products),
+        available_total=sum(p.price or 0 for p in products if p.buyable),
         image=image_of(image or None),
         image_pending=bool(pending),
         candidate=candidate,
@@ -330,6 +330,7 @@ def fits(session: Session, slot: Slot, value: str) -> bool:
         and str(product.id) == value
         and product.kind != ProductKind.SYNTHETIC
         and product.attributes.category.value == slot
+        and product.image_url is not None  # 사진이 없으면 입혀 볼 수 없다
     )
 
 

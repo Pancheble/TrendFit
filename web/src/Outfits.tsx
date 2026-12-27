@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { fetchMe } from "./Account";
 import { api, type Outfit } from "./api/client";
 import { categoryLabels } from "./labels";
-import { AddLook, SizeSelect, useLookCart, won } from "./LookCart";
+import { AddLook, SizeSelect, unpriced, useLookCart, won } from "./LookCart";
 import { useStartTryOn } from "./TryOn";
 import { Heart, HeartButton } from "./wish";
 
@@ -212,7 +212,8 @@ function Look({ outfit }: { outfit: Outfit }) {
             </h1>
             <p className="text-[15px] text-neutral-600 tabular-nums">
               총액 <strong>{won(outfit.total)}</strong>
-              {soldOut.length > 0 &&
+              {unpriced(outfit.items)}
+              {soldOut.some((p) => p.stock === 0 && p.price !== null) &&
                 ` · 품절 빼고 ${won(outfit.available_total)}`}
             </p>
           </div>

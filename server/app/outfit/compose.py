@@ -1,6 +1,6 @@
 """코디 조합(docs/tech/outfit.md). 고정한 상품은 두고 나머지 부위를 채운다.
 
-1. 부위마다 재고와 예산으로 거르고, 취향 점수로 CANDIDATES개를 남긴다.
+1. 부위마다 재고, 가격, 예산으로 거르고, 취향 점수로 CANDIDATES개를 남긴다.
 2. 고정한 상품에서 시작해 부위를 하나씩 붙이고, 단계마다 점수가 높은 BEAM벌만 남긴다.
    남은 부위에 쓸 돈까지 보고 자른다. 앞에서 비싼 것을 담으면 뒤가 나빠지기 때문이다.
 3. 앞 코디에 쓴 상품을 빼고 되풀이해 RESULTS벌까지 만든다. 고정한 것만 겹친다.
@@ -47,6 +47,14 @@ PARTS = (
     Category.BAG,
     Category.LIP,
 )
+# 이유를 말할 때 쓰는 부위의 이름
+PART_NAMES = dict(
+    zip(
+        PARTS,
+        ("아우터", "원피스", "상의", "하의", "신발", "가방", "립"),
+        strict=True,
+    )
+)
 # 원피스를 입으면 상의와 하의가 없다
 INSTEAD_OF_DRESS = frozenset({Category.TOP, Category.BOTTOM})
 
@@ -82,6 +90,9 @@ class Item(NamedTuple):
     price: int
     tone: Tone | None  # 색을 모르면 null
     taste: float  # 0~1쯤. 높을수록 이 사람에게 맞는다
+    # 가격 정보가 있는지. 없으면 price는 0이고 값이 아니다. 후보는 모두 있고, 고정한 상품만
+    # 없을 수 있다. 그때는 예산을 받지 않는다(narrow)
+    priced: bool = True
 
 
 Weights = tuple[float, float]
@@ -90,7 +101,7 @@ Shares = Mapping[tuple[str, str], Mapping[str, float]]
 
 class Look(NamedTuple):
     items: tuple[Item, ...]
-    price: int
+    price: int  # 가격을 아는 상품의 합
     score: float
 
 
@@ -156,6 +167,14 @@ def narrow(
     limit: int = CANDIDATES,
 ) -> dict[Category, list[Item]]:
     """부위마다 예산 안에서 넣을 수 있는 상품을 취향이 높은 순서로 limit개 남긴다."""
+    # 가격을 모르는 것이 있으면 총액이 예산 안인지 말할 수 없다
+    unknown = next((item for item in pinned if not item.priced), None)
+    if budget is not None and unknown:
+        raise CannotCompose(
+            f"고정한 상품({PART_NAMES[unknown.part]})은 가격 정보가 없어서 예산에"
+            " 맞출 수 없어요. 예산을 풀면 코디를 볼 수 있어요",
+            part=unknown.part,
+        )
     found = {part: list(items) for part, items in options.items()}
     for part, items in found.items():
         if not items:
@@ -314,7 +333,7 @@ def taste_reader(
 def load_items(
     session: Session, user_id: UUID | None, parts: Collection[Category]
 ) -> list[tuple[Item, bool]]:
-    """그 부위의 상품과, 지금 살 수 있는지."""
+    """그 부위의 상품과, 지금 살 수 있는지. 가격 정보가 없으면 살 수 없다."""
     category = Product.attributes["category"].astext
     points = func.coalesce(Ranking.score, 0)
     of_part = {"partition_by": category}
@@ -341,11 +360,12 @@ def load_items(
             Item(
                 product_id,
                 attributes.category,
-                price,
+                price or 0,
                 tone_of(attributes.color),
                 taste(attributes, float(popular)),
+                priced=price is not None,
             ),
-            in_stock,
+            in_stock and price is not None,
         )
         for product_id, price, attributes, popular, in_stock in rows
     ]
@@ -363,6 +383,8 @@ def recommend(
 
     parts를 주지 않으면 파는 상품이 있는 부위를 모두 채운다. 고정한 상품은 품절이어도
     그대로 둔다. 이미 가진 옷일 수 있다. 예산은 고정한 상품까지 더한 총액이다.
+    가격 정보가 없는 상품도 고정할 수 있지만, 예산을 함께 주면 맞출 수 없다
+    (docs/tech/data-sources.md의 "가격 없는 상품").
     seen은 이미 본 상품이다. 되도록 빼지만, 빼면 한 벌이 안 될 때는 다시 넣는다.
     맞출 수 없으면 CannotCompose를 낸다.
     """
@@ -383,8 +405,8 @@ def recommend(
         raise CannotCompose("함께 입을 수 없는 상품이에요. 하나만 고정해 주세요")
 
     options: dict[Category, list[Item]] = {part: [] for part in wanted}
-    for item, in_stock in items:
-        if in_stock and item.part in wanted:
+    for item, buyable in items:
+        if buyable and item.part in wanted:
             options[item.part].append(item)
     if parts is None:
         options = {part: found for part, found in options.items() if found}

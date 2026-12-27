@@ -12,7 +12,7 @@ import type { ComposedOutfit, Product } from "./api/client";
 import { MadeWith, MakeOutfit } from "./Compose";
 
 type Part = Product["attributes"]["category"];
-const goods = (id: string, category: Part, price = 10000) => ({
+const goods = (id: string, category: Part, price: number | null = 10000) => ({
   id,
   kind: "virtual_seller" as const,
   name: `${id} 상품`,
@@ -34,7 +34,7 @@ const goods = (id: string, category: Part, price = 10000) => ({
 });
 const look = (...items: ReturnType<typeof goods>[]): ComposedOutfit => ({
   items,
-  total: items.reduce((sum, item) => sum + item.price, 0),
+  total: items.reduce((sum, item) => sum + (item.price ?? 0), 0),
   available_total: 0,
 });
 
@@ -76,6 +76,27 @@ function open(path: string, page = <MakeOutfit />) {
     </QueryClientProvider>,
   );
 }
+
+test("가격 정보가 없는 상품을 고정하면 총액에서 뺐다고 알린다", async () => {
+  answer = () =>
+    Response.json([look(goods("상의", "top"), goods("신발", "shoes", null))]);
+  open("/outfits/make?pin=신발");
+
+  expect(await screen.findByText(/총액/, { selector: "p" })).toHaveProperty(
+    "textContent",
+    expect.stringContaining("10,000원 · 가격 정보 없는 상품 1개 빼고"),
+  );
+  const shoe = screen.getByRole("listitem", { name: "신발 상품" });
+  expect(within(shoe).getByText("가격 정보 없음")).toBeTruthy();
+});
+
+test("예산에 맞출 수 없으면 서버가 말한 이유를 그대로 보여 준다", async () => {
+  const detail = "고정한 상품(신발)은 가격 정보가 없어서 예산에 맞출 수 없어요";
+  answer = () => Response.json({ detail }, { status: 409 });
+  open("/outfits/make?pin=신발&budget=100000");
+
+  expect((await screen.findByRole("alert")).textContent).toBe(detail);
+});
 
 test("고정한 상품만 두고, 본 상품을 빼고 다시 추천받는다", async () => {
   open("/outfits/make");

@@ -255,6 +255,8 @@ def multiply(session: Session, total: int) -> None:
     rows, sizes, ranked = [], [], []
     for n in range(total - len(products)):
         origin = products[n % len(products)]
+        if origin.price is None:
+            raise ValueError("가상 입점사 상품은 모두 가격이 있어야 한다")
         new = uuid5(origin.id, f"copy:{n}")
         rows.append(
             {

@@ -29,7 +29,7 @@ class OutfitOut(BaseModel):
     id: UUID
     name: str
     items: list[OutfitProduct]  # 칸은 attributes.category다
-    total: int  # 모든 상품
+    total: int  # 가격을 아는 모든 상품
     available_total: int  # 품절을 뺀 합. 한 번에 담으면 이만큼 담긴다
 
 
@@ -47,7 +47,7 @@ class ComposedOut(BaseModel):
     """지금 만든 코디. 저장해 둔 것이 아니라 이름과 번호가 없다."""
 
     items: list[OutfitProduct]
-    total: int
+    total: int  # 가격을 아는 모든 상품. 고정한 상품은 가격 정보가 없을 수 있다
     available_total: int  # 품절을 뺀 합. 고정한 상품은 품절일 수 있다
 
 
@@ -65,8 +65,8 @@ def out(outfit: Outfit) -> OutfitOut:
         id=outfit.id,
         name=outfit.name,
         items=[OutfitProduct.model_validate(p) for p in products],
-        total=sum(p.price for p in products),
-        available_total=sum(p.price for p in products if p.stock > 0),
+        total=sum(p.price or 0 for p in products),
+        available_total=sum(p.price or 0 for p in products if p.buyable),
     )
 
 
@@ -104,8 +104,8 @@ def compose_outfits(
     return [
         ComposedOut(
             items=[OutfitProduct.model_validate(p) for p in products],
-            total=sum(p.price for p in products),
-            available_total=sum(p.price for p in products if p.stock > 0),
+            total=sum(p.price or 0 for p in products),
+            available_total=sum(p.price or 0 for p in products if p.buyable),
         )
         for products in looks
     ]

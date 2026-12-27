@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { fetchMe } from "./Account";
 import { api, type ComposedOutfit, type Product } from "./api/client";
 import { categoryLabels } from "./labels";
-import { won } from "./LookCart";
+import { unpriced, won } from "./LookCart";
 import { Cover } from "./Outfits";
 import { HeartButton } from "./wish";
 
@@ -66,8 +66,9 @@ export function MadeWith({ product }: { product: Product }) {
               className="block hover:opacity-80"
             >
               <Cover outfit={look} />
-              <p className="pt-2 text-sm font-semibold tabular-nums">
+              <p className="pt-2 text-sm font-semibold break-keep tabular-nums">
                 {won(look.total)}
+                {unpriced(look.items)}
               </p>
             </Link>
           </li>
@@ -217,6 +218,7 @@ function Made({
       <div className="flex min-w-0 flex-col gap-4">
         <p className="text-[15px] text-neutral-600 tabular-nums">
           총액 <strong>{won(look.total)}</strong>
+          {unpriced(look.items)}
           {look.available_total < look.total &&
             ` · 품절 빼고 ${won(look.available_total)}`}
         </p>
@@ -247,7 +249,7 @@ function Made({
                   </Link>
                   <p className="font-bold tabular-nums">
                     {won(product.price)}
-                    {product.stock === 0 && (
+                    {product.stock === 0 && product.price !== null && (
                       <span className="ml-2 text-xs text-neutral-600">
                         품절
                       </span>

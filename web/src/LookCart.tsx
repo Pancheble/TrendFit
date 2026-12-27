@@ -5,7 +5,15 @@ import { Link } from "react-router";
 import { fetchMe } from "./Account";
 import type { Cart, Outfit } from "./api/client";
 
-export const won = (price: number) => `${price.toLocaleString("ko-KR")}원`;
+/** 공급처에 가격이 없는 상품은 지어내지 않고 없다고 말한다 */
+export const won = (price: number | null) =>
+  price === null ? "가격 정보 없음" : `${price.toLocaleString("ko-KR")}원`;
+
+/** 총액에 넣지 못한 상품이 있으면 알린다 */
+export function unpriced(items: { price: number | null }[]) {
+  const count = items.filter((p) => p.price === null).length;
+  return count > 0 ? ` · 가격 정보 없는 상품 ${count}개 빼고` : "";
+}
 
 type Item = Outfit["items"][number];
 
@@ -39,8 +47,10 @@ export function useLookCart({
     sessionStorage.getItem(key) ?? "{}",
   );
 
-  const soldOut = items.filter((p) => p.stock === 0);
-  const available = items.filter((p) => p.stock > 0);
+  const canBuy = (p: Item) => p.price !== null && p.stock > 0;
+  // 품절이거나 가격 정보가 없어 살 수 없는 상품
+  const soldOut = items.filter((p) => !canBuy(p));
+  const available = items.filter(canBuy);
   /** 사이즈가 하나뿐이면 고르지 않아도 된다. 그 사이 품절된 선택은 버린다 */
   const sizeOf = (product: Item) => {
     const only = product.sizes.length === 1 ? product.sizes[0] : undefined;
@@ -115,6 +125,7 @@ export function SizeSelect({
   cart: LookCart;
   product: Item;
 }) {
+  if (product.price === null) return null;
   if (product.stock === 0)
     return (
       <span className="rounded bg-neutral-100 px-1.5 py-1 text-[11px] leading-none font-semibold text-neutral-600">
@@ -157,16 +168,17 @@ export function AddLook({
   children?: ReactNode;
 }) {
   const { items, soldOut, available, add } = cart;
+  const what = soldOut.some((p) => p.price === null) ? "살 수 없는" : "품절";
   return (
     <>
       {cart.asking && soldOut.length > 0 && (
         <div
           role="group"
-          aria-label="품절 상품 처리"
+          aria-label={`${what} 상품 처리`}
           className="flex flex-col gap-2 rounded-lg bg-neutral-100 p-4 text-sm"
         >
           <p className="font-bold">
-            품절 상품이 {soldOut.length}개 있어요. 어떻게 할까요?
+            {what} 상품이 {soldOut.length}개 있어요. 어떻게 할까요?
           </p>
           {available.length > 0 && (
             <button
@@ -175,7 +187,8 @@ export function AddLook({
               disabled={disabled || add.isPending}
               onClick={() => cart.submit(true)}
             >
-              품절 빼고 {won(availableTotal)} 담기
+              {what === "품절" ? "품절" : "살 수 없는 상품"} 빼고{" "}
+              {won(availableTotal)} 담기
             </button>
           )}
           {soldOut.map((product) => (
@@ -199,7 +212,7 @@ export function AddLook({
         {items.length === 0
           ? "담을 상품이 없어요"
           : available.length === 0
-            ? "모두 품절이에요"
+            ? `모두 ${what === "품절" ? "품절이에요" : "살 수 없는 상품이에요"}`
             : label}
       </button>
       <p role="status" className="min-h-5 text-sm text-[#c81e5b]">
