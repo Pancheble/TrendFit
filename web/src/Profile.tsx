@@ -58,69 +58,118 @@ export function Profile() {
   );
 }
 
-/** 지우면 바로 사라지고, 되돌리면 마지막에 지운 것부터 원래 자리로 돌아온다 */
-function useForget() {
+/** 지운 것과 그 자리. 자리는 지울 때 보이던 목록의 몇 번째였는지다 */
+type Gone = { source: string; at: number };
+
+/** 지우면 바로 사라지고, 그 자리에서 마지막에 지운 것부터 되돌린다 */
+function useForget(done: string) {
   const client = useQueryClient();
-  const [gone, setGone] = useState<string[]>([]);
-  const mark = (source: string, on: boolean) =>
+  const [gone, setGone] = useState<Gone[]>([]);
+  const mark = ({ source, at }: Gone, on: boolean) =>
     setGone((now) => [
-      ...now.filter((s) => s !== source),
-      ...(on ? [source] : []),
+      ...now.filter((g) => g.source !== source),
+      ...(on ? [{ source, at }] : []),
     ]);
   const change = useMutation({
     // 지우자마자 되돌려도 뒤바뀌지 않게 하나씩 보낸다
     scope: { id: "memory" },
-    mutationFn: async ({ source, back }: { source: string; back: boolean }) => {
+    mutationFn: async ({ source, back }: Gone & { back: boolean }) => {
       const init = { params: { path: { source } } };
       const { response } = back
         ? await api.PUT("/api/me/memory/{source}", init)
         : await api.DELETE("/api/me/memory/{source}", init);
       if (!response.ok) throw new Error();
     },
-    onMutate: ({ source, back }) => mark(source, !back),
-    onError: (_, { source, back }) => mark(source, back),
+    onMutate: ({ back, ...item }) => mark(item, !back),
+    onError: (_, { back, ...item }) => mark(item, back),
     // 그사이 다시 받은 목록에는 지운 것이 없다
     onSuccess: (_, { back }) =>
       back ? client.invalidateQueries({ queryKey: ["memory"] }) : undefined,
   });
+  const last = gone.at(-1);
+  const failed = change.isError ? change.variables : undefined;
+  // 지우지 못했으면 되살아난 줄 바로 아래에서 알린다
+  const at = failed ? failed.at + (failed.back ? 0 : 1) : last?.at;
+
   return {
     left: <T extends { source: string }>(items: T[]) =>
-      items.filter((item) => !gone.includes(item.source)),
-    forget: (source: string) => change.mutate({ source, back: false }),
-    /** 지운 뒤에 목록 아래에 보인다 */
-    status: (done: string) => (
-      <>
-        <div role="status">
-          {gone.length > 0 && (
-            <p className="flex items-center gap-1 text-sm">
+      items.filter((item) => !gone.some((g) => g.source === item.source)),
+    /** 목록이 길어도 보이게 알림을 누른 자리에 끼운다 */
+    rows: <T extends { source: string }>(
+      items: T[],
+      row: (item: T, forget: () => void) => ReactNode,
+    ) => {
+      const found = items.map((item, i) =>
+        row(item, () =>
+          change.mutate({ source: item.source, at: i, back: false }),
+        ),
+      );
+      if (at === undefined) return found;
+      return found.toSpliced(
+        at,
+        0,
+        <li key="notice" className="py-1 text-sm">
+          {failed && (
+            <p role="alert" className="py-2">
+              {failed.back ? "되돌리지" : "지우지"} 못했어요. 다시 해 주세요.
+            </p>
+          )}
+          {last && (
+            <p className="flex items-center gap-1">
               {done}
               <button
                 type="button"
                 className={`${textButton} font-bold underline`}
-                onClick={() =>
-                  change.mutate({ source: gone.at(-1)!, back: true })
-                }
+                onClick={() => change.mutate({ ...last, back: true })}
               >
                 되돌리기
               </button>
             </p>
           )}
-        </div>
-        {change.isError && (
-          <p role="alert" className="text-sm">
-            {change.variables.back ? "되돌리지" : "지우지"} 못했어요. 다시 해
-            주세요.
-          </p>
-        )}
-      </>
+        </li>,
+      );
+    },
+    /** 끼운 줄은 화면 읽기 프로그램이 놓칠 수 있어 늘 있는 자리에서도 알린다 */
+    status: (
+      <p role="status" className="sr-only">
+        {last && done}
+      </p>
     ),
   };
 }
 
 function Remembered({ items }: { items: Memory["remembered"] }) {
-  const { left, forget, status } = useForget();
+  const { left, rows, status } = useForget("지웠어요. 다음 추천부터 안 써요");
   const [all, setAll] = useState(false);
   const found = left(items);
+  const shown = rows(
+    found.slice(0, all ? undefined : FIRST),
+    (item, forget) => {
+      const taste = tasteText(item);
+      return (
+        <li
+          key={item.source}
+          className="flex items-center justify-between gap-3 py-3"
+        >
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-[13px] text-neutral-600">
+              {slotLabels[item.slot]}
+            </span>
+            <strong className="break-keep">{taste}</strong>
+            <span className={note}>{evidenceText(item)}</span>
+          </div>
+          <button
+            type="button"
+            aria-label={`${taste} 지우기`}
+            className={textButton}
+            onClick={forget}
+          >
+            지우기
+          </button>
+        </li>
+      );
+    },
+  );
 
   return (
     <section className="flex flex-col gap-3">
@@ -130,35 +179,12 @@ function Remembered({ items }: { items: Memory["remembered"] }) {
           찜하고, 사고, 고른 걸 보고 자동으로 기억했어요. 틀리면 지워 주세요
         </p>
       </div>
-      {found.length === 0 ? (
+      {found.length === 0 && (
         <p>기억하고 있는 게 없어요. 찜하거나 사면 여기에 쌓여요</p>
-      ) : (
-        <ul className="border-t border-neutral-200">
-          {found.slice(0, all ? undefined : FIRST).map((item) => {
-            const taste = tasteText(item);
-            return (
-              <li
-                key={item.source}
-                className="flex items-center justify-between gap-3 border-b border-neutral-200 py-3"
-              >
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-[13px] text-neutral-600">
-                    {slotLabels[item.slot]}
-                  </span>
-                  <strong className="break-keep">{taste}</strong>
-                  <span className={note}>{evidenceText(item)}</span>
-                </div>
-                <button
-                  type="button"
-                  aria-label={`${taste} 지우기`}
-                  className={textButton}
-                  onClick={() => forget(item.source)}
-                >
-                  지우기
-                </button>
-              </li>
-            );
-          })}
+      )}
+      {shown.length > 0 && (
+        <ul className="divide-y divide-neutral-200 border-y border-neutral-200">
+          {shown}
         </ul>
       )}
       {!all && found.length > FIRST && (
@@ -170,7 +196,7 @@ function Remembered({ items }: { items: Memory["remembered"] }) {
           모두 보기 ({found.length}개)
         </button>
       )}
-      {status("지웠어요. 다음 추천부터 안 써요")}
+      {status}
     </section>
   );
 }
@@ -335,7 +361,9 @@ function Skin({
 }
 
 function OwnedItems({ items }: { items: Memory["owned"] }) {
-  const { left, forget, status } = useForget();
+  const { left, rows, status } = useForget(
+    "뺐어요. 다음 추천부터 다시 나올 수 있어요",
+  );
   const found = left(items);
 
   return (
@@ -348,7 +376,7 @@ function OwnedItems({ items }: { items: Memory["owned"] }) {
         주세요
       </p>
       <ul className="flex flex-col gap-3">
-        {found.map(({ source, product }) => (
+        {rows(found, ({ source, product }, forget) => (
           <li key={source} className="flex items-center gap-3">
             <Link
               to={`/products/${product.id}`}
@@ -370,14 +398,14 @@ function OwnedItems({ items }: { items: Memory["owned"] }) {
               type="button"
               aria-label={`${product.name} 빼기`}
               className={textButton}
-              onClick={() => forget(source)}
+              onClick={forget}
             >
               빼기
             </button>
           </li>
         ))}
       </ul>
-      {status("뺐어요. 다음 추천부터 다시 나올 수 있어요")}
+      {status}
     </Row>
   );
 }

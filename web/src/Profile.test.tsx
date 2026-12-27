@@ -126,26 +126,37 @@ const tastes = () =>
     .queryAllByRole("button", { name: /지우기$/ })
     .map((b) => b.getAttribute("aria-label"))
     .filter(Boolean);
+/** 되돌리기가 어느 줄 사이에 보이는지 */
+const lines = () =>
+  [
+    ...screen
+      .getByText("기억하고 있는 것")
+      .closest("section")!
+      .querySelectorAll("li button"),
+  ].map((b) => b.getAttribute("aria-label") ?? b.textContent);
 const press = (name: string | RegExp) =>
   fireEvent.click(screen.getByRole("button", { name }));
 
-test("지우면 바로 사라지고, 마지막에 지운 것부터 원래 자리로 되돌린다", async () => {
+test("지우면 바로 사라지고, 지운 자리에서 마지막 것부터 되돌린다", async () => {
   const server = open();
   expect(await screen.findByText("1 바지를 찜했어요")).toBeTruthy();
   expect(tastes()).toEqual(["남색 지우기", "울 지우기", "검정 지우기"]);
 
-  press("남색 지우기");
-  await waitFor(() => expect(tastes()).toEqual(["울 지우기", "검정 지우기"]));
-  expect(
-    screen
-      .getByText("지웠어요. 다음 추천부터 안 써요")
-      .closest("[role=status]"),
-  ).toBeTruthy();
   press("울 지우기");
-  await waitFor(() => expect(tastes()).toEqual(["검정 지우기"]));
+  await waitFor(() =>
+    expect(lines()).toEqual(["남색 지우기", "되돌리기", "검정 지우기"]),
+  );
+  expect(
+    screen.getAllByRole("status").map((status) => status.textContent),
+  ).toContain("지웠어요. 다음 추천부터 안 써요");
+  press("검정 지우기");
+  await waitFor(() => expect(lines()).toEqual(["남색 지우기", "되돌리기"]));
 
   press("되돌리기");
-  await waitFor(() => expect(tastes()).toEqual(["울 지우기", "검정 지우기"]));
+  // 목록을 다시 받아 먼저 지운 것이 빠져도 그 자리에 보인다
+  await waitFor(() =>
+    expect(lines()).toEqual(["남색 지우기", "되돌리기", "검정 지우기"]),
+  );
   press("되돌리기");
   await waitFor(() =>
     expect(tastes()).toEqual(["남색 지우기", "울 지우기", "검정 지우기"]),
@@ -153,10 +164,10 @@ test("지우면 바로 사라지고, 마지막에 지운 것부터 원래 자리
   expect(screen.queryByRole("button", { name: "되돌리기" })).toBeNull();
   await waitFor(() =>
     expect(server.calls).toEqual([
-      "DELETE /api/me/memory/1",
       "DELETE /api/me/memory/2",
+      "DELETE /api/me/memory/3",
+      "PUT /api/me/memory/3",
       "PUT /api/me/memory/2",
-      "PUT /api/me/memory/1",
     ]),
   );
 });
@@ -168,8 +179,11 @@ test("지우지 못하면 되살리고 알린다", async () => {
 
   press("남색 지우기");
 
-  expect((await screen.findByRole("alert")).textContent).toContain(
-    "지우지 못했어요",
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("지우지 못했어요");
+  // 누른 줄 바로 아래에서 알린다
+  expect(alert.closest("li")!.previousElementSibling!.textContent).toContain(
+    "1 바지를 찜했어요",
   );
   expect(tastes()).toEqual(["남색 지우기", "울 지우기", "검정 지우기"]);
   expect(screen.queryByRole("button", { name: "되돌리기" })).toBeNull();
