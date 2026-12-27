@@ -91,6 +91,7 @@ class Item(NamedTuple):
     features: Features
     popular: float
     rank: int  # 랭킹 점수
+    priced: bool  # 가격 정보가 없으면 살 수 없다
 
 
 class Memory(NamedTuple):
@@ -105,7 +106,7 @@ EMPTY = Memory({}, {})
 
 
 def catalog(session: Session) -> list[Item]:
-    """팔고 있는 상품과 그 인기."""
+    """추천할 상품과 그 인기. 품절은 빼고, 가격 정보가 없는 실제 상품은 넣는다."""
     ranks = {row.product_id: row.score for row in session.scalars(select(Ranking))}
     products = session.scalars(
         select(Product)
@@ -123,9 +124,10 @@ def catalog(session: Session) -> list[Item]:
             features(product.attributes),
             lower[product.attributes.category][ranks.get(product.id, 0)],
             ranks.get(product.id, 0),
+            product.price is not None,
         )
         for product in products
-        if product.stock > 0
+        if product.price is None or product.stock > 0
     ]
 
 
@@ -280,7 +282,7 @@ def choose(
     by_category = [
         sorted(
             (i for i in items if i.category == category and i.id not in mine),
-            key=lambda i: (-final(i), -i.rank, i.id),
+            key=lambda i: (-final(i), -i.rank, not i.priced, i.id),
         )
         for category in sorted(TABS[tab], key=interest, reverse=True)
     ]

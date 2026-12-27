@@ -87,13 +87,21 @@ class HomeOut(BaseModel):
 def by_rank(
     session: Session, limit: int, *filters: ColumnElement[bool]
 ) -> list[ProductOut]:
-    """상품 목록의 인기순과 같은 순서. 점수가 없는 상품은 뒤에 최신순으로 온다."""
+    """상품 목록의 인기순과 같은 순서.
+
+    점수가 없는 상품은 뒤에 오고, 그중 살 수 없는 상품이 맨 뒤다.
+    """
     products = session.scalars(
         select(Product)
         .outerjoin(Ranking, Ranking.product_id == Product.id)
         .where(Product.kind != ProductKind.SYNTHETIC, *filters)
         .options(selectinload(Product.sizes))
-        .order_by(*ORDER[Sort.POPULAR], Product.created_at.desc(), Product.id)
+        .order_by(
+            *ORDER[Sort.POPULAR],
+            Product.price.is_(None),
+            Product.created_at.desc(),
+            Product.id,
+        )
         .limit(limit)
     )
     return [ProductOut.model_validate(p) for p in products]

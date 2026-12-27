@@ -104,7 +104,7 @@ test("추천마다 근거를 말하고, 근거가 없으면 인기 덕분이라�
   ).toBeTruthy();
   // 찜한 상품 자체에는 자기와 같다고 말하지 않는다
   expect(screen.getByText("이 상품을 찜했어요")).toBeTruthy();
-  expect(screen.getByText("많이 찾는 상품이에요")).toBeTruthy();
+  expect(screen.getByText("인기순으로 골랐어요")).toBeTruthy();
   expect(
     screen.getByRole("link", { name: "기억하고 있는 것 보기" }),
   ).toBeTruthy();
@@ -126,7 +126,7 @@ test("로그인하지 않아도 인기순으로 보이고 근거를 지어내지
 
   expect(await screen.findByText(/지금은 인기순이에요/)).toBeTruthy();
   expect(screen.getByRole("heading", { name: "카키 바지" })).toBeTruthy();
-  expect(screen.queryByText(/찜했어요|많이 찾는/)).toBeNull();
+  expect(screen.queryByText(/찜했어요|인기순으로 골랐어요/)).toBeNull();
 });
 
 test("불러오지 못하면 알리고 다시 부를 수 있다", async () => {

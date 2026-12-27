@@ -121,7 +121,7 @@ function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
                     )}
                   </p>
                 ))}
-                {reasons.length === 0 && <p>많이 찾는 상품이에요</p>}
+                {reasons.length === 0 && <p>인기순으로 골랐어요</p>}
               </div>
             )}
           </ProductCard>

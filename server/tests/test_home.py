@@ -446,6 +446,26 @@ def test_품절된_상품은_추천하지_않고_지워진_상품은_빠진다(
     assert [r["after"] for r in reasons(clothes, "남색 바지 2")] == ["품절 바지"]
 
 
+def test_가격이_없는_상품도_추천하고_점수가_같으면_살_수_있는_것부터_나온다(
+    client: TestClient, session: Session, a: tuple[TestClient, UUID]
+) -> None:
+    session.add(
+        product(
+            id=UUID(int=1),
+            name="가격 없는 바지",
+            price=None,
+            attributes=attributes("bottom", "navy", fit="slim"),
+            created_at=datetime(2026, 12, 20, tzinfo=UTC),
+        )
+    )
+    record(session, a[1], WISH, NAVY)
+    batch(session)
+
+    assert bottoms(tab(a[0]))[1:4] == ["남색 바지", "남색 바지 2", "가격 없는 바지"]
+    # 인기순도 상품 목록처럼 살 수 없는 상품을 뒤에 둔다
+    assert names(tab(client)["items"])[-1] == "가격 없는 바지"
+
+
 def test_명령_하나가_취향과_홈을_차례로_만든다(
     session: Session, a: tuple[TestClient, UUID]
 ) -> None:
