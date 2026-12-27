@@ -4,8 +4,10 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { Cart } from "./Cart";
 import { Categories } from "./Categories";
+import { Checkout, CheckoutDone, CheckoutFail } from "./Checkout";
 import "./index.css";
 import { Layout } from "./Layout";
+import { Orders } from "./Orders";
 import { OutfitDetail, OutfitList } from "./Outfits";
 import { ProductDetail } from "./ProductDetail";
 import { ProductList } from "./ProductList";
@@ -35,6 +37,10 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/categories" element={<Categories />} />
             <Route path="/wishlist" element={<Wishlist />} />
             <Route path="/cart" element={<Cart />} />
+            <Route path="/checkout" element={<Checkout />} />
+            <Route path="/checkout/done" element={<CheckoutDone />} />
+            <Route path="/checkout/fail/:id" element={<CheckoutFail />} />
+            <Route path="/orders" element={<Orders />} />
           </Route>
         </Routes>
       </BrowserRouter>
