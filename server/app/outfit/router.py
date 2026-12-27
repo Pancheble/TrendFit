@@ -27,7 +27,7 @@ class OutfitOut(BaseModel):
     id: UUID
     name: str
     items: list[OutfitProduct]  # 칸은 attributes.category다
-    total: int  # 모든 상품
+    total: int  # 가격을 아는 모든 상품
     available_total: int  # 품절을 뺀 합. 한 번에 담으면 이만큼 담긴다
 
 
@@ -45,8 +45,8 @@ def out(outfit: Outfit) -> OutfitOut:
         id=outfit.id,
         name=outfit.name,
         items=[OutfitProduct.model_validate(p) for p in products],
-        total=sum(p.price for p in products),
-        available_total=sum(p.price for p in products if p.stock > 0),
+        total=sum(p.price or 0 for p in products),
+        available_total=sum(p.price or 0 for p in products if p.buyable),
     )
 
 

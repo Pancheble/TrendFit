@@ -39,6 +39,7 @@ def me(session: Session) -> TestClient:
             id=i,
             name=str(i.int),
             price=10_000,
+            image_url="/api/product-images/pants-navy-solid.png",
             attributes=Attributes(category=c),
             sizes=[ProductSize(size="M", position=0, stock=5)],
         )
@@ -479,3 +480,11 @@ def test_남의_입어_보기는_담을_수_없다(me: TestClient) -> None:
     assert held(other.get("/api/me/cart")) == set()
     stranger = TestClient(app, base_url="https://testserver")
     assert add(stranger, url, TOP, PANTS).status_code == 401
+
+
+def test_사진_없는_상품은_입어_볼_수_없다(session: Session, me: TestClient) -> None:
+    session.execute(update(Product).where(Product.id == SKIRT).values(image_url=None))
+    session.commit()
+    url = start(me)
+    assert swap(me, url, SKIRT).status_code == 404
+    assert swap(me, url, SHORTS).status_code == 202

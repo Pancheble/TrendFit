@@ -11,3 +11,5 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 dist/
+# 공급처에서 받은 상품 파일과 사진. 커밋하지 않는다
+/server/data/

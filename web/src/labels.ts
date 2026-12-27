@@ -19,6 +19,7 @@ export const categoryLabels: Labels<Attributes["category"]> = {
   dress: "원피스",
   shoes: "신발",
   bag: "가방",
+  hat: "모자",
   lip: "립",
   skincare: "스킨케어",
   haircare: "헤어케어",

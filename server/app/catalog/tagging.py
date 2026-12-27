@@ -17,8 +17,8 @@ import logging
 import sys
 import time
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
-from pathlib import Path
 from typing import Any, NamedTuple
 from uuid import UUID
 
@@ -36,6 +36,7 @@ from app.catalog.models import (
     TagRun,
     TagSource,
 )
+from app.catalog.photos import file_of
 from app.catalog.tagger import Guess, Meter, Reading, Source
 from app.catalog.virtual import lab
 from app.contract import Attributes, Category, ColorName, Embedding, ProductKind
@@ -43,7 +44,6 @@ from app.db import get_engine
 
 logger = logging.getLogger(__name__)
 
-IMAGES = Path(__file__).parent / "images"
 # 정한 시작값이다. 정답과 비교해(#59) 고친다
 MIN_CONFIDENCE = 0.7
 # 사진으로는 알기 어려워 설명을 먼저 쓰는 속성
@@ -53,10 +53,12 @@ TEXT_FIRST = {"materials"}
 USED: dict[Category, set[str]] = {
     Category.SHOES: {"category", "color", "pattern", "materials", "moods"},
     Category.BAG: {"category", "color", "pattern", "materials", "moods"},
+    Category.HAT: {"category", "color", "pattern", "materials", "moods"},
     Category.LIP: {"category", "color", "moods"},
     Category.SKINCARE: {"category"},
     Category.HAIRCARE: {"category"},
 }
+WORKERS = 8  # 함께 태깅할 상품 수. DB 연결 풀(15개)보다 적게 둔다
 LOCK = 46  # 태깅 배치끼리만 쓰는 잠금 번호
 
 
@@ -85,8 +87,8 @@ def run(only_failed: bool = False) -> Summary:
         lock.execute(select(func.pg_advisory_xact_lock(LOCK)))
         with Session(get_engine()) as session:
             waiting = targets(session, only_failed)
-        # ponytail: 하나씩 한다. 상품이 많아지면(#58) 나눠서 함께 돌린다
-        runs = [tag(target) for target in waiting]
+        with ThreadPoolExecutor(WORKERS) as pool:
+            runs = list(pool.map(tag, waiting))
     failed = sum(run.error is not None for run in runs)
     return Summary(
         len(runs) - failed, failed, sum((run.cost_usd for run in runs), Decimal(0))
@@ -159,8 +161,8 @@ def tag(target: Target) -> TagRun:
 
 
 def load_image(url: str | None) -> bytes | None:
-    """지금 상품 사진은 모두 catalog/images에 있다. 주소가 있는데 못 읽으면 실패다."""
-    return (IMAGES / Path(url).name).read_bytes() if url else None
+    """주소가 있는데 못 읽으면 실패다."""
+    return file_of(url).read_bytes() if url else None
 
 
 def save(
