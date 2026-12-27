@@ -16,7 +16,9 @@ from app.trend.models import Trend, TrendType
 
 router = APIRouter(prefix="/trends", tags=["trend"])
 
-# 그래프는 볼 때마다 데이터랩을 부른다. 한 달 한도 50,000번에서 하루 배치 몫을 남긴다
+# 그래프는 볼 때마다 데이터랩에 묻는다. 한 달 한도 50,000번에서 하루 배치 몫을 남긴다.
+# 다시 물은 것까지 데이터랩에 보낸 수로 센다. 배치가 보낸 것도 같은 줄에 세어서,
+# 그래프는 그날 배치가 쓰고 남은 만큼만 보낸다. 배치는 이 한도로 막지 않는다
 GRAPH_LIMIT = 1_000
 GRAPH_WEEKS = 104
 
@@ -68,10 +70,14 @@ def get_graph(keyword: str, session: SessionDep) -> TrendGraph:
     found = next((k for k in load() if k.name == keyword), None)
     if found is None:
         raise HTTPException(404, "없는 키워드예요")
-    if count_call(session) > GRAPH_LIMIT:
-        raise HTTPException(503, "오늘은 그래프를 더 보여 드릴 수 없어요")
     try:
-        series = datalab.weekly(found.words, datalab.today() - datalab.DAY)
+        series = datalab.weekly(
+            found.words,
+            datalab.today() - datalab.DAY,
+            count=lambda: count_call(session, GRAPH_LIMIT),
+        )
+    except datalab.OverLimit:
+        raise HTTPException(503, "오늘은 그래프를 더 보여 드릴 수 없어요") from None
     except datalab.Unavailable:
         raise HTTPException(503, "지금은 그래프를 불러오지 못했어요") from None
     values = without_season(series.weeks, series.values)

@@ -1,5 +1,6 @@
 """트렌드 배치와 API. 데이터랩만 가짜로 바꾼다. 여기 나오는 검색량은 모두 만든 값이다."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -211,9 +212,73 @@ def test_그래프가_한_달_한도를_다_쓰지_못한다(
     codes = [client.get("/api/trends/가죽 재킷/graph").status_code for _ in range(4)]
 
     assert codes == [200, 200, 503, 503]
-    assert len(fake.asked) == 2
-    assert session.scalars(select(DatalabCalls.count)).one() == 4
+    # 막은 요청은 보내지 않았으니 세지 않는다
+    assert session.scalars(select(DatalabCalls.count)).one() == len(fake.asked) == 2
     assert batch.run(session, [JACKET]) == 1  # 하루 배치는 막지 않는다
+    # 배치가 보낸 것도 같은 줄에 센다
+    session.expire_all()
+    assert session.scalars(select(DatalabCalls.count)).one() == len(fake.asked) == 3
+
+    monkeypatch.setattr(datalab, "today", lambda: TODAY + datalab.DAY)
+    assert client.get("/api/trends/가죽 재킷/graph").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("limit", "statuses", "code", "sent"),
+    [
+        (2, [429, 200], 200, 2),
+        (2, [429, 429], 503, 2),
+        (1, [429, 200], 503, 1),  # 다시 물을 몫이 없으면 다시 묻지 않는다
+        (1, [200], 200, 1),
+    ],
+)
+def test_다시_묻는_것도_한도에_넣는다(
+    session: Session,
+    client: TestClient,
+    fake: FakeDatalab,
+    monkeypatch: pytest.MonkeyPatch,
+    limit: int,
+    statuses: list[int],
+    code: int,
+    sent: int,
+) -> None:
+    left = iter(statuses)
+
+    def send(body: dict[str, Any]) -> tuple[int, Any]:
+        fake.answers = {"가죽자켓": risen() if next(left) == 200 else 429}
+        return fake.send(body)
+
+    monkeypatch.setattr(datalab, "send", send)
+    monkeypatch.setattr(router, "GRAPH_LIMIT", limit)
+
+    assert client.get("/api/trends/가죽 재킷/graph").status_code == code
+    assert session.scalars(select(DatalabCalls.count)).one() == len(fake.asked) == sent
+
+
+def test_남은_한_번을_여럿이_동시에_써도_한_번만_보낸다(
+    session: Session,
+    client: TestClient,
+    fake: FakeDatalab,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake.answers = {"가죽자켓": risen()}
+    monkeypatch.setattr(router, "GRAPH_LIMIT", 1)
+
+    with ThreadPoolExecutor(8) as pool:
+        asked = [
+            pool.submit(client.get, "/api/trends/가죽 재킷/graph") for _ in range(8)
+        ]
+        codes = sorted(a.result().status_code for a in asked)
+
+    assert codes == [200] + [503] * 7
+    assert session.scalars(select(DatalabCalls.count)).one() == len(fake.asked) == 1
+
+
+def test_배치도_다시_물은_것까지_센다(session: Session, fake: FakeDatalab) -> None:
+    fake.answers = {"롱코트": 429, "가죽자켓": risen()}
+
+    assert batch.run(session, [COAT, JACKET]) == 1
+    assert session.scalars(select(DatalabCalls.count)).one() == len(fake.asked) == 3
 
 
 def test_한도에_걸리면_한_번만_다시_묻는다(fake: FakeDatalab) -> None:

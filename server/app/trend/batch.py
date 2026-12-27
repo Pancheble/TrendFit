@@ -22,17 +22,22 @@ from app.trend.models import DatalabCalls, Trend
 logger = logging.getLogger(__name__)
 
 
-def count_call(session: Session) -> int:
-    """오늘 부른 수를 하나 늘리고 돌려준다. 한 문장이라 동시에 불러도 빠지지 않는다."""
+def count_call(session: Session, limit: int | None = None) -> None:
+    """데이터랩에 보내기 직전에 오늘 보낸 수를 하나 늘린다. 다 썼으면 OverLimit을 낸다.
+
+    확인하고 늘리는 것이 한 문장이라, 남은 한 번을 여럿이 동시에 써도 하나만 보낸다.
+    """
     statement = insert(DatalabCalls).values(day=datalab.today(), count=1)
-    count: int | None = session.scalar(
+    count = session.scalar(
         statement.on_conflict_do_update(
-            index_elements=[DatalabCalls.day], set_={"count": DatalabCalls.count + 1}
+            index_elements=[DatalabCalls.day],
+            set_={"count": DatalabCalls.count + 1},
+            where=None if limit is None else DatalabCalls.count < limit,
         ).returning(DatalabCalls.count)
     )
     session.commit()
-    assert count is not None
-    return count
+    if count is None:
+        raise datalab.OverLimit(f"오늘 {limit}번을 다 썼다")
 
 
 def run(session: Session, keywords: Sequence[Keyword]) -> int:
@@ -43,9 +48,12 @@ def run(session: Session, keywords: Sequence[Keyword]) -> int:
     session.commit()
     judged = 0
     for keyword in keywords:
-        count_call(session)
         try:
-            series = datalab.weekly(keyword.words, datalab.today() - datalab.DAY)
+            series = datalab.weekly(
+                keyword.words,
+                datalab.today() - datalab.DAY,
+                count=lambda: count_call(session),  # 배치는 한도로 막지 않는다
+            )
         except datalab.NoKey as error:
             logger.warning("판정을 그만둠: %s", error)
             break

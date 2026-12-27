@@ -10,7 +10,7 @@
 import json
 import os
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta, timezone
 from http.client import HTTPException
 from typing import Any, NamedTuple
@@ -30,6 +30,10 @@ class Unavailable(Exception):
 
 class NoKey(Unavailable):
     """키가 없거나 틀렸다. 다른 키워드를 물어도 같으니 그만둔다."""
+
+
+class OverLimit(Unavailable):
+    """오늘 보낼 수 있는 수를 다 썼다."""
 
 
 class Series(NamedTuple):
@@ -66,8 +70,16 @@ def send(body: dict[str, Any]) -> tuple[int, Any]:
             return error.code, None
 
 
-def weekly(words: Sequence[str], end: date, start: date = FIRST_DAY) -> Series:
-    """end까지의 주간 검색량. 키워드 하나씩 물어야 작은 값이 큰 키워드에 눌리지 않는다."""
+def weekly(
+    words: Sequence[str],
+    end: date,
+    start: date = FIRST_DAY,
+    count: Callable[[], None] = lambda: None,
+) -> Series:
+    """end까지의 주간 검색량. 키워드 하나씩 물어야 작은 값이 큰 키워드에 눌리지 않는다.
+
+    count는 보내기 직전마다 부른다. 다시 물을 때도 부르고, OverLimit을 내면 보내지 않는다.
+    """
     body = {
         "startDate": start.isoformat(),
         "endDate": end.isoformat(),
@@ -75,9 +87,11 @@ def weekly(words: Sequence[str], end: date, start: date = FIRST_DAY) -> Series:
         "keywordGroups": [{"groupName": words[0], "keywords": list(words)}],
     }
     try:
+        count()
         status, answer = send(body)
         if status == 429:  # 초당 한도. 1초 뒤에 다시 부를 수 있다
             time.sleep(1)
+            count()
             status, answer = send(body)
         if status in (401, 403):
             raise NoKey(f"키를 받아 주지 않음({status})")
