@@ -18,6 +18,7 @@ import { ProductList } from "./ProductList";
 import { Profile } from "./Profile";
 import { Ranking } from "./Ranking";
 import { Sources } from "./Sources";
+import { TalkOutfit } from "./Talk";
 import { Trends } from "./Trends";
 import { TryOn } from "./TryOn";
 import { Wishlist } from "./Wishlist";
@@ -43,6 +44,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/outfits" element={<OutfitList />} />
             <Route path="/outfits/make" element={<MakeOutfit />} />
             <Route path="/outfits/:id" element={<OutfitDetail />} />
+            <Route path="/outfits/:id/talk" element={<TalkOutfit />} />
             <Route path="/tryon/:id" element={<TryOn />} />
             <Route path="/categories" element={<Categories />} />
             <Route path="/sources" element={<Sources />} />

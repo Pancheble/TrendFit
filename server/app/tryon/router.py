@@ -206,7 +206,8 @@ def drop_candidate(session: Session, tryon: Tryon) -> None:
 @router.post("", status_code=201, responses=errors(401, 404))
 def start_tryon(body: Start, user: CurrentUser, session: SessionDep) -> TryonOut:
     """코디의 옷을 칸마다 넣는다. 스킨케어처럼 칸이 없는 상품은 뺀다."""
-    products = [item.product for item in find_outfit(session, body.outfit_id).items]
+    outfit = find_outfit(session, body.outfit_id, user)
+    products = [item.product for item in outfit.items]
     slots = {
         p.attributes.category.value: str(p.id)
         for p in products

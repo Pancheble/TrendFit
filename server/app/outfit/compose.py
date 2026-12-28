@@ -378,6 +378,7 @@ def recommend(
     budget: int | None = None,
     parts: Collection[Category] | None = None,
     seen: Collection[UUID] = (),
+    only: Collection[UUID] | None = None,
 ) -> list[list[Product]]:
     """고정한 상품에 어울리는 코디를 좋은 것부터 돌려준다. 홈과 대화(#66)도 이것을 부른다.
 
@@ -386,6 +387,7 @@ def recommend(
     가격 정보가 없는 상품도 고정할 수 있지만, 예산을 함께 주면 맞출 수 없다
     (docs/tech/data-sources.md의 "가격 없는 상품").
     seen은 이미 본 상품이다. 되도록 빼지만, 빼면 한 벌이 안 될 때는 다시 넣는다.
+    only를 주면 그 상품만 후보로 쓴다. "치마로"처럼 말한 조건에 맞는 것이다(edit.py).
     맞출 수 없으면 CannotCompose를 낸다.
     """
     items = load_items(session, user_id, PARTS)
@@ -406,7 +408,7 @@ def recommend(
 
     options: dict[Category, list[Item]] = {part: [] for part in wanted}
     for item, buyable in items:
-        if buyable and item.part in wanted:
+        if buyable and item.part in wanted and (only is None or item.id in only):
             options[item.part].append(item)
     if parts is None:
         options = {part: found for part, found in options.items() if found}
