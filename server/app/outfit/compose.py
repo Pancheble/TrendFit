@@ -9,8 +9,10 @@
 
 - 어울림은 `harmony` 하나로 매긴다. 지금은 색 조화 규칙이고, 사람의 평가로 방식을
   정하면(#65) 이 함수만 바꾼다. 공개 모델의 가중치는 이용 조건을 확인하지 못해 쓰지 않는다.
-- 취향은 칸별 취향 배치(app.reco.preference)의 결과를 읽기만 한다. 트렌드 판정
-  (app.trend)은 아직 잇지 않아 랭킹의 인기를 쓴다. 로그인하지 않았으면 인기만 쓴다.
+- 취향은 칸별 취향 배치(app.reco.preference)의 결과를 읽기만 한다. 로그인하지 않았으면
+  랭킹의 인기만 쓴다.
+- 유행하는 키워드의 관련 상품(app.trend.related)이면 취향에 TREND_WEIGHT x 트렌드 점수를
+  더한다. 유행이 없으면 더하는 것이 없어 취향과 인기만으로 정한다.
 - 점수는 추천할 코디를 고르는 데만 쓰고 밖으로 내보내지 않는다.
 
 이 파일의 `search`까지는 DB를 모른다. 실험(experiments/outfit_beam.py)이 같은 함수를 잰다.
@@ -36,6 +38,7 @@ from app.contract import Attributes, Category, Color, ProductKind
 from app.reco import preference, ranking
 from app.reco.models import Ranking, RankingRun, SlotPreference
 from app.reco.preference import features
+from app.trend.related import keyword_column, rising
 
 # 붙이는 순서. 넓은 부위부터 정한다
 PARTS = (
@@ -64,6 +67,9 @@ BEAM = 20
 RESULTS = 5
 # 재지 않고 정한 시작값이다. 사람의 평가(#65)로 고친다
 HARMONY_WEIGHT = 0.5
+# 재지 않고 정한 시작값이다. 트렌드 점수가 가장 높은 100이면 취향에 이만큼 더한다.
+# 취향과 인기(0~1)보다 작아서, 취향에 맞는 상품을 유행이 쉽게 뒤집지 않는다
+TREND_WEIGHT = 0.2
 # 색을 모르면 상도 벌도 주지 않는다. 가상 입점사 상품에서 무작위로 고른 두 색의 평균이다
 UNKNOWN = 0.9
 # 채도(Lab의 C)가 이보다 낮으면 무채색처럼, 높으면 진한 색으로 본다. 베이지, 카키, 남색,
@@ -89,7 +95,8 @@ class Item(NamedTuple):
     part: Category
     price: int
     tone: Tone | None  # 색을 모르면 null
-    taste: float  # 0~1쯤. 높을수록 이 사람에게 맞는다
+    # 0~1쯤. 높을수록 이 사람에게 맞는다. 유행하는 상품이면 TREND_WEIGHT까지 더 높다
+    taste: float
     # 가격 정보가 있는지. 없으면 price는 0이고 값이 아니다. 후보는 모두 있고, 고정한 상품만
     # 없을 수 있다. 그때는 예산을 받지 않는다(narrow)
     priced: bool = True
@@ -335,6 +342,7 @@ def load_items(
 ) -> list[tuple[Item, bool]]:
     """그 부위의 상품과, 지금 살 수 있는지. 가격 정보가 없으면 살 수 없다."""
     category = Product.attributes["category"].astext
+    trends = rising(session)
     rows = session.execute(
         select(
             Product.id,
@@ -342,6 +350,7 @@ def load_items(
             Product.attributes,
             Ranking.score,
             Product.sizes.any(ProductSize.stock > 0),
+            keyword_column(trends),
         )
         .outerjoin(Ranking, Ranking.product_id == Product.id)
         .where(
@@ -351,10 +360,14 @@ def load_items(
     ).all()
     popular = ranking.popularity(
         (product_id, attributes.category, points)
-        for product_id, _, attributes, points, _ in rows
+        for product_id, _, attributes, points, _, _ in rows
         if points is not None
     )
     taste = taste_reader(session, user_id)
+
+    def bonus(keyword: str | None) -> float:
+        return TREND_WEIGHT * trends[keyword].score / 100 if keyword else 0.0
+
     return [
         (
             Item(
@@ -362,12 +375,12 @@ def load_items(
                 attributes.category,
                 price or 0,
                 tone_of(attributes.color),
-                taste(attributes, popular.get(product_id, 0.0)),
+                taste(attributes, popular.get(product_id, 0.0)) + bonus(keyword),
                 priced=price is not None,
             ),
             in_stock and price is not None,
         )
-        for product_id, price, attributes, _, in_stock in rows
+        for product_id, price, attributes, _, in_stock, keyword in rows
     ]
 
 
