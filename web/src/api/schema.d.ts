@@ -755,6 +755,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Trends */
+        get: operations["list_trends_api_trends_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trends/{keyword}/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Graph
+         * @description 검색량을 저장하지 않아서 볼 때마다 다시 받아 계산하고 버린다.
+         */
+        get: operations["get_graph_api_trends__keyword__graph_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -970,6 +1007,16 @@ export interface components {
          * @enum {string}
          */
         Fit: "slim" | "regular" | "oversized";
+        /** GraphPoint */
+        GraphPoint: {
+            /**
+             * Week
+             * Format: date
+             */
+            week: string;
+            /** Value */
+            value: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1510,6 +1557,47 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** TrendGraph */
+        TrendGraph: {
+            /** Keyword */
+            keyword: string;
+            /** Points */
+            points: components["schemas"]["GraphPoint"][];
+        };
+        /** TrendList */
+        TrendList: {
+            /** Items */
+            items: components["schemas"]["TrendOut"][];
+            /** Judged At */
+            judged_at: string | null;
+        };
+        /** TrendOut */
+        TrendOut: {
+            /** Keyword */
+            keyword: string;
+            type: components["schemas"]["TrendType"];
+            /** Score */
+            score: number;
+            /** Reason */
+            reason: string;
+            /** Year On Year */
+            year_on_year: number | null;
+            /**
+             * Week
+             * Format: date
+             */
+            week: string;
+            /**
+             * Judged At
+             * Format: date-time
+             */
+            judged_at: string;
+        };
+        /**
+         * TrendType
+         * @enum {string}
+         */
+        TrendType: "steady" | "flash" | "season" | "none";
         /** TryonOut */
         TryonOut: {
             /**
@@ -3927,6 +4015,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_trends_api_trends_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrendList"];
+                };
+            };
+        };
+    };
+    get_graph_api_trends__keyword__graph_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                keyword: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrendGraph"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
