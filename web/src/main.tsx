@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { Cart } from "./Cart";
+import { Login } from "./Account";
 import { Categories } from "./Categories";
 import { Checkout, CheckoutDone, CheckoutFail } from "./Checkout";
 import { Home } from "./Home";
@@ -25,6 +26,7 @@ createRoot(document.getElementById("root")!).render(
         <Routes>
           <Route element={<Layout />}>
             <Route path="/" element={<Home />} />
+            <Route path="/login" element={<Login />} />
             <Route path="/products" element={<ProductList />} />
             <Route path="/ranking" element={<Ranking />} />
             <Route path="/products/:id" element={<ProductDetail />} />
