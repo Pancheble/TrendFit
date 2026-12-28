@@ -1341,6 +1341,11 @@ export interface components {
          * @enum {string}
          */
         OrderStatus: "paid" | "canceling" | "canceled";
+        /**
+         * Outcome
+         * @enum {string}
+         */
+        Outcome: "none" | "mixed" | "difference" | "rate";
         /** OutfitOut */
         OutfitOut: {
             /**
@@ -1558,6 +1563,8 @@ export interface components {
             product: components["schemas"]["ProductOut"];
             /** Reasons */
             reasons: string[];
+            /** Research */
+            research: components["schemas"]["ResearchOut"][];
             /** Ingredients */
             ingredients: components["schemas"]["IngredientOut"][];
             source: components["schemas"]["IngredientSourceOut"];
@@ -1585,6 +1592,18 @@ export interface components {
             chosen: components["schemas"]["Taste"][];
             /** Dropped */
             dropped: components["schemas"]["Taste"][];
+        };
+        /**
+         * ResearchOut
+         * @description 추천 이유에 나온 성분 하나의 연구.
+         */
+        ResearchOut: {
+            /** Name */
+            name: string;
+            /** Note */
+            note: string;
+            /** Studies */
+            studies: components["schemas"]["StudyOut"][];
         };
         /** Setup */
         Setup: {
@@ -1673,6 +1692,39 @@ export interface components {
         StartPayment: {
             /** Amount */
             amount: number;
+        };
+        /**
+         * StudyOut
+         * @description 논문 하나. null은 초록에 적혀 있지 않은 것이다.
+         */
+        StudyOut: {
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+            /** Authors */
+            authors: string;
+            /** Journal */
+            journal: string;
+            /** Year */
+            year: number;
+            outcome: components["schemas"]["Outcome"];
+            /** Outcome Name */
+            outcome_name: string;
+            /** Finding */
+            finding: string;
+            /** Amount */
+            amount: string | null;
+            /** Form */
+            form: string | null;
+            /** Who */
+            who: string;
+            /** People */
+            people: string | null;
+            /** Control */
+            control: string | null;
+            /** Cautions */
+            cautions: string[];
         };
         /**
          * SwapIn
