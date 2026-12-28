@@ -62,7 +62,7 @@ class TrendGraph(BaseModel):
 def related(session: SessionDep, words: tuple[str, ...]) -> list[ProductOut]:
     # ponytail: 상품명만 본다. 검색어를 띄어 쓴 조각이 모두 이름에 있으면 맞다고 본다
     # ("가죽 재킷" → "가죽 블랙 재킷"). 설명, 속성, 영어 이름은 못 찾는다.
-    # 검색(#40)이 생기면 그쪽에 맡긴다
+    # 검색(#47)이 생기면 그쪽에 맡긴다
     name = func.replace(Product.name, " ", "")
     matches = (
         and_(*(name.icontains(part, autoescape=True) for part in word.split()))
@@ -79,7 +79,7 @@ def list_trends(session: SessionDep) -> TrendList:
         .where(Trend.type != TrendType.NONE)
         .order_by(Trend.score.desc(), Trend.keyword.collate("C"))
     ).all()
-    words = {k.name: k.words for k in load()}
+    words = {k.name: (*k.words, *k.products) for k in load()}
     return TrendList(
         items=[
             TrendItem(

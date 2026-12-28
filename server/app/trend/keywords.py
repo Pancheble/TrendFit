@@ -15,6 +15,8 @@ class Keyword(BaseModel):
     name: Word  # 화면에 보이는 이름
     # 함께 세는 검색어. 규격은 20개, 안내 문서는 5개까지라고 해서 적은 쪽을 따른다
     words: Annotated[tuple[Word, ...], Field(min_length=1, max_length=5)]
+    # 관련 상품을 이름에서 찾을 때만 더 쓰는 말. 데이터랩에는 묻지 않는다
+    products: tuple[Word, ...] = ()
 
 
 class KeywordFile(BaseModel):
