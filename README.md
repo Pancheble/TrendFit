@@ -164,12 +164,17 @@ cd server && uv run python -m experiments.outfit_beam
 
 `docker compose up`이 서버와 따로 `worker`를 띄운다. 큐는 PostgreSQL의 `tryon_jobs` 표이고, 지금은 외부 API 없이 예시 그림을 그린다. 진짜 편집(#51)은 `server/app/tryon/editor.py`의 `edit`만 바꿔 끼운다. 워커는 코드를 고쳐도 저절로 다시 뜨지 않으니 `docker compose restart worker`를 한다.
 
+### 렌즈
+
+사진에서 옷을 알아보는 곳은 아직 예시다. 세로 사진은 늘 하의 한 벌, 가로 사진은 상의와 하의 두 벌, 배경과 다른 색이 없는 사진은 옷이 없다고 답한다. 색은 사진에서 가장 넓은 색이다. 진짜 모델은 `server/app/tryon/lens.py`의 `read`만 바꿔 끼운다.
+
 ### 내 사진
 
 올린 사진과 그 사진으로 만든 결과는 암호화해 DB에 둔다(`server/app/tryon/storage.py`). S3가 생기면(#34, #43) 이 파일에서 객체 키로 바꾼다.
 
 - 키는 환경 변수 `PHOTO_KEY`(Fernet 키)로 받는다. 없으면 사진을 저장하지 않고 실패한다.
 - 로컬에서는 `PHOTO_KEY`가 없으면 `compose.yaml`이 처음 한 번 키를 만들어 `photo_key` 볼륨에 두고 `PHOTO_KEY_FILE`로 읽는다. 키는 레포에 없다. `docker compose down -v`를 하면 DB와 함께 지워진다.
+- 렌즈로 넣은 내 옷(`server/app/tryon/clothes.py`)의 사진도 동의, 형식, 암호화, 보관, 삭제가 같다. 옷을 지우거나 30일이 지나면 그 옷을 입혀 만든 결과도 함께 지운다.
 - 올린 지 30일이 지난 사진과 결과는 1시간마다 지운다. 손으로 돌리려면 아래 명령을 쓴다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 부른다.
 
 ```bash
