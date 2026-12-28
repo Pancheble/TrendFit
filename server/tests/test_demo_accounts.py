@@ -62,6 +62,31 @@ def test_새_DB에서_만들면_A와_B의_홈이_다르다(session: Session) -> 
     assert not any("jacket" in kinds for _, kinds in found["B"]["clothes"])
 
 
+def test_시연_계정은_만들거나_되돌리면_바로_입어_볼_수_있다(session: Session) -> None:
+    create(session, {"A": PASSWORD, "B": PASSWORD})
+
+    def check_setup(email: str) -> None:
+        response = signed_in(email).get("/api/me/tryon-setup")
+        assert response.status_code == 200
+        result = response.json()
+        assert result["body"] == {"height_cm": 170, "weight_kg": 60, "shoe_mm": 250}
+        assert result["person"] == "face_round"
+        assert result["photo_expires_at"] is None
+        assert {c["kind"]: c["agreed"] for c in result["consents"]} == {
+            "body": True,
+            "photo": False,
+        }
+
+    for email in EMAILS.values():
+        check_setup(email)
+        assert signed_in(email).delete("/api/me/measurements").status_code == 204
+
+    reset(session)
+
+    for email in EMAILS.values():
+        check_setup(email)
+
+
 def hold(session: Session, email: str) -> None:
     """재고를 잡은 결제까지 만든다. 결제대행사는 부르지 않는다."""
     user_id = session.scalars(select(User.id).where(User.email == email)).one()
@@ -133,6 +158,9 @@ def test_되돌리면_A와_B의_것만_지우고_재고가_돌아온다(
 
     assert stocks(session) == stock
     assert counts(session) == kept
+    setup = other.get("/api/me/tryon-setup").json()
+    assert setup["body"] is None and setup["person"] is None
+    assert not any(c["agreed"] for c in setup["consents"])
     assert homes() == made  # 비밀번호도 그대로다
     reset(session)
     assert (counts(session), stocks(session), homes()) == (kept, stock, made)
