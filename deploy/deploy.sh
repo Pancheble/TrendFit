@@ -11,8 +11,27 @@ trap 'say "실패했어요($step). 자세한 것은 서버의 $LOG"' ERR
 
 up() { docker compose up -d --no-build --remove-orphans --wait --wait-timeout 240; }
 
+# 새것을 옆에 하나 더 띄워 확인한 뒤 옛것을 끈다. 새것이 뜨지 않으면 새것만 지운다
+roll() {
+  local old new
+  old=$(docker compose ps -q "$1")
+  if [ -z "$old" ]; then return 0; fi # 처음이면 up이 띄운다
+  if docker compose up -d --no-build --no-deps --no-recreate \
+    --scale "$1=$(($(wc -w <<<"$old") + 1))" --wait --wait-timeout 120 "$1"; then
+    sleep 3 # nginx가 새 주소를 알 때까지 둘 다 둔다
+    # shellcheck disable=SC2086
+    docker stop $old && docker rm $old
+  else
+    docker compose logs --tail 100 "$1"
+    new=$(docker compose ps -aq "$1" | grep -vxF "$old")
+    # shellcheck disable=SC2086
+    docker rm -f $new
+    return 1
+  fi
+}
+
 step="이미지 받기"
-running=$(docker compose ps -q server)
+running=$(docker compose ps -q server | head -n 1)
 prev=""
 if [ -n "$running" ]; then
   prev=$(docker inspect -f '{{.Config.Image}}' "$running")
@@ -35,11 +54,13 @@ if [ "$mode" != rollback ]; then
 fi
 
 step="새 버전 띄우기"
-if ! up; then
+if ! { roll server && roll web && up; }; then
   docker compose logs --tail 100 server web
   if [ -n "$prev" ] && [ "$prev" != "$VERSION" ]; then
     git checkout -q "$prev"
-    VERSION=$prev SEARCH_VERSION=$(git rev-parse HEAD:search) up
+    SEARCH_VERSION=$(git rev-parse HEAD:search)
+    export VERSION=$prev SEARCH_VERSION
+    roll server && up
     say "새 버전이 뜨지 않아 $prev로 되돌렸어요. 자세한 것은 서버의 $LOG"
   else
     say "새 버전이 뜨지 않았어요. 자세한 것은 서버의 $LOG"

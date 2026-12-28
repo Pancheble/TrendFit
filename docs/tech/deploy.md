@@ -1,12 +1,13 @@
 # 배포
 
-첫 배포는 EC2 한 대다. 왜 그렇게 정했는지는 [기술 아키텍처](architecture.md)에 있다. 이 문서의 AWS 명령은 아직 실제 계정에서 돌려 보지 않았다(2026-12-28).
+첫 배포는 EC2 한 대다. 왜 그렇게 정했는지는 [기술 아키텍처](architecture.md)에 있다. 2026-12-28에 이 문서대로 만들어 첫 배포를 했고, `dev` 머지로 자동 배포되는 것과 되돌리기도 실제 서버에서 확인했다. 주소는 <https://djozxahwq68c8.cloudfront.net>이다. 복구와 서버 다시 만들기는 실제 서버에서 아직 해 보지 않았다(복구는 `deploy/smoke.sh`가 매번 해 본다).
 
 ```mermaid
 flowchart LR
     U[사용자] -->|HTTPS| CF[CloudFront]
-    CF -->|HTTP + X-Origin-Key| WEB
+    CF -->|HTTP + X-Origin-Key| F
     subgraph EC2[EC2 t3.large]
+        F[front<br/>80번 포트] --> WEB
         WEB[web<br/>nginx, 화면 파일] -->|/api| S[server]
         S --> DB[(db)]
         S --> OS[(search)]
@@ -111,13 +112,13 @@ aws cloudformation describe-stacks --region $REGION --stack-name trendfit --quer
 
 ### 5. 첫 배포 뒤
 
-시연용 계정은 서버에서 만든다. EC2 콘솔에서 `trendfit`을 고르고 연결 → Session Manager로 들어간다.
+시연용 계정은 CloudShell에서 만든다. 비밀번호를 물어보고, 넣는 글자는 보이지 않는다.
 
 ```bash
-sudo docker exec -it trendfit-prod-server-1 python -m app.demo_accounts
+aws ssm start-session --region ap-northeast-2 --document-name AWS-StartInteractiveCommand --target $(aws ec2 describe-instances --region ap-northeast-2 --filters Name=tag:Name,Values=trendfit Name=instance-state-name,Values=running --query 'Reservations[0].Instances[0].InstanceId' --output text) --parameters command='sudo docker compose -p trendfit-prod exec server python -m app.demo_accounts'
 ```
 
-시연이 끝나면 뒤에 `reset`을 붙여 처음 상태로 되돌린다.
+시연이 끝나면 `app.demo_accounts` 뒤에 `reset`을 붙여 처음 상태로 되돌린다. 서버에 직접 들어가려면 EC2 콘솔에서 `trendfit`을 고르고 연결 → Session Manager를 쓴다.
 
 공개 라이선스 상품은 [README](../../README.md#실제-상품-넣기)의 순서를 따르되 원본을 `trendfit-prod_catalog` 볼륨에 넣는다. 상품을 추가하지 않아도 가상 입점사 상품 300개로 돌아간다.
 
@@ -141,10 +142,12 @@ sudo docker exec trendfit-prod-server-1 python -m app.catalog.marketplace --impo
 1. 이미지를 만들고 `deploy/smoke.sh`로 띄워 본다. 실패하면 서버를 건드리지 않는다.
 2. 이미지를 ECR에 올리고 Systems Manager로 서버에 커밋 번호를 보낸다.
 3. 서버가 이미지를 받고, DB를 백업하고, 새 이미지로 DB 변경을 한 번 적용한다. 실패하면 되돌려지고(한 묶음이라 반만 들어가지 않는다) 전 버전이 계속 돈다.
-4. 새 버전을 띄운다. 이때 몇 초 끊긴다. 화면, 서버, DB가 이어지는지 확인하고, 뜨지 않으면 전 버전을 다시 띄운다.
+4. 새 서버와 새 화면을 옛것 옆에 차례로 띄우고, 되는지 확인한 뒤 옛것을 끈다. 새것이 뜨지 않으면 새것만 지우고 옛것이 계속 돈다. 그래서 배포하는 동안 끊기지 않는다. 배치와 워커는 껐다 켠다.
 5. 밖에서 `DEPLOY_URL`로 화면과 상품 목록을 연다. 3~5 중 하나라도 실패하면 배포가 실패로 나온다.
 
 자세한 기록은 서버의 `/var/log/trendfit-deploy.log`에 있다. Actions 로그는 누구나 볼 수 있어서 짧은 결과만 내보낸다.
+
+끊기지 않는 것은 `deploy/smoke.sh`가 매번 확인한다(다시 배포하는 동안 계속 요청을 보내 하나라도 실패하면 실패다). 다만 `front`나 DB의 설정, 이미지를 바꾸는 배포와 `search/`를 바꾸는 배포(검색만)는 잠깐 끊긴다. 이 방식이 들어가기 전 버전으로 되돌릴 때도 끊긴다.
 
 DB 변경은 **전 버전도 돌 수 있게** 만든다. 적용한 뒤 새 버전이 뜨기 전까지, 그리고 되돌렸을 때 전 버전이 바뀐 DB를 쓴다. 칸을 지우거나 이름을 바꾸는 일은 쓰지 않게 고친 배포 다음으로 미룬다.
 
@@ -181,7 +184,7 @@ aws cloudformation deploy --region ap-northeast-2 --stack-name trendfit --templa
 
 ## 메모리
 
-2026-12-28에 배포용 구성을 로컬(arm64, Docker)에서 쟀다. 실제 서버(amd64)에서는 아직 재지 않았다. 상품 17,400개를 넣고 8명이 45초 동안 쉬지 않고 목록, 검색, 코디를 부르면서 배치를 새로 돌렸을 때, 컨테이너마다 가장 많이 쓴 값이다.
+2026-12-28에 배포용 구성을 로컬(arm64, Docker)에서 쟀다. 실제 서버에서는 첫 배포 직후(상품 300개, 쓰는 사람 없음) 시스템까지 합쳐 1.5GB를 썼다. 부하를 준 값은 아직 재지 않았다. 상품 17,400개를 넣고 8명이 45초 동안 쉬지 않고 목록, 검색, 코디를 부르면서 배치를 새로 돌렸을 때, 컨테이너마다 가장 많이 쓴 값이다.
 
 | 컨테이너 | 최고(MiB) |
 | --- | ---: |
