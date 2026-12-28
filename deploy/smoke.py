@@ -70,7 +70,10 @@ assert call("GET", quote(product["image_url"]))
 until("검색", search)
 
 api("GET", "/me", expect=401)
-api("POST", *(("/login", LOGIN) if AGAIN else ("/signup", LOGIN)), expect=200 if AGAIN else 201)
+if AGAIN:
+    api("POST", "/login", LOGIN)
+else:
+    api("POST", "/signup", LOGIN, expect=201)
 assert api("GET", "/me")["email"] == LOGIN["email"]
 if not AGAIN:
     api("PUT", "/me/wishlist/" + product["id"], expect=204)
@@ -82,7 +85,7 @@ if not AGAIN:
         api("POST", "/me/consents", agree, expect=204)
     body = {"height_cm": 170, "weight_kg": 60, "shoe_mm": 260}
     api("PUT", "/me/body-profile", body)
-    outfit = api("GET", "/outfits")["items"][0]["id"]
+    outfit = api("GET", "/outfits")[0]["id"]
     tryon = api("POST", "/tryons", {"outfit_id": outfit}, expect=201)["id"]
     image = until("입어 보기", lambda: api("GET", f"/tryons/{tryon}")["image"])
     assert call("GET", image["url"])

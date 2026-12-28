@@ -113,11 +113,14 @@ Resources:
             chmod +x $plugins/docker-compose
 
             # 디스크는 서버가 켜진 뒤에 붙는다. 이미 자료가 있으면 포맷하지 않는다
-            disk=/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${Serial}
-            until [ -b $disk ]; do sleep 2; done
-            if [ -z "$(lsblk -no FSTYPE $disk)" ]; then mkfs.xfs $disk; fi
+            disk=""
+            until [ -n "$disk" ]; do
+              sleep 2
+              disk=$(lsblk -dnpo NAME,SERIAL | awk '$2 == "${Serial}" {print $1}')
+            done
+            if [ -z "$(blkid -p -s TYPE -o value $disk)" ]; then mkfs.xfs -L trendfit $disk; fi
             mkdir -p /data
-            echo "$disk /data xfs defaults,nofail 0 2" >> /etc/fstab
+            echo "LABEL=trendfit /data xfs defaults,nofail 0 2" >> /etc/fstab
             mount /data
 
             # 메모리가 잠깐 넘칠 때 DB가 죽지 않게 한다
