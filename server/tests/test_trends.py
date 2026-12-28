@@ -386,3 +386,22 @@ def test_가상_입점사_상품에서_관련_상품이_나온다(
     assert all("레더" in p["name"] and "블루종" in p["name"] for p in found)
     # 상품 이름에서 찾는 말은 데이터랩에 묻지 않는다
     assert fake.asked[0]["keywordGroups"][0]["keywords"] == list(jacket.words)
+
+
+def test_후보에서_트렌드에_올라간_수까지_알려_준다(
+    session: Session, fake: FakeDatalab
+) -> None:
+    fake.answers = {"가죽자켓": risen(), "롱코트": flat()}
+    judged = batch.run(session, [COAT, JACKET])
+
+    assert batch.summary(session, 2, judged) == (
+        "트렌드 판정: 후보 2개 → 이번에 검색량으로 판정 2개"
+        " → 트렌드에 올라간 키워드 1개"
+    )
+
+    fake.answers = {}  # 못 받은 날에도 마지막 트렌드는 남는다
+    judged = batch.run(session, [COAT, JACKET])
+
+    assert batch.summary(session, 2, judged).endswith(
+        "판정 0개 → 트렌드에 올라간 키워드 1개"
+    )
