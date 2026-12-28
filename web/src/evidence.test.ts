@@ -29,6 +29,18 @@ test("칸을 바꾼 것은 버린 것과 함께 말하고, 헤어는 스타일 �
   expect(evidenceText({ ...swap, before: null })).toBe("단발을 골랐어요");
 });
 
+test("재킷에 맞춘 추천은 어느 재킷인지 말한다", () => {
+  expect(
+    evidenceText({
+      kind: "jacket",
+      slot: "outer",
+      after: "레더 블랙 블루종",
+      before: null,
+      attributes: [],
+    }),
+  ).toBe("저장한 레더 블랙 블루종에 맞춰 골랐어요");
+});
+
 test("취향은 고른 값과 버린 값을 나눠 말한다", () => {
   const navy = { attribute: "color", value: "navy" } as const;
   const wool = { attribute: "material", value: "wool" } as const;

@@ -145,7 +145,9 @@ function Remembered({ items }: { items: Memory["remembered"] }) {
   const shown = rows(
     found.slice(0, all ? undefined : FIRST),
     (item, forget) => {
-      const taste = tasteText(item);
+      // 재킷은 취향이 아니라 맞출 기준이라 상품 이름을 말한다
+      const jacket = item.kind === "jacket";
+      const taste = jacket ? item.after : tasteText(item);
       return (
         <li
           key={item.source}
@@ -156,7 +158,11 @@ function Remembered({ items }: { items: Memory["remembered"] }) {
               {slotLabels[item.slot]}
             </span>
             <strong className="break-keep">{taste}</strong>
-            <span className={note}>{evidenceText(item)}</span>
+            <span className={note}>
+              {jacket
+                ? "저장한 코디에서 남긴 옷이라, 어울리는 상의와 하의를 먼저 보여 드려요"
+                : evidenceText(item)}
+            </span>
           </div>
           <button
             type="button"

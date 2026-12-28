@@ -1636,7 +1636,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "view" | "wish" | "cart_add" | "purchase" | "swap";
+            kind: "view" | "wish" | "cart_add" | "purchase" | "swap" | "jacket";
             slot: components["schemas"]["Slot"];
             /** After */
             after: string;
@@ -1664,7 +1664,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "view" | "wish" | "cart_add" | "purchase" | "swap";
+            kind: "view" | "wish" | "cart_add" | "purchase" | "swap" | "jacket";
             slot: components["schemas"]["Slot"];
             /** After */
             after: string;

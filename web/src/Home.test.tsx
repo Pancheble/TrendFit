@@ -120,6 +120,26 @@ test("추천마다 근거를 말하고, 근거가 없으면 인기 덕분이라�
   ).toBeTruthy();
 });
 
+test("재킷에 맞춘 추천은 어느 재킷인지 먼저 말한다", async () => {
+  const home = homeOf(true);
+  home.tabs[0]!.items[0]!.reasons.unshift({
+    source: "jacket:1",
+    kind: "jacket",
+    slot: "outer",
+    after: "레더 블랙 블루종",
+    before: null,
+    attributes: [],
+  });
+  open(() => Response.json(home));
+
+  const said = await screen.findByText(
+    "저장한 레더 블랙 블루종에 맞춰 골랐어요",
+  );
+  expect(said.nextElementSibling!.textContent).toBe(
+    "색·핏이 같은 남색 바지를 찜했어요",
+  );
+});
+
 test("메이크업 탭을 누르면 화장품만 보이고 위쪽은 그대로다", async () => {
   open(() => Response.json(homeOf(true)));
   fireEvent.click(await screen.findByRole("button", { name: "메이크업" }));
