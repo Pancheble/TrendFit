@@ -1,6 +1,6 @@
 """동의, 신체 정보, 내 사진과 가상 얼굴. 시험용 사진은 여기서 만든 단색 그림이다."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from io import BytesIO
 from uuid import UUID
 
@@ -308,9 +308,7 @@ def test_지운_사진의_작업은_사진_없이_그리지_않는다(
 
 def age(session: Session, days: float) -> None:
     session.rollback()
-    session.execute(
-        update(Photo).values(created_at=datetime.now(UTC) - timedelta(days=days))
-    )
+    session.execute(update(Photo).values(created_at=func.now() - timedelta(days=days)))
     session.commit()
 
 
