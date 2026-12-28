@@ -1,0 +1,202 @@
+// 대화로 부른 상품과 코디를 순위가 붙은 넓은 행으로 보여 준다. 근거는 서버가 준 값만 쓰고 점수는 없다
+import { Link } from "react-router";
+import type { Chat, ComposedOutfit, Conditions, Product } from "./api/client";
+import { PinItem } from "./Compose";
+import { unpriced, won } from "./LookCart";
+import { Cover } from "./Outfits";
+import { choices } from "./Search";
+import { HeartButton } from "./wish";
+
+// 코디의 부위가 아닌 상품에는 맞출 수 없다
+const notWorn = ["hat", "skincare", "haircare"];
+const chip = "rounded-full border px-3 py-1 text-[13px] break-keep";
+const asked = `${chip} border-neutral-900 font-bold`;
+const plain = `${chip} border-neutral-200 text-neutral-600`;
+const row =
+  "relative grid gap-x-6 gap-y-3 border-b border-neutral-200 py-5 first:border-t";
+
+function Rank({ rank }: { rank: number }) {
+  return (
+    <span className="pointer-events-none absolute top-2 left-0 z-[1] rounded-md bg-neutral-900 px-2 py-1 text-sm font-bold text-white tabular-nums">
+      {rank}위
+    </span>
+  );
+}
+
+/** 상품이 가진 속성. 말한 조건과 같은 것을 앞에 두고 진하게 표시한다 */
+function evidence(product: Product, conditions: Conditions) {
+  const { category, color, fit, pattern, length, materials, moods } =
+    product.attributes;
+  const has: [keyof typeof choices, string[]][] = [
+    ["categories", [category]],
+    ["colors", color ? [color.name] : []],
+    ["fits", fit ? [fit] : []],
+    ["patterns", pattern ? [pattern] : []],
+    ["lengths", length ? [length] : []],
+    ["materials", materials ?? []],
+    ["moods", moods ?? []],
+  ];
+  const chips = has.flatMap(([name, values]) => {
+    const labels: Record<string, string> = choices[name][1];
+    const wanted: string[] = conditions[name];
+    return values.map((value) => ({
+      label: labels[value] ?? value,
+      // 종류(니트, 바지)를 말했으면 서버가 그 부위의 상품만 남긴다
+      match:
+        wanted.includes(value) ||
+        (name === "categories" && conditions.kinds.length > 0),
+    }));
+  });
+  const { min_price, max_price } = conditions;
+  if (min_price !== null)
+    chips.push({ label: `${won(min_price)} 이상`, match: true });
+  if (max_price !== null)
+    chips.push({ label: `${won(max_price)} 이하`, match: true });
+  return chips.sort((a, b) => Number(b.match) - Number(a.match));
+}
+
+export function ProductRows({
+  products,
+  conditions,
+  busy,
+  onPick,
+}: {
+  products: NonNullable<Chat["products"]>["items"];
+  conditions: Conditions;
+  busy: boolean;
+  onPick: (id: string) => void;
+}) {
+  return (
+    <ol aria-label="찾은 상품">
+      {products.map((product, i) => {
+        const { id, name, brand, price, list_price, stock } = product;
+        const clicked = { from: "chat", position: i + 1 };
+        return (
+          <li
+            key={id}
+            className={`${row} grid-cols-[7rem_minmax(0,1fr)] md:grid-cols-[11rem_minmax(0,1fr)_11rem]`}
+          >
+            <Rank rank={i + 1} />
+            <Link
+              to={`/products/${id}`}
+              state={clicked}
+              tabIndex={-1}
+              aria-hidden="true"
+              className="row-span-2 block aspect-[5/6] self-start overflow-hidden bg-[#e6e9ee] md:row-span-1"
+            >
+              {product.image_url && (
+                <img
+                  src={product.image_url}
+                  alt=""
+                  loading="lazy"
+                  className="size-full object-cover"
+                />
+              )}
+            </Link>
+            <div className="flex min-w-0 flex-col items-start gap-2 md:self-center">
+              {brand && <p className="text-[13px] font-bold">{brand}</p>}
+              <h2 className="text-base break-keep [overflow-wrap:anywhere] md:text-lg">
+                <Link to={`/products/${id}`} state={clicked}>
+                  {name}
+                </Link>
+              </h2>
+              <ul aria-label="추천 근거" className="flex flex-wrap gap-1.5">
+                {evidence(product, conditions).map(({ label, match }) => (
+                  <li key={label} className={match ? asked : plain}>
+                    {label}
+                    {match && <span className="sr-only"> (말한 조건)</span>}
+                  </li>
+                ))}
+              </ul>
+              {!notWorn.includes(product.attributes.category) && (
+                <button
+                  type="button"
+                  aria-label={`${name} 이 상품으로 코디`}
+                  className="h-11 rounded-lg border border-neutral-300 px-4 text-sm font-semibold disabled:text-neutral-400"
+                  disabled={busy}
+                  onClick={() => onPick(id)}
+                >
+                  이 상품으로 코디
+                </button>
+              )}
+            </div>
+            <div className="col-start-2 flex items-start justify-between gap-2 md:col-start-3 md:flex-col md:items-end md:justify-center">
+              <div className="flex flex-col gap-1 md:items-end">
+                <p className="text-[13px] text-neutral-500">상품 속성 기준</p>
+                <p className="text-lg font-bold tabular-nums">{won(price)}</p>
+                {list_price !== null &&
+                  price !== null &&
+                  list_price > price && (
+                    <s className="text-xs text-neutral-500">
+                      {won(list_price)}
+                    </s>
+                  )}
+                {price !== null && stock === 0 && (
+                  <p className="text-xs font-semibold text-neutral-600">품절</p>
+                )}
+              </div>
+              <HeartButton id={id} name={name} className="size-11 flex-none" />
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function LookRows({
+  looks,
+  pinned,
+  busy,
+  onKeep,
+}: {
+  looks: ComposedOutfit[];
+  pinned: string[];
+  busy: boolean;
+  onKeep: (id: string) => void;
+}) {
+  return (
+    <ol aria-label="부른 코디">
+      {looks.map((look, i) => (
+        <li
+          key={look.items.map((item) => item.id).join()}
+          aria-label={`${i + 1}위 코디`}
+          className={`${row} md:grid-cols-[11rem_minmax(0,1fr)_11rem]`}
+        >
+          <Rank rank={i + 1} />
+          <div className="w-40 self-start md:w-full">
+            <Cover outfit={look} />
+          </div>
+          <ul className="flex min-w-0 flex-col gap-4">
+            {look.items.map((product) => (
+              <PinItem
+                key={product.id}
+                product={product}
+                on={pinned.includes(product.id)}
+                disabled={busy}
+                onKeep={() => onKeep(product.id)}
+              >
+                {product.trend && (
+                  <p className={plain}>요즘 유행: {product.trend}</p>
+                )}
+              </PinItem>
+            ))}
+          </ul>
+          <div className="flex flex-col gap-1 md:items-end md:self-center">
+            <p className="text-[13px] break-keep text-neutral-500">
+              색 조화·취향·인기 기준
+            </p>
+            <p className="text-lg tabular-nums">
+              총액 <strong>{won(look.total)}</strong>
+            </p>
+            <p className="text-xs text-neutral-600 tabular-nums">
+              {unpriced(look.items).replace(" · ", "")}
+              {look.available_total < look.total &&
+                ` 품절 빼고 ${won(look.available_total)}`}
+            </p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
