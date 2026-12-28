@@ -28,12 +28,12 @@ from statistics import fmean
 from typing import NamedTuple
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.catalog.models import Product, ProductSize
 from app.contract import Attributes, Category, Color, ProductKind
-from app.reco import preference
+from app.reco import preference, ranking
 from app.reco.models import Ranking, RankingRun, SlotPreference
 from app.reco.preference import features
 
@@ -335,17 +335,12 @@ def load_items(
 ) -> list[tuple[Item, bool]]:
     """그 부위의 상품과, 지금 살 수 있는지. 가격 정보가 없으면 살 수 없다."""
     category = Product.attributes["category"].astext
-    points = func.coalesce(Ranking.score, 0)
-    of_part = {"partition_by": category}
     rows = session.execute(
         select(
             Product.id,
             Product.price,
             Product.attributes,
-            # 같은 부위에서 랭킹 점수가 자기보다 낮은 상품의 비율
-            (func.rank().over(order_by=points, **of_part) - 1)
-            * 1.0
-            / func.count().over(**of_part),
+            Ranking.score,
             Product.sizes.any(ProductSize.stock > 0),
         )
         .outerjoin(Ranking, Ranking.product_id == Product.id)
@@ -353,6 +348,11 @@ def load_items(
             Product.kind != ProductKind.SYNTHETIC,
             category.in_([part.value for part in parts]),
         )
+    ).all()
+    popular = ranking.popularity(
+        (product_id, attributes.category, points)
+        for product_id, _, attributes, points, _ in rows
+        if points is not None
     )
     taste = taste_reader(session, user_id)
     return [
@@ -362,12 +362,12 @@ def load_items(
                 attributes.category,
                 price or 0,
                 tone_of(attributes.color),
-                taste(attributes, float(popular)),
+                taste(attributes, popular.get(product_id, 0.0)),
                 priced=price is not None,
             ),
             in_stock and price is not None,
         )
-        for product_id, price, attributes, popular, in_stock in rows
+        for product_id, price, attributes, _, in_stock in rows
     ]
 
 
