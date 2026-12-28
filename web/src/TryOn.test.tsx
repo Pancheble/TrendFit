@@ -17,6 +17,7 @@ const slot = (
   slot: name,
   product: null,
   hair: null,
+  mine: null,
   locked,
 });
 
@@ -79,6 +80,7 @@ test("한 칸을 바꾸고, 이번만으로 고른다", async () => {
         slot: "hair",
         product: null,
         hair: "bob",
+        mine: null,
         job_id: "j",
         status: "done",
         image: { url: "/after", sample: true },
@@ -114,6 +116,7 @@ test("실패하면 전 이미지가 그대로 보인다", async () => {
         slot: "hair",
         product: null,
         hair: "bob",
+        mine: null,
         job_id: "j",
         status: "failed",
         image: null,

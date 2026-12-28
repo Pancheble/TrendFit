@@ -5,11 +5,15 @@ import { fetchMe } from "./Account";
 import {
   api,
   type Choice,
+  type Clothing,
+  type Person,
   type Product,
   type SwapIn,
   type Tryon,
+  type TryonSetup,
 } from "./api/client";
 import { hairLabels, slotLabels } from "./labels";
+import { clothingName, Lens } from "./Lens";
 import { AddLook, SizeSelect, unpriced, useLookCart, won } from "./LookCart";
 import { BodyForm, consentOf, PersonPicker, useSetup } from "./TryOnPerson";
 import { HeartButton } from "./wish";
@@ -18,7 +22,7 @@ type SlotName = SwapIn["slot"];
 // 지금 칸의 상품에는 사이즈가 있고 바꾼 뒤에는 없다. 둘에 다 있는 것만 본다
 type Wearing = Pick<
   NonNullable<Tryon["candidate"]>,
-  "slot" | "product" | "hair"
+  "slot" | "product" | "hair" | "mine"
 >;
 
 const swappable: SlotName[] = ["bottom", "hair", "lip"];
@@ -140,7 +144,13 @@ export function TryOn() {
           <>
             <PersonPicker setup={setup.data} queryKey={queryKey} id={id} />
             {setup.data.person && (
-              <Room key={id} tryon={tryon.data} queryKey={queryKey} />
+              <Room
+                key={id}
+                tryon={tryon.data}
+                queryKey={queryKey}
+                setup={setup.data}
+                person={setup.data.person}
+              />
             )}
           </>
         )
@@ -153,6 +163,8 @@ export function TryOn() {
 
 type Change =
   | { kind: "swap"; slot: SlotName; value: string }
+  | { kind: "wear"; clothingId: string }
+  | { kind: "redraw" }
   | { kind: "lock"; slots: Tryon["slots"][number]["slot"][] }
   | { kind: "decide"; jobId: string; choice: Choice };
 
@@ -162,7 +174,17 @@ const thanks: Record<Choice, string> = {
   awkward: "전 모습으로 되돌렸어요. 취향에는 넣지 않아요",
 };
 
-function Room({ tryon, queryKey }: { tryon: Tryon; queryKey: unknown[] }) {
+function Room({
+  tryon,
+  queryKey,
+  setup,
+  person,
+}: {
+  tryon: Tryon;
+  queryKey: unknown[];
+  setup: TryonSetup;
+  person: Person;
+}) {
   const client = useQueryClient();
   const [slot, setSlot] = useState<SlotName>("bottom");
   const { candidate } = tryon;
@@ -191,15 +213,31 @@ function Room({ tryon, queryKey }: { tryon: Tryon; queryKey: unknown[] }) {
                 value: to.value,
               },
             })
-          : to.kind === "lock"
-            ? await api.PUT("/api/tryons/{tryon_id}/locks", {
+          : to.kind === "wear"
+            ? await api.POST("/api/tryons/{tryon_id}/clothes", {
                 params: { path },
-                body: { slots: to.slots },
+                body: {
+                  job_id: crypto.randomUUID(),
+                  clothing_id: to.clothingId,
+                },
               })
-            : await api.POST("/api/tryons/{tryon_id}/swaps/{job_id}/decision", {
-                params: { path: { ...path, job_id: to.jobId } },
-                body: { choice: to.choice },
-              });
+            : to.kind === "redraw"
+              ? await api.PUT("/api/tryons/{tryon_id}/person", {
+                  params: { path },
+                  body: { person },
+                })
+              : to.kind === "lock"
+                ? await api.PUT("/api/tryons/{tryon_id}/locks", {
+                    params: { path },
+                    body: { slots: to.slots },
+                  })
+                : await api.POST(
+                    "/api/tryons/{tryon_id}/swaps/{job_id}/decision",
+                    {
+                      params: { path: { ...path, job_id: to.jobId } },
+                      body: { choice: to.choice },
+                    },
+                  );
       if (!data) throw reason(error, "바꾸지 못했어요. 다시 해 주세요");
       return data;
     },
@@ -216,6 +254,9 @@ function Room({ tryon, queryKey }: { tryon: Tryon; queryKey: unknown[] }) {
   const locked = tryon.slots.filter((s) => s.locked).map((s) => s.slot);
   const now = tryon.slots.find((s) => s.slot === slot);
   const valueOf = (w: Wearing | null | undefined) => w?.product?.id ?? w?.hair;
+  const mine = tryon.slots.flatMap((s) => (s.mine ? [s.mine.id] : []));
+  const wear = (it: Clothing) =>
+    change.mutate({ kind: "wear", clothingId: it.id });
   const done = change.isSuccess && change.variables.kind === "decide";
 
   return (
@@ -257,11 +298,13 @@ function Room({ tryon, queryKey }: { tryon: Tryon; queryKey: unknown[] }) {
             className={outline}
             disabled={busy}
             onClick={() =>
-              change.mutate({
-                kind: "swap",
-                slot: candidate.slot as SlotName,
-                value: valueOf(candidate) ?? "",
-              })
+              candidate.mine
+                ? wear(candidate.mine)
+                : change.mutate({
+                    kind: "swap",
+                    slot: candidate.slot as SlotName,
+                    value: valueOf(candidate) ?? "",
+                  })
             }
           >
             다시 만들기
@@ -277,7 +320,9 @@ function Room({ tryon, queryKey }: { tryon: Tryon; queryKey: unknown[] }) {
               {slotLabels[candidate.slot]} 어때요?
             </h2>
             <p className="text-sm text-neutral-600">
-              남기면 {slotLabels[candidate.slot]} 취향으로만 기억해요
+              {candidate.mine
+                ? "내 옷은 취향으로 기억하지 않고, 결제할 때 빠져요"
+                : `남기면 ${slotLabels[candidate.slot]} 취향으로만 기억해요`}
             </p>
             {(
               [
@@ -285,27 +330,30 @@ function Room({ tryon, queryKey }: { tryon: Tryon; queryKey: unknown[] }) {
                 ["only_this_time", "이번만"],
                 ["awkward", "편집이 어색해요"],
               ] as const
-            ).map(([choice, name]) => (
-              <button
-                key={choice}
-                type="button"
-                className={
-                  choice === "keep"
-                    ? "h-13 rounded-lg bg-neutral-900 px-4 font-bold text-white disabled:bg-neutral-400"
-                    : outline
-                }
-                disabled={busy}
-                onClick={() =>
-                  change.mutate({
-                    kind: "decide",
-                    jobId: candidate.job_id,
-                    choice,
-                  })
-                }
-              >
-                {name}
-              </button>
-            ))}
+            )
+              // 내 옷은 취향으로 배우지 않아서 "이번만"이 따로 없다
+              .filter(([c]) => !candidate.mine || c !== "only_this_time")
+              .map(([choice, name]) => (
+                <button
+                  key={choice}
+                  type="button"
+                  className={
+                    choice === "keep"
+                      ? "h-13 rounded-lg bg-neutral-900 px-4 font-bold text-white disabled:bg-neutral-400"
+                      : outline
+                  }
+                  disabled={busy}
+                  onClick={() =>
+                    change.mutate({
+                      kind: "decide",
+                      jobId: candidate.job_id,
+                      choice,
+                    })
+                  }
+                >
+                  {name}
+                </button>
+              ))}
           </div>
         )}
         {change.isError && (
@@ -324,6 +372,19 @@ function Room({ tryon, queryKey }: { tryon: Tryon; queryKey: unknown[] }) {
         aria-label="바꿀 칸"
         className="flex min-w-0 flex-col gap-3 md:row-span-2"
       >
+        <Lens
+          setup={setup}
+          worn={mine}
+          locked={locked}
+          disabled={busy}
+          onWear={wear}
+          onRemoved={(id) =>
+            // 입고 있던 옷을 지우면 그 이미지도 지워져서 빈 칸으로 다시 그린다
+            mine.includes(id)
+              ? change.mutate({ kind: "redraw" })
+              : void client.invalidateQueries({ queryKey: ["tryon"] })
+          }
+        />
         <div className="flex border-b border-neutral-200">
           {swappable.map((name) => (
             <button
@@ -381,6 +442,7 @@ function Room({ tryon, queryKey }: { tryon: Tryon; queryKey: unknown[] }) {
           <p className="text-[15px] text-neutral-600 tabular-nums">
             총액 <strong>{won(tryon.total)}</strong>
             {unpriced(cart.items)}
+            {mine.length > 0 && ` · 내 옷 ${mine.length}벌 빼고`}
             {cart.soldOut.some((p) => p.stock === 0 && p.price !== null) &&
               ` · 품절 빼고 ${won(tryon.available_total)}`}
           </p>
@@ -451,13 +513,13 @@ function Row({
   disabled: boolean;
   onLock: () => void;
 }) {
-  const { product, hair } = worn;
+  const { product, hair, mine } = worn;
   const name = slotLabels[worn.slot];
   return (
     <li className="flex items-center gap-3 border-t border-neutral-200 py-2.5">
-      {product && (
+      {(product || mine) && (
         <img
-          src={product.image_url ?? undefined}
+          src={mine?.photo_url ?? product?.image_url ?? undefined}
           alt=""
           className="h-18 w-15 flex-none rounded-md bg-[#e6e9ee] object-cover"
         />
@@ -473,7 +535,11 @@ function Row({
           </Link>
         ) : (
           <p className="text-sm text-neutral-600">
-            {hair ? hairLabels[hair] : "아직 안 골랐어요"}
+            {hair
+              ? hairLabels[hair]
+              : mine
+                ? `내 옷 · ${clothingName(mine)}`
+                : "아직 안 골랐어요"}
           </p>
         )}
         {product && (

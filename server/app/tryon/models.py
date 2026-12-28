@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, LargeBinary, String, func
+from sqlalchemy import DateTime, ForeignKey, LargeBinary, String, false, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -58,6 +58,26 @@ class Photo(Base):
     )
 
 
+class Clothing(Base):
+    """렌즈로 넣은 내 옷 한 벌. 가진 옷이지만 상품이 아니라서 상품 표에 넣지 않는다.
+
+    사진의 암호화, 보관 기간, 삭제는 내 사진과 같은 함수(storage.py)로 한다.
+    """
+
+    __tablename__ = "clothes"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    slot: Mapped[str]  # 옷의 종류. 들어갈 칸과 같다
+    color: Mapped[str | None]  # 모르면 null
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+
+
 class Tryon(Base):
     """입어 보기 한 번. slots와 image_job_id가 "지금" 모습이다.
 
@@ -72,7 +92,7 @@ class Tryon(Base):
     outfit_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("outfits.id", ondelete="SET NULL")
     )
-    # 칸 → 상품 ID나 헤어 스타일. 비어 있는 칸은 넣지 않는다
+    # 칸 → 상품 ID, 내 옷 ID, 헤어 스타일. 비어 있는 칸은 넣지 않는다
     slots: Mapped[dict[str, str]] = mapped_column(JSONB)
     locked: Mapped[list[str]] = mapped_column(JSONB, default=list)  # 고정한 칸
     # 두 표가 서로를 가리키게 되어 외래 키는 걸지 않는다
@@ -97,14 +117,15 @@ class TryonJob(Base):
     )
     attempts: Mapped[int] = mapped_column(default=0)
     lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # 사진으로 그리는 작업이면 photo_id가 있고 image는 암호화돼 있다.
-    # 원본을 지우면 이 줄도 함께 지워진다
+    # 사진으로 그리는 작업이면 photo_id가 있다. 원본을 지우면 이 줄도 함께 지워진다
     photo_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("photos.id", ondelete="CASCADE"), index=True
     )
     face: Mapped[Person | None] = mapped_column(String)  # 가상 얼굴
     # ponytail: 결과를 DB에 둔다. 비공개 S3가 생기면(#34) storage.py에서 키만 남긴다
     image: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    # 내 사진이나 내 옷으로 그려서 image를 암호화했다
+    sealed: Mapped[bool] = mapped_column(default=False, server_default=false())
     media_type: Mapped[str | None]
     sample: Mapped[bool | None]  # 진짜 편집이 아니라 예시 그림이다
     choice: Mapped[Choice | None] = mapped_column(String)

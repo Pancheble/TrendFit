@@ -1,4 +1,4 @@
-"""30일이 지난 사진과 그 결과를 지운다: `python -m app.tryon.cleanup`
+"""30일이 지난 내 사진과 내 옷, 그 결과를 지운다: `python -m app.tryon.cleanup`
 
 compose.yaml이 1시간마다 부른다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 부른다.
 """

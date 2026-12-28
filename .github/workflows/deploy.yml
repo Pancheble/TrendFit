@@ -1,0 +1,98 @@
+# dev에 머지하면 배포한다. 절차와 되돌리기는 docs/tech/deploy.md에 있다.
+# 저장소 변수 DEPLOY_URL이 없으면(AWS를 아직 안 만들었으면) 배포를 건너뛴다.
+name: deploy
+
+on:
+  push:
+    branches: [dev]
+  # PR에서는 배포하지 않는다. 배포에 쓰는 것이 바뀌면 이미지가 되는지만 본다
+  pull_request:
+    paths:
+      - deploy/**
+      - search/**
+      - server/Dockerfile
+      - server/.dockerignore
+      - server/batch.sh
+      - server/uv.lock
+      - server/migrations/**
+      - web/Dockerfile
+      - web/nginx.conf.template
+      - web/package-lock.json
+      - .github/workflows/deploy.yml
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 되돌릴 커밋(40자). 비우면 dev의 맨 끝을 배포한다
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest # amd64. 서버와 같다
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: deploy/smoke.sh
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && vars.DEPLOY_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # 한 번에 하나만. 돌던 배포는 끊지 않는다
+    concurrency:
+      group: deploy
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE: trendfit
+      ROLLBACK_TO: ${{ inputs.version }}
+      DEPLOY_URL: ${{ vars.DEPLOY_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - if: env.ROLLBACK_TO == ''
+        run: deploy/smoke.sh
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-region: ap-northeast-2
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE }}
+          mask-aws-account-id: true
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+        if: env.ROLLBACK_TO == ''
+      - name: 이미지 올리기
+        if: env.ROLLBACK_TO == ''
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          for tag in "server-$GITHUB_SHA" "web-$GITHUB_SHA" "search-$(git rev-parse HEAD:search)"; do
+            docker tag "$IMAGE:$tag" "$REGISTRY/trendfit:$tag"
+            docker push -q "$REGISTRY/trendfit:$tag"
+          done
+      - name: 서버에 배포
+        run: |
+          mode=deploy
+          if [ -n "$ROLLBACK_TO" ]; then mode=rollback; fi
+          id=$(aws ssm send-command --document-name trendfit-deploy \
+            --targets Key=tag:Name,Values=trendfit \
+            --parameters "Version=${ROLLBACK_TO:-$GITHUB_SHA},Mode=$mode" \
+            --query Command.CommandId --output text)
+          status=None
+          for _ in $(seq 160); do
+            sleep 10
+            status=$(aws ssm list-command-invocations --command-id "$id" \
+              --query 'CommandInvocations[0].Status' --output text)
+            case $status in None | Pending | InProgress | Delayed) ;; *) break ;; esac
+          done
+          aws ssm list-command-invocations --command-id "$id" --details \
+            --query 'CommandInvocations[0].CommandPlugins[0].Output' --output text
+          echo "결과: $status"
+          test "$status" = Success
+      - name: 밖에서 확인
+        run: |
+          for path in / /products /api/products; do
+            curl -fsS --retry 5 --retry-all-errors --max-time 20 -o /dev/null -w "%{http_code} $path\n" "$DEPLOY_URL$path"
+          done

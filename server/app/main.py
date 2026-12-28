@@ -16,6 +16,7 @@ from app.reco.router import router as reco_router
 from app.search.router import router as search_router
 from app.shop.router import router as shop_router
 from app.trend.router import router as trend_router
+from app.tryon.clothes import router as clothes_router
 from app.tryon.person import router as person_router
 from app.tryon.router import router as tryon_router
 
@@ -30,6 +31,7 @@ app.include_router(outfit_router, prefix="/api")
 app.include_router(reco_router, prefix="/api")
 app.include_router(tryon_router, prefix="/api")
 app.include_router(person_router, prefix="/api")
+app.include_router(clothes_router, prefix="/api")
 app.include_router(trend_router, prefix="/api")
 app.include_router(cosmetics_router, prefix="/api")
 # 직접 그린 가상 얼굴
