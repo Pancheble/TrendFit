@@ -41,6 +41,46 @@ def test_조회는_로그인한_회원만_하루에_한_번_남는다(
     assert actions(session) == [("view", SHIRT, {}), ("view", COAT, {})]
 
 
+def test_조회는_누른_화면과_순서를_남기고_화면마다_한_번이다(session: Session) -> None:
+    me = member("a@example.com")
+    url = f"/api/products/{SHIRT}"
+    for query in ("?from=home&position=3", "?from=home&position=5", "?from=search"):
+        assert me.get(url + query).status_code == 200
+
+    assert [detail for _, _, detail in actions(session)] == [
+        {"from": "home", "position": 3},
+        {"from": "search"},
+    ]
+    assert me.get(url + "?from=nowhere").status_code == 422
+    assert me.get(url + "?from=home&position=0").status_code == 422
+
+
+def test_버린_상품이_품절이면_서버가_확인해_남긴다(
+    session: Session, user: User
+) -> None:
+    def swap(before: UUID) -> dict[str, Any]:
+        one = Swap(
+            swap_id=uuid4(),
+            slot=Slot.TOP,
+            before=str(before),
+            after=str(COAT),
+            kept={},
+            elapsed_ms=1_200,
+        )
+        record_swap(session, user.id, one)
+        session.commit()
+        return actions(session)[-1][2]
+
+    saved = swap(SHIRT)
+    assert saved["elapsed_ms"] == 1_200
+    assert "before_sold_out" not in saved
+
+    for size in session.get_one(Product, SHIRT).sizes:
+        size.stock = 0
+    session.commit()
+    assert swap(SHIRT)["before_sold_out"] is True
+
+
 def test_찜과_장바구니는_실제로_바뀐_것만_남는다(session: Session) -> None:
     me = member("a@example.com")
     url = f"/api/me/cart/{SHIRT}?size=M"

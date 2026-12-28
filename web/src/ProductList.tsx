@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { api, type ListQuery, type Product } from "./api/client";
+import { api, type Clicked, type ListQuery, type Product } from "./api/client";
 import { categoryLabels, colorLabels, pageLabels } from "./labels";
 import { won } from "./LookCart";
 import { HeartButton } from "./wish";
@@ -309,8 +309,12 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
           </div>
         )}
         <ul className="-mx-4 grid grid-cols-2 gap-x-0.5 gap-y-6 md:mx-0 md:grid-cols-3 md:gap-y-7">
-          {items?.map((product) => (
-            <ProductCard key={product.id} product={product} />
+          {items?.map((product, i) => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              clicked={{ from: "list", position: i + 1 }}
+            />
           ))}
         </ul>
         {products.hasNextPage && (
@@ -389,12 +393,14 @@ const badge =
 
 export function ProductCard({
   product,
+  clicked,
   rank,
   className = "",
   imageClassName = "aspect-[5/6]",
   children,
 }: {
   product: Product;
+  clicked: Clicked;
   rank?: number;
   className?: string;
   imageClassName?: string;
@@ -420,7 +426,11 @@ export function ProductCard({
         name={product.name}
         className="absolute top-0 right-0 z-[1] size-11"
       />
-      <Link to={`/products/${product.id}`} className="block hover:opacity-80">
+      <Link
+        to={`/products/${product.id}`}
+        state={clicked}
+        className="block hover:opacity-80"
+      >
         <div className={`overflow-hidden bg-[#e6e9ee] ${imageClassName}`}>
           {product.image_url && (
             <img

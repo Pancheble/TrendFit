@@ -241,6 +241,8 @@ def evidence(
         if (user_id, detail["swap_id"]) in not_taste or not kept(user_id, swap, at):
             continue
         slot, before = detail["slot"], detail["before"]
+        # 품절이라 바꾼 것일 수 있어 버린 쪽을 싫어한 것으로 세지 않는다
+        sold_out = detail.get("before_sold_out", False)
         source = Source(swap, ActionKind.SWAP, at, detail["after"], before)
         old = None if before is None else worn(slot, before)
         weight = settings.swap_strength * decay(at, today, settings.half_life_days)
@@ -249,7 +251,10 @@ def evidence(
             gone = frozenset[str]() if old is None else old.get(attribute)
             if gone is None or gone == new:
                 continue
-            found = Evidence(weight, new - gone, gone - new, source)
+            dropped = frozenset[str]() if sold_out else gone - new
+            if not (new - gone or dropped):
+                continue
+            found = Evidence(weight, new - gone, dropped, source)
             yield user_id, slot, attribute, found
 
 

@@ -162,6 +162,21 @@ def test_한_칸만_바뀌고_남기면_전과_후와_남은_칸이_기록된다
     assert decide(me, url, candidate["job_id"], "awkward").status_code == 409
 
 
+def test_고를_때까지_걸린_시간은_고른_뒤에_행동에_남는다(
+    me: TestClient, session: Session
+) -> None:
+    url = start(me)
+    body = {"job_id": str(uuid4()), "slot": "bottom", "value": str(SKIRT)}
+    assert me.post(f"{url}/swaps", json={**body, "elapsed_ms": -1}).status_code == 422
+    assert (
+        me.post(f"{url}/swaps", json={**body, "elapsed_ms": 4_200}).status_code == 202
+    )
+    work()
+    decide(me, url, body["job_id"], "keep")
+
+    assert actions(session)[0][1]["elapsed_ms"] == 4_200
+
+
 def test_이번만과_어색해요(me: TestClient, session: Session) -> None:
     url = start(me)
     hair = swap(me, url, "bob", "hair").json()["candidate"]["job_id"]

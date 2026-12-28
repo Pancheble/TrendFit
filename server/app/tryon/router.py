@@ -5,7 +5,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, undefer
 
@@ -56,6 +56,9 @@ class SwapIn(BaseModel):
     job_id: UUID  # 화면이 만든다. 같은 요청이 다시 와도 작업은 하나다
     slot: Swappable
     value: str  # 상품 ID나 헤어 스타일
+    # 그 칸을 본 뒤 고르기까지. 화면이 보이는 동안만 잰다. 5분을 넘으면 자리를 비운
+    # 것으로 보고 보내지 않는다(web/src/TryOn.tsx)
+    elapsed_ms: int | None = Field(None, ge=0, le=300_000)
 
 
 class Wear(BaseModel):
@@ -292,6 +295,7 @@ def swap(
         body.slot,
         body.value,
         lambda: fits(session, body.slot, body.value),
+        body.elapsed_ms,
     )
 
 
@@ -316,6 +320,7 @@ def request_swap(
     slot: Slot,
     value: str,
     allowed: Callable[[], bool],
+    elapsed_ms: int | None = None,
 ) -> TryonOut:
     before = session.get(TryonJob, job_id)
     if before:
@@ -329,6 +334,16 @@ def request_swap(
         raise HTTPException(404, "이 칸에 넣을 수 없어요")
     if tryon.slots.get(slot) == value:
         raise HTTPException(409, "지금 고른 것과 같아요")
+    failed = tryon.candidate_job_id and session.get(TryonJob, tryon.candidate_job_id)
+    # 만들지 못한 것을 다시 부탁하면 처음 고를 때 잰 시간을 잇는다
+    if (
+        elapsed_ms is None
+        and failed
+        and failed.status == JobStatus.FAILED
+        and failed.slot == slot
+        and failed.slots.get(slot) == value
+    ):
+        elapsed_ms = failed.elapsed_ms
     drop_candidate(session, tryon)
     enqueue(
         session,
@@ -338,6 +353,7 @@ def request_swap(
             tryon_id=tryon.id,
             slot=slot,
             slots={**tryon.slots, slot: value},
+            elapsed_ms=elapsed_ms,
         ),
     )
     tryon.candidate_job_id = job_id
@@ -420,6 +436,7 @@ def decide(
                 before=tryon.slots.get(slot),
                 after=job.slots[slot],
                 kept={Slot(s): v for s, v in tryon.slots.items() if s != slot},
+                elapsed_ms=job.elapsed_ms,
             ),
         )
         mark = NOT_TASTE.get(body.choice)

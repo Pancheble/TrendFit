@@ -265,6 +265,7 @@ function Look({ outfit }: { outfit: Outfit }) {
                 </p>
                 <Link
                   to={`/products/${product.id}`}
+                  state={{ from: "outfit" }}
                   className="max-w-full truncate text-sm text-neutral-700"
                 >
                   {product.name}

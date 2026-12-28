@@ -85,6 +85,7 @@ export function Ranking() {
             <ProductCard
               key={product.id}
               product={product}
+              clicked={{ from: "ranking", position: i + 1 }}
               rank={i + 1}
               // 1위는 모바일에서 한 줄, 3위까지는 데스크톱에서 크게
               className={i === 0 ? "col-span-2" : i < 3 ? "md:col-span-2" : ""}
