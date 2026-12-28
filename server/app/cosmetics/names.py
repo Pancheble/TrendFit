@@ -14,9 +14,11 @@ from typing import NamedTuple
 
 from app.cosmetics.dictionary import GROUP_RULES, GROUPS, NAMES, SAID
 from app.cosmetics.inci import FRAGRANT, OTHER_WORDS, OTHERS, US_COLORS
-from app.cosmetics.parse import key, split
+from app.cosmetics.parse import aside, key, outside, split
 
 PARENTHESES = re.compile(r"\([^()]*\)")
+# 기른 방법이지 다른 성분이 아니다. Organic Beeswax
+ORGANIC = re.compile(r"^\W*(?:certified\s+)?organic\s+", re.IGNORECASE)
 # 괄호 안에서 성분을 잇는 말. Limonene and Linalool
 AND = re.compile(
     r"\s+(?:and|et|und|및)\s+|\s*[&+]\s*|(?<=[가-힣])[와과]\s+", re.IGNORECASE
@@ -31,6 +33,15 @@ COLOR_WORDS = re.compile(
     r"|hydroxide|greens?|powder|annatto|beta.carotene|caramel)*+",  # 되돌아가지 않는다. 겹치는 말이 있으면 긴 글에서 멈춘다
     re.IGNORECASE,
 )
+
+# 쉼표 없이 성분을 가르는 데 쓰인 부호. 이름 속에도 나와서 아는 성분이 나올 때만 나눈다
+LOOSE = re.compile(r"\s+[-–—·•]\s+|\s*\|\s*|\.\s+|\.?\s*\*+\s*(?=\w)")
+# 이름만 늘어놓은 글에서 이름 사이에 올 수 있는 것
+BETWEEN = re.compile(r"[\W_]*(?:and|et|und|및|e|y)?[\W_]*", re.IGNORECASE)
+# 다른 성분의 이름 앞뒤에 붙는 말. PEG-8 Beeswax나 Arginine PCA는 한 성분이라 나누지 않는다
+AFFIX = re.compile(r"\W*(?:(?:PEG|PPG|PEG/PPG)[\s\d/-]+|PCA|[MDT]EA)\W*", re.IGNORECASE)
+LONGEST_NAME = 9  # 이어 붙인 이름을 찾을 때 한 이름으로 볼 낱말 수
+LONGEST_LIST = 200  # 이어 붙인 글로 볼 낱말 수. 더 길면 안내 글이라 나누지 않는다
 
 
 class Read(NamedTuple):
@@ -74,7 +85,7 @@ def _us_colors() -> dict[str, Ingredient]:
             for after in ("", " Lake", " Aluminum Lake")
         )
     return {
-        number: Ingredient(number, number, tuple(aliases))
+        number: Ingredient(number, number, (*aliases, *OTHER_WORDS.get(number, ())))
         for number, aliases in names.items()
     }
 
@@ -180,12 +191,36 @@ def _said(grouped: bool) -> dict[str, str]:
 _GROUPS_SAID, _INGREDIENTS_SAID = _said(True), _said(False)
 
 
+# 글꼴에 따라 똑같이 보이는 글자. 사진을 읽으며 Seed Oil이 Seed OlL이 된다. 같게 보았을 때
+# 가리키는 성분이 둘이면 쓰지 않는다
+_LOOKS_SAME = str.maketrans("l10", "iio")
+
+
+def _look_alikes() -> dict[str, str]:
+    seen: dict[str, set[str]] = {}
+    for name_key, inci in _BY_NAME.items():
+        seen.setdefault(name_key.translate(_LOOKS_SAME), set()).add(inci)
+    return {look: found.pop() for look, found in seen.items() if len(found) == 1}
+
+
+_BY_LOOK = _look_alikes()
+
+
+def _known(name: str) -> str | None:
+    name_key = key(name)
+    return _BY_NAME.get(name_key) or _BY_LOOK.get(name_key.translate(_LOOKS_SAME))
+
+
 def match(name: str) -> str | None:
     """성분 이름 하나를 INCI 이름으로 바꾼다. 확실하지 않으면 None이다."""
-    if found := _BY_NAME.get(key(name)):
+    name = ORGANIC.sub("", name)
+    if found := _known(name):
+        return found
+    bare = PARENTHESES.sub(" ", name)
+    if found := _known(bare):
         return found
     # Aqua/Water/Eau처럼 늘어놓은 이름은 모두 같은 성분일 때만 받는다
-    same = _slashed(PARENTHESES.sub(" ", name))
+    same = _slashed(bare)
     if len(same) == 1 and (found := same.pop()):
         return found
     # CI 17200 / RED 33처럼 번호에 색 이름이 붙은 것
@@ -194,8 +229,11 @@ def match(name: str) -> str | None:
         return None
     number = f"CI {numbers.pop()}"
     found = _BY_NAME.get(key(number), number)
-    # CI 42090 (Blue 2)처럼 번호와 색 이름이 서로 다르면 어느 쪽인지 알 수 없다
+    # CI 42090 (Blue 2)처럼 번호와 색 이름이 서로 다르면 어느 쪽인지 알 수 없다. 산화철은 셋을
+    # 함께 부르는 이름이라 CI 77499 / Iron Oxides는 번호를 따른다
     said = {_BY_NAME.get(key(part)) for part in re.split(r"[/()]", name)}
+    if found in MEMBERS["iron_oxides"]:
+        said.discard("Iron Oxides")
     return found if said <= {None, found} else None
 
 
@@ -203,14 +241,55 @@ def read(raw: str) -> list[Read]:
     """전성분 글을 나누고 저마다 이름을 묶는다."""
     found = []
     for name, may_contain in split(raw):
-        for part in _uncover(name):
-            if key(part):  # "(Linalool, Limonene)"처럼 괄호 앞에 이름이 없는 것
-                found.append(Read(part, match(part), may_contain))
+        for loose in _loosen(name):
+            for part in _uncover(loose):
+                if key(part):  # "(Linalool, Limonene)"처럼 괄호 앞에 이름이 없는 것
+                    found.append(Read(part, match(part), may_contain))
     return found
 
 
+def _loosen(name: str) -> list[str]:
+    """쉼표 없이 적은 성분을 나눈다. 버리는 글은 없고, 나눌 근거가 없으면 그대로 둔다."""
+    if match(name):
+        return [name]
+    parts: list[str] = []
+    for part in outside(name, LOOSE):
+        # 줄 끝에서 끊긴 "Fra - grance"는 붙여야 아는 이름이 된다
+        if parts and not match(part) and match(whole := parts[-1] + part):
+            parts[-1] = whole
+        elif key(part) and not aside(part):
+            parts.append(part)
+    if len(parts) < 2 and parts != [name] and parts and match(parts[0]):
+        return parts  # "Linalool. *Biologique"에서 덧붙인 말을 뗀 것
+    if len(parts) < 2 or not any(map(match, parts)):
+        parts = [name]
+    return [one for part in parts for one in _joined(part) or [part]]
+
+
+def _joined(text: str) -> list[str] | None:
+    """이름만 이어 적은 글을 나눈다. Limonene Linalool 같은 것이다.
+
+    처음부터 끝까지 아는 이름으로 채워지고, 그렇게 나누는 방법이 하나뿐일 때만 나눈다.
+    """
+    words = text.split()
+    if match(text) or not 1 < len(words) <= LONGEST_LIST:
+        return None
+    ways: list[list[list[str]]] = [[[]]]  # 낱말 i개까지를 이름으로 채우는 방법
+    for end in range(1, len(words) + 1):
+        here: list[list[str]] = []
+        if BETWEEN.fullmatch(words[end - 1]):
+            here += ways[end - 1]
+        for start in range(max(0, end - LONGEST_NAME), end):
+            if ways[start] and match(name := " ".join(words[start:end])):
+                here += [[*way, name] for way in ways[start]]
+        ways.append(here[:2])
+    if len(ways[-1]) != 1 or any(map(AFFIX.fullmatch, ways[-1][0])):
+        return None
+    return ways[-1][0]
+
+
 def _slashed(text: str) -> set[str | None]:
-    return {_BY_NAME.get(key(part)) for part in re.split(r"[/\\|]", text) if key(part)}
+    return {_known(part) for part in re.split(r"[/\\|]", text) if key(part)}
 
 
 def _apart(text: str) -> list[str]:
