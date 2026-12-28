@@ -203,6 +203,18 @@ def wished(session: Session, users: Collection[UUID]) -> dict[UUID, set[UUID]]:
     return found
 
 
+def excluded(session: Session, users: Collection[UUID]) -> dict[UUID, set[UUID]]:
+    """사람마다 추천하지 않을 상품. 이미 산 것과 지금 찜해 둔 것이다.
+
+    배치가 만든 추천과, 인기순으로 채우는 추천(router.py)이 함께 쓴다.
+    """
+    bought, wishes = owned(session, users), wished(session, users)
+    return {
+        user_id: bought.get(user_id, {}).keys() | wishes.get(user_id, set())
+        for user_id in users
+    }
+
+
 def shares_of(item: Item, memory: Memory) -> dict[Source, float]:
     """이 상품의 점수에 근거마다 더하거나 뺀 값. 합하면 개인화 몫 전체다."""
     parts: defaultdict[Source, list[float]] = defaultdict(list)
@@ -330,7 +342,7 @@ def rebuild(session: Session, as_of: datetime | None = None) -> int:
         items = catalog(session)
         memories = remember(session, users, now.astimezone(UTC).date())
         bought = owned(session, users)
-        wishes = wished(session, users)
+        skip = excluded(session, users)
         known = {
             product_id: (attributes.category, features(attributes))
             for product_id, attributes in session.execute(
@@ -343,14 +355,15 @@ def rebuild(session: Session, as_of: datetime | None = None) -> int:
         for user_id in users:
             memory = memories.get(user_id, EMPTY)
             mine = {p: known[p][1] for p in bought.get(user_id, ()) if p in known}
-            if not memory.total and not mine:
-                continue  # 쓸 기록이 없다. 모두에게 같은 인기순을 보인다
-            skip = mine.keys() | wishes.get(user_id, set())
+            personal = bool(memory.total or mine)
+            # 쓸 기록이 없어도 처리한 때는 남긴다. 없으면 배치마다 다시 처리한다
+            session.add(Home(user_id=user_id, computed_at=now, personal=personal))
+            session.flush()
+            if not personal:
+                continue
             by_category: defaultdict[Category, list[Features]] = defaultdict(list)
             for product_id, had in mine.items():
                 by_category[known[product_id][0]].append(had)
-            session.add(Home(user_id=user_id, computed_at=now))
-            session.flush()
             session.add_all(
                 HomeItem(
                     user_id=user_id,
@@ -361,7 +374,7 @@ def rebuild(session: Session, as_of: datetime | None = None) -> int:
                 )
                 for tab in Tab
                 for position, item in enumerate(
-                    choose(items, tab, memory, skip, by_category)
+                    choose(items, tab, memory, skip[user_id], by_category)
                 )
             )
     session.commit()

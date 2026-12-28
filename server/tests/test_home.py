@@ -21,7 +21,7 @@ from app.catalog.models import Product, ProductSize
 from app.outfit.models import Outfit, OutfitSave
 from app.reco import home, ranking
 from app.reco.log import Slot, record, record_purchase
-from app.reco.models import ActionKind, Home
+from app.reco.models import Action, ActionKind, Home
 from app.shop.models import User
 
 BLACK, NAVY, TWIN, KHAKI, COAT, ROSE, PINK, RED, CREAM, GONE = (
@@ -364,6 +364,61 @@ def test_찜한_상품은_빠지고_비슷한_것이_나오고_찜을_풀면_돌
     assert "남색 바지" in names(tab(a[0])["items"])
 
 
+def test_한_종류를_모두_사면_다시_추천하지_않고_남은_것이_생기면_보인다(
+    client: TestClient,
+    session: Session,
+    a: tuple[TestClient, UUID],
+    b: tuple[TestClient, UUID],
+) -> None:
+    order = buy(session, a[1], ROSE, PINK, RED)
+    batch(session)
+
+    makeup = tab(a[0], "makeup")
+    assert makeup["items"] == []
+    assert makeup["personal"]  # 기록이 없어서 빈 것이 아니다
+    # 한 사람이 산 것이 다른 사람의 추천에서 빠지지는 않는다
+    everyone = {"분홍 립", "분홍 립 2", "빨간 립"}
+    for other in (b[0], client):
+        assert set(names(tab(other, "makeup")["items"])) == everyone
+
+    session.add(
+        product(
+            id=UUID(int=211),
+            name="새 립",
+            attributes=attributes("lip", "red"),
+            sizes=[ProductSize(size="F", position=0, stock=1)],
+        )
+    )
+    session.commit()
+    assert names(tab(a[0], "makeup")["items"]) == ["새 립"]
+    record(session, a[1], WISH, COAT)  # 홈을 다시 만들게만 한다
+    batch(session)
+    assert names(tab(a[0], "makeup")["items"]) == ["새 립"]
+
+    record_purchase(session, a[1], order, [(ROSE, "F", 1)], ActionKind.PURCHASE_CANCEL)
+    batch(session)
+    assert set(names(tab(a[0], "makeup")["items"])) == {"분홍 립", "새 립"}
+
+
+def test_찜한_채로_근거를_모두_지워도_찜한_상품은_나오지_않는다(
+    client: TestClient, session: Session, a: tuple[TestClient, UUID]
+) -> None:
+    wish(a[0], NAVY)
+    batch(session)
+    assert a[0].delete(f"/api/me/memory/product:{NAVY}").status_code == 204
+    batch(session)
+
+    assert names(a[0].get("/api/me/wishlist").json()) == ["남색 바지"]
+    clothes = tab(a[0])
+    assert not clothes["personal"]
+    shared = names(tab(client)["items"])
+    assert "남색 바지" in shared
+    assert names(clothes["items"]) == [n for n in shared if n != "남색 바지"]
+
+    assert a[0].delete(f"/api/me/wishlist/{NAVY}").status_code == 204
+    assert names(tab(a[0])["items"]) == shared
+
+
 def test_가진_상품에서_빼면_다시_추천하고_되돌릴_수_있다(
     session: Session, a: tuple[TestClient, UUID]
 ) -> None:
@@ -429,6 +484,30 @@ def test_저장과_찜과_구매가_있던_사람의_홈만_다시_만든다(
 
     assert batch(session, start + timedelta(hours=1)) == 0  # 그 뒤로 한 일이 없다
     assert datetime.fromisoformat(tab(a[0])["computed_at"]) == start
+
+
+def test_쓸_기록이_없는_사람도_새_행동이_없으면_다시_처리하지_않는다(
+    session: Session, a: tuple[TestClient, UUID]
+) -> None:
+    start = datetime.now(UTC) + timedelta(hours=1)
+    batch(session, start)
+    save_outfit(session, a[1])  # 코디 저장만으로는 취향을 배우지 않는다
+
+    assert batch(session, start) == 1
+    assert not tab(a[0])["personal"]
+    assert batch(session, start + timedelta(hours=1)) == 0
+
+    session.add(
+        Action(
+            user_id=a[1],
+            kind=WISH,
+            product_id=NAVY,
+            detail={},
+            created_at=start + timedelta(hours=2),
+        )
+    )
+    assert batch(session, start + timedelta(hours=3)) == 1
+    assert tab(a[0])["personal"]
 
 
 def test_배치가_도는_동안_지운_근거도_다음_배치가_반영한다(

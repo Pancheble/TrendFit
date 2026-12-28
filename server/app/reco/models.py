@@ -113,7 +113,7 @@ class Forgotten(Base):
 
 
 class Home(Base):
-    """배치가 만들어 둔 한 사람의 홈. 줄이 없으면 모두에게 같은 인기순을 보인다."""
+    """배치가 한 사람의 홈을 마지막으로 만든 때."""
 
     __tablename__ = "homes"
 
@@ -123,6 +123,8 @@ class Home(Base):
     computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # 근거를 지우거나 되돌렸다. 새 행동이 없어도 다음 배치가 다시 만든다
     stale: Mapped[bool] = mapped_column(server_default="false")
+    # 쓸 기록이 있어서 추천을 만들었다. 아니면 인기순을 보인다
+    personal: Mapped[bool] = mapped_column(server_default="true")
 
 
 class HomeItem(Base):

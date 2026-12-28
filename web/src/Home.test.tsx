@@ -131,6 +131,18 @@ test("메이크업 탭을 누르면 화장품만 보이고 위쪽은 그대로�
   expect(screen.getByText(/인기순으로 보여 드려요/)).toBeTruthy();
 });
 
+test("산 것과 찜한 것을 빼서 추천이 없으면 기록이 없다고 하지 않고 이유를 말한다", async () => {
+  const home = homeOf(true);
+  home.tabs[1] = { ...home.tabs[1]!, personal: true, items: [] };
+  open(() => Response.json(home));
+  fireEvent.click(await screen.findByRole("button", { name: "메이크업" }));
+
+  expect(
+    screen.getByText(/이미 사거나 찜한 상품은 빼고 보여 드려요/),
+  ).toBeTruthy();
+  expect(screen.queryByText(/인기순으로 보여 드려요/)).toBeNull();
+});
+
 test("로그인하지 않아도 인기순으로 보이고 근거를 지어내지 않는다", async () => {
   open(() => Response.json(homeOf(false)), false);
 

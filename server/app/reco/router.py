@@ -16,7 +16,7 @@ from app.catalog.models import Product
 from app.catalog.router import ORDER, ProductOut, Sort
 from app.contract import ProductKind
 from app.db import SessionDep
-from app.reco.home import TABS, Tab, owned
+from app.reco.home import TABS, Tab, excluded, owned
 from app.reco.log import Slot
 from app.reco.models import (
     ActionKind,
@@ -68,7 +68,7 @@ class Pick(BaseModel):
 class HomeTab(BaseModel):
     tab: Tab
     items: list[Pick]
-    personal: bool  # 내 기록으로 만들었는지. 아니면 모두에게 같은 인기순이다
+    personal: bool  # 내 기록으로 만들었는지. 아니면 인기순이다
     computed_at: datetime | None  # 이 순서를 만든 때. 인기순이면 랭킹을 만든 때다
 
 
@@ -153,11 +153,17 @@ def picks(session: Session, user_id: UUID) -> dict[str, list[Pick]]:
 
 @router.get("/home")
 def get_home(session: SessionDep, user: OptionalUser) -> HomeOut:
-    """품절된 상품도 랭킹처럼 그대로 보인다. 지워진 상품은 저절로 빠진다."""
+    """품절된 상품도 랭킹처럼 그대로 보인다. 지워진 상품은 저절로 빠진다.
+
+    만들어 둔 추천이 없는 탭은 인기순으로 채운다. 이때도 산 것과 찜한 것은 뺀다.
+    """
     run = session.get(RankingRun, 1)
     ranked_at = run.computed_at if run else None
     home = session.get(Home, user.id) if user else None
+    if home and not home.personal:
+        home = None
     mine = picks(session, home.user_id) if home else {}
+    skip = excluded(session, [user.id])[user.id] if user else set()
     category = type_coerce(Product.attributes, JSONB)["category"].astext
     return HomeOut(
         popular=Popular(
@@ -166,17 +172,19 @@ def get_home(session: SessionDep, user: OptionalUser) -> HomeOut:
         ),
         tabs=[
             HomeTab(
-                tab=tab, items=mine[tab], personal=True, computed_at=home.computed_at
-            )
-            if home and tab in mine
-            else HomeTab(
                 tab=tab,
-                items=[
+                items=mine.get(tab)
+                or [
                     Pick(product=product, reasons=[])
-                    for product in by_rank(session, SHOWN, category.in_(categories))
+                    for product in by_rank(
+                        session,
+                        SHOWN,
+                        category.in_(categories),
+                        Product.id.not_in(skip),
+                    )
                 ],
-                personal=False,
-                computed_at=ranked_at,
+                personal=home is not None,
+                computed_at=home.computed_at if home else ranked_at,
             )
             for tab, categories in TABS.items()
         ],
