@@ -1,0 +1,29 @@
+# 브라우저 시험에서 compose.yaml에 덧씌운다. 평소 `docker compose up`에는 쓰이지 않는다.
+# 1) 서버는 결제만 가짜인 tests/e2e_server.py를 띄운다
+# 2) 주기 배치를 돌리지 않는다. 시험이 직접 돌려야 홈이 달라진다
+services:
+  server:
+    command: >
+      sh -c "uv sync --locked
+      && uv run alembic upgrade head
+      && uv run python -m app.seed
+      && { test -s /keys/photo.key || uv run --no-sync python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())' > /keys/photo.key; }
+      && exec uv run uvicorn tests.e2e_server:app --host 0.0.0.0"
+
+  search:
+    healthcheck:
+      test: curl -sf http://127.0.0.1:9200/_cluster/health
+      start_period: 2m
+      start_interval: 2s
+      interval: 30s
+
+  web:
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5173/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      start_period: 3m
+      start_interval: 2s
+      interval: 30s

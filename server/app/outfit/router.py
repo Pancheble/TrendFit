@@ -21,6 +21,7 @@ from app.reco.router import remake_home
 from app.shop.auth import CurrentUser, OptionalUser
 from app.shop.models import User
 from app.shop.router import errors
+from app.trend.related import keywords_of
 
 router = APIRouter(tags=["outfit"])
 
@@ -47,10 +48,15 @@ class Compose(BaseModel):
     seen: Annotated[set[UUID], Field(max_length=500)] = set()
 
 
+class ComposedProduct(OutfitProduct):
+    # 이 상품이 어느 유행하는 키워드의 관련 상품인지. 유행이 아니거나 고정했으면 null
+    trend: str | None
+
+
 class ComposedOut(BaseModel):
     """지금 만든 코디. 저장해 둔 것이 아니라 이름과 번호가 없다."""
 
-    items: list[OutfitProduct]
+    items: list[ComposedProduct]
     total: int  # 가격을 아는 모든 상품. 고정한 상품은 가격 정보가 없을 수 있다
     available_total: int  # 품절을 뺀 합. 고정한 상품은 품절일 수 있다
 
@@ -153,9 +159,18 @@ def compose_outfits(
         )
     except CannotCompose as error:
         raise HTTPException(409, error.message) from None
+    # 고정한 상품은 유행이라서 고른 것이 아니다
+    chosen = {p.id for products in looks for p in products} - set(body.pinned)
+    trends = keywords_of(session, chosen)
     return [
         ComposedOut(
-            items=[OutfitProduct.model_validate(p) for p in products],
+            items=[
+                ComposedProduct(
+                    **OutfitProduct.model_validate(p).model_dump(),
+                    trend=trends.get(p.id),
+                )
+                for p in products
+            ],
             total=sum(p.price or 0 for p in products),
             available_total=sum(p.price or 0 for p in products if p.buyable),
         )

@@ -117,6 +117,8 @@ aws cloudformation describe-stacks --region $REGION --stack-name trendfit --quer
 sudo docker exec -it trendfit-prod-server-1 python -m app.demo_accounts
 ```
 
+시연이 끝나면 뒤에 `reset`을 붙여 처음 상태로 되돌린다.
+
 실제 상품을 넣으려면 [README](https://github.com/Pancheble/TrendFit#실제-상품-넣기)의 순서를 따르되 원본을 `trendfit-prod_catalog` 볼륨에 넣는다. 안 넣어도 가상 입점사 상품 300개로 돌아간다.
 
 ## 배포
@@ -198,7 +200,8 @@ aws cloudformation deploy --region ap-northeast-2 --stack-name trendfit --templa
 
 - 검색 엔진과 워커를 켠 값이다. 같은 서버에서 돌아서 꺼도 줄지 않는다.
 - `t3`는 CPU를 오래 많이 쓰면 추가 요금이 붙는다. 그 단가는 미확인이다.
-- `t3.medium`의 단가와 Bedrock, 외부 이미지 API 요금은 넣지 않았다.
+- 4GB인 `t3.medium`($0.052/시간)으로 줄이면 한 달 약 $38이 준다.
+- Bedrock과 외부 이미지 API 요금은 넣지 않았다.
 
 ### 나중: Fargate와 관리형 서비스
 
