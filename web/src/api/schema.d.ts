@@ -385,7 +385,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Outfits */
+        /**
+         * List Outfits
+         * @description 미리 묶은 코디. 회원이 고쳐 저장한 것은 저장한 코디에만 나온다.
+         */
         get: operations["list_outfits_api_outfits_get"];
         put?: never;
         post?: never;
@@ -428,6 +431,48 @@ export interface paths {
         get: operations["get_outfit_api_outfits__outfit_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outfits/{outfit_id}/talk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Talk
+         * @description 말로 코디를 고친다. 말한 칸만 바꾸고 고정한 상품은 바꾸지 않는다.
+         *
+         *     저장하지 않고 행동도 남기지 않는다. 마음에 들면 `/edits`로 저장한다.
+         */
+        post: operations["talk_api_outfits__outfit_id__talk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outfits/{outfit_id}/edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Edited
+         * @description 고친 코디를 새 코디로 저장한다. 바꾼 칸은 이때 행동으로 남는다.
+         */
+        post: operations["save_edited_api_outfits__outfit_id__edits_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1016,6 +1061,18 @@ export interface components {
             selected?: boolean | null;
         };
         /**
+         * Changed
+         * @description 원래 코디에서 바뀐 상품.
+         */
+        Changed: {
+            before: components["schemas"]["OutfitProduct"];
+            /**
+             * After
+             * Format: uuid
+             */
+            after: string;
+        };
+        /**
          * Choice
          * @description 바꾼 결과를 보고 고른 것.
          * @enum {string}
@@ -1111,6 +1168,16 @@ export interface components {
         Decision: {
             choice: components["schemas"]["Choice"];
         };
+        /** Edited */
+        Edited: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Items */
+            items: string[];
+        };
         /** Error */
         Error: {
             /** Detail */
@@ -1194,6 +1261,12 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "queued" | "running" | "done" | "failed" | "canceled";
+        /**
+         * Kind
+         * @description 칸 안의 종류. 공통 속성에 없어서 상품 이름으로 가른다.
+         * @enum {string}
+         */
+        Kind: "jacket" | "coat" | "puffer" | "fleece" | "tshirt" | "shirt" | "knit" | "hoodie" | "pants" | "jeans" | "slacks" | "shorts" | "skirt" | "mini_skirt" | "long_skirt" | "sneakers" | "loafers" | "boots" | "tint" | "lipstick";
         /**
          * Length
          * @enum {string}
@@ -1313,6 +1386,20 @@ export interface components {
          * @enum {string}
          */
         Op: "include" | "exclude" | "forget" | "category" | "skin_type" | "reset";
+        /**
+         * Option
+         * @description 조건을 푸는 방법 하나. 고르면 이대로 다시 보낸다.
+         */
+        Option: {
+            /** Label */
+            label: string;
+            /** Wants */
+            wants: components["schemas"]["Want"][];
+            /** Pinned */
+            pinned: string[];
+            /** Budget */
+            budget: number | null;
+        };
         /**
          * OrderOut
          * @description 판매자 한 곳의 주문.
@@ -1751,6 +1838,55 @@ export interface components {
          */
         Tab: "clothes" | "makeup";
         /**
+         * Talk
+         * @description 지금 코디와 한 말. 서버는 대화를 기억하지 않아 화면이 늘 함께 보낸다.
+         */
+        Talk: {
+            /** Items */
+            items: string[];
+            /**
+             * Pinned
+             * @default []
+             */
+            pinned: string[];
+            /** Budget */
+            budget?: number | null;
+            /**
+             * Seen
+             * @default []
+             */
+            seen: string[];
+            /**
+             * Said
+             * @default
+             */
+            said: string;
+            /**
+             * Wants
+             * @default []
+             */
+            wants: components["schemas"]["Want"][];
+        };
+        /** TalkOut */
+        TalkOut: {
+            /** Items */
+            items: components["schemas"]["OutfitProduct"][];
+            /** Pinned */
+            pinned: string[];
+            /** Budget */
+            budget: number | null;
+            /** Total */
+            total: number;
+            /** Available Total */
+            available_total: number;
+            /** Changed */
+            changed: components["schemas"]["Changed"][];
+            /** Reply */
+            reply: string;
+            /** Options */
+            options: components["schemas"]["Option"][];
+        };
+        /**
          * Taste
          * @description 취향 하나. 색이 남색, 소재가 울.
          */
@@ -1889,6 +2025,17 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * Want
+         * @description 칸 하나를 무엇으로 바꿀지. 정하지 않은 것은 무엇이든 된다.
+         */
+        Want: {
+            part: components["schemas"]["Category"];
+            kind?: components["schemas"]["Kind"] | null;
+            color?: components["schemas"]["ColorName"] | null;
+            without?: components["schemas"]["Kind"] | null;
+            was?: components["schemas"]["Kind"] | null;
         };
     };
     responses: never;
@@ -3167,7 +3314,9 @@ export interface operations {
             path: {
                 outfit_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3182,6 +3331,125 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    talk_api_outfits__outfit_id__talk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outfit_id: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Talk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TalkOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_edited_api_outfits__outfit_id__edits_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outfit_id: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Edited"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutfitOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
