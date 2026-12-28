@@ -579,7 +579,9 @@ export interface paths {
          * Get Home
          * @description 품절된 상품도 랭킹처럼 그대로 보인다. 지워진 상품은 저절로 빠진다.
          *
-         *     만들어 둔 추천이 없는 탭은 인기순으로 채운다. 이때도 산 것과 찜한 것은 뺀다.
+         *     위쪽은 누가 봐도 같다. 유행하는 상품이 먼저고, 산 것과 찜한 것도 빼지 않는다.
+         *     내 기록으로 만든 추천이 없으면 아래쪽도 유행하는 상품을 앞에 놓고 인기순으로 채운다.
+         *     기록은 있는데 추천이 비면 인기순으로만 채운다. 둘 다 산 것과 찜한 것은 뺀다.
          */
         get: operations["get_home_api_home_get"];
         put?: never;
@@ -1151,11 +1153,37 @@ export interface components {
          */
         ComposedOut: {
             /** Items */
-            items: components["schemas"]["OutfitProduct"][];
+            items: components["schemas"]["ComposedProduct"][];
             /** Total */
             total: number;
             /** Available Total */
             available_total: number;
+        };
+        /** ComposedProduct */
+        ComposedProduct: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["ProductKind"];
+            /** Name */
+            name: string;
+            /** Price */
+            price: number | null;
+            /** List Price */
+            list_price: number | null;
+            /** Brand */
+            brand: string | null;
+            /** Image Url */
+            image_url: string | null;
+            attributes: components["schemas"]["Attributes"];
+            /** Stock */
+            stock: number;
+            /** Sizes */
+            sizes: components["schemas"]["SizeOut"][];
+            /** Trend */
+            trend: string | null;
         };
         /**
          * Conditions
@@ -1577,6 +1605,8 @@ export interface components {
             product: components["schemas"]["ProductOut"];
             /** Reasons */
             reasons: components["schemas"]["Reason"][];
+            /** Trend */
+            trend: string | null;
         };
         /** PickSkinType */
         PickSkinType: {
@@ -1584,13 +1614,39 @@ export interface components {
         };
         /**
          * Popular
-         * @description 모두에게 같은 구역. 랭킹 화면의 앞쪽과 같다.
+         * @description 모두에게 같은 구역. 유행하는 상품이 먼저고, 남는 자리는 랭킹의 앞쪽이다.
          */
         Popular: {
             /** Items */
-            items: components["schemas"]["ProductOut"][];
+            items: components["schemas"]["PopularProduct"][];
             /** Ranked At */
             ranked_at: string | null;
+            /** Judged At */
+            judged_at: string | null;
+        };
+        /** PopularProduct */
+        PopularProduct: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["ProductKind"];
+            /** Name */
+            name: string;
+            /** Price */
+            price: number | null;
+            /** List Price */
+            list_price: number | null;
+            /** Brand */
+            brand: string | null;
+            /** Image Url */
+            image_url: string | null;
+            attributes: components["schemas"]["Attributes"];
+            /** Stock */
+            stock: number;
+            /** Trend */
+            trend: string | null;
         };
         /** ProductDetail */
         ProductDetail: {

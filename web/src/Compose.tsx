@@ -2,7 +2,12 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { fetchMe } from "./Account";
-import { api, type ComposedOutfit, type Product } from "./api/client";
+import {
+  api,
+  type ComposedOutfit,
+  type Outfit,
+  type Product,
+} from "./api/client";
 import { categoryLabels } from "./labels";
 import { unpriced, won } from "./LookCart";
 import { Cover } from "./Outfits";
@@ -96,6 +101,7 @@ export function MakeOutfit() {
   const looks = composed.data?.looks ?? [];
   const look = looks[index] ?? looks[0];
   const others = looks.filter((other) => other !== look);
+  const trendy = looks.some(({ items }) => items.some((item) => item.trend));
   const waiting = composed.isPlaceholderData;
 
   function ask(changes: Partial<Request>) {
@@ -120,8 +126,8 @@ export function MakeOutfit() {
         <p className="text-[15px] break-keep text-neutral-600">
           마음에 드는 상품을 고정하면 나머지를 다시 골라 드려요.{" "}
           {me.data
-            ? "내 취향과 인기, 색을 보고 골라요."
-            : "인기와 색을 보고 골라요. 로그인하면 내 취향도 봐요."}
+            ? `내 취향과 ${trendy ? "유행, 인기" : "인기"}, 색을 보고 골라요.`
+            : `${trendy ? "유행과 인기, 색을" : "인기와 색을"} 보고 골라요. 로그인하면 내 취향도 봐요.`}
         </p>
       </div>
       <label className="flex items-center gap-3 self-start text-sm font-semibold">
@@ -231,7 +237,13 @@ function Made({
                 product={product}
                 on={on}
                 onKeep={() => onKeep(product.id)}
-              />
+              >
+                {product.trend && (
+                  <p className="text-xs break-keep text-neutral-600">
+                    요즘 유행: {product.trend}
+                  </p>
+                )}
+              </PinItem>
             );
           })}
         </ul>
@@ -259,7 +271,7 @@ export function PinItem({
   onKeep,
   children,
 }: {
-  product: ComposedOutfit["items"][number];
+  product: Outfit["items"][number];
   on: boolean;
   disabled?: boolean;
   onKeep: () => void;
