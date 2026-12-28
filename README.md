@@ -105,6 +105,16 @@ docker compose exec server uv run python -m app.search.index
 
 지금은 외부 API 없이 공통 속성의 낱말과 가격 표현만 읽는 예시다. 저장된 임베딩도 자리만 채운 값이라 뜻 검색은 꺼 두었다. 진짜 모델(#127)은 `server/app/search/reader.py`의 `ask`와 `embed`를 바꿔 끼우고, `EMBEDDING`에 상품 임베딩의 모델 이름을 적는다.
 
+### 대화로 찾기
+
+메뉴의 "AI 추천"(`/chat`)에서 앞의 조건에 이어 말한다(`POST /api/agent/chat`). 화면이 지금까지의 조건을 들고 있다가 한 말과 함께 보낸다. 서버는 대화를 저장하거나 로그에 남기지 않는다. 해석기는 무엇을 바꿀지만 답하고, `server/app/agent/change.py`의 `apply`가 확인한 뒤 고친다. 찾기는 위의 말로 찾기를 그대로 쓴다.
+
+지금은 외부 API 없이 정해 둔 말만 알아듣는 예시다. 진짜 모델은 `server/app/agent/listen.py`의 `ask`를 바꿔 끼운다. 조건을 얼마나 맞게 고치는지는 아래 명령으로 잰다. 결과는 [docs/validation/chat.md](docs/validation/chat.md)에 있다.
+
+```bash
+cd server && uv run python -m experiments.chat
+```
+
 ### 실제 상품 넣기
 
 공개 라이선스 상품(신발·가방·모자, 화장품) 약 1만 7천 개를 넣는다. 띄울 때 저절로 하지 않고, 안 해도 가상 입점사 상품 300개로 다 돌아간다. 원본과 사진은 `server/data/`에 두고 커밋하지 않는다(모두 합쳐 약 500MB).
