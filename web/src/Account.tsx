@@ -104,7 +104,7 @@ export function Login() {
           가입했어요
         </h1>
         <p className="text-center text-sm break-keep text-neutral-600">
-          스타일 프로필에서 내 취향을 보고 바로잡을 수 있어요
+          치수와 피부 타입을 알려 주세요
         </p>
         <Link to="/profile" className={primary}>
           스타일 프로필 보기
