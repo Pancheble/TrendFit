@@ -1,0 +1,81 @@
+# 배포용. EC2 한 대에서 deploy.sh가 띄운다. 로컬 개발은 레포 맨 위의 compose.yaml을 쓴다.
+# 값은 env.sh가 채운다. 설명은 docs/tech/deploy.md에 있다.
+name: trendfit-prod
+
+x-common: &common
+  restart: unless-stopped
+  init: true
+  logging: { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+
+x-app: &app
+  <<: *common
+  image: ${IMAGE:?}:server-${VERSION:?}
+  build: ../server
+  environment:
+    DATABASE_URL: postgresql+psycopg://trendfit:${POSTGRES_PASSWORD:?}@db/trendfit
+    SEARCH_URL: http://search:9200
+    PHOTO_KEY: ${PHOTO_KEY:?}
+    TOSS_CLIENT_KEY: ${TOSS_CLIENT_KEY:-}
+    TOSS_SECRET_KEY: ${TOSS_SECRET_KEY:-}
+    DATALAB_CLIENT_ID: ${DATALAB_CLIENT_ID:-}
+    DATALAB_CLIENT_SECRET: ${DATALAB_CLIENT_SECRET:-}
+  volumes: ["catalog:/data"]
+  depends_on:
+    db: { condition: service_healthy }
+
+services:
+  db:
+    <<: *common
+    image: postgres:18
+    shm_size: 256m
+    environment:
+      POSTGRES_USER: trendfit
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: trendfit
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U trendfit
+      interval: 10s
+      start_period: 1m
+      start_interval: 1s
+
+  # 색인은 상품에서 다시 만들면 되니 볼륨에 두지 않는다. search/가 바뀔 때만 다시 뜬다
+  search:
+    <<: *common
+    image: ${IMAGE:?}:search-${SEARCH_VERSION:?}
+    build: ../search
+
+  server:
+    <<: *app
+    healthcheck:
+      test: python -c "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/openapi.json')"
+      interval: 30s
+      start_period: 1m
+      start_interval: 1s
+
+  batch:
+    <<: *app
+    command: sh batch.sh
+
+  worker:
+    <<: *app
+    command: python -m app.tryon.worker
+
+  web:
+    <<: *common
+    image: ${IMAGE:?}:web-${VERSION:?}
+    build: ../web
+    environment:
+      ORIGIN_KEY: ${ORIGIN_KEY:?}
+    ports: ["${HTTP_PORT:-80}:80"]
+    depends_on:
+      server: { condition: service_healthy }
+    healthcheck: # nginx, 서버, DB를 한 번에 본다
+      test: wget -qO /dev/null --header "X-Origin-Key: $$ORIGIN_KEY" http://127.0.0.1/api/products
+      interval: 30s
+      start_period: 1m
+      start_interval: 1s
+
+volumes:
+  db:
+  catalog:
