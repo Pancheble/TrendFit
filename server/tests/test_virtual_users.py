@@ -1,9 +1,13 @@
-"""가상 사용자 실험(#61)의 짧은 점검. 실험 전체는 CI에서 돌리지 않는다."""
+"""가상 사용자 실험(#61, #111)의 짧은 점검. 실험 전체는 CI에서 돌리지 않는다."""
+
+from uuid import UUID
 
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.catalog.models import Product, Seller
+from app.reco import home
+from app.reco.log import Slot
 from app.reco.models import Action
 from app.shop.models import User
 from experiments.virtual_users import (
@@ -14,6 +18,8 @@ from experiments.virtual_users import (
     NEW,
     NOW,
     SETTINGS,
+    SIMPLEST,
+    Item,
     simulate,
 )
 
@@ -56,3 +62,15 @@ def test_기록_없는_상품을_섞어도_행동이_없으면_인기순과_같�
         for what in ("", NEW):
             baseline = hits["popular" + what][kind][0]
             assert all(hits[f"ours+{f}{what}"][kind][0] == baseline for f in fixes)
+
+
+def test_홈의_인기는_실험에서_고른_방법과_같다() -> None:
+    ranks = {UUID(int=n): score for n, score in enumerate([1, 1, 4, 9])}
+    items = [Item(UUID(int=n), Slot.SHOES, "F", {}) for n in range(6)]
+
+    chosen = KNOWN_FIXES[SIMPLEST](items, ranks)
+
+    popular = home.popularity(list(ranks.values()))
+    assert chosen == {
+        item.id: popular[ranks[item.id]] if item.id in ranks else 0 for item in items
+    }
