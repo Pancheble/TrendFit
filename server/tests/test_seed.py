@@ -1,8 +1,10 @@
 """가상 입점사 상품 등록: 넣은 뒤 DB와 API로 확인한다."""
 
+import re
 import subprocess
 import sys
 from collections import Counter
+from unicodedata import normalize
 
 import pytest
 from fastapi.testclient import TestClient
@@ -52,6 +54,18 @@ def test_가상_판매자_상품_300개가_들어간다(session: Session) -> Non
     unmeasured = [p for p in clothes if not any(s.measurements for s in p.sizes)]
     assert len(measured) + len(unmeasured) == len(clothes)
     assert 0 < len(unmeasured) < len(measured)
+
+
+def test_설명의_조사가_받침에_맞는다() -> None:
+    said = {
+        found
+        for product in build()[1]
+        for found in re.findall(r"(\S+?)(이에요|예요)\.", product.description)
+    }
+
+    assert {("블루종", "이에요"), ("니트", "예요")} <= said
+    closed = {word for word, _ in said if len(normalize("NFD", word[-1])) == 3}
+    assert {word for word, ending in said if ending == "이에요"} == closed
 
 
 def test_모든_상품에_그림이_있다(client: TestClient, session: Session) -> None:

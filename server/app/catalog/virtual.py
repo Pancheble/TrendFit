@@ -22,6 +22,7 @@ from app.contract import (
     Pattern,
     ProductKind,
 )
+from app.cosmetics.words import with_particle
 
 # 카테고리마다 만들 수. 첫 검증 범위인 아우터, 하의, 립을 넉넉히 둔다
 COUNTS = {
@@ -323,6 +324,7 @@ def build() -> tuple[list[Seller], list[Product]]:
                 )
 
             mood_words = MOOD_WORDS[moods[0]] if moods else "매일 쓰기 좋은"
+            said = with_particle(item.name, "이에요", "예요")
             material_text = f" {MATERIAL_WORDS[material]} 소재예요." if material else ""
             care = category in (Category.SKINCARE, Category.HAIRCARE)
             products.append(
@@ -334,7 +336,7 @@ def build() -> tuple[list[Seller], list[Product]]:
                     list_price=list_price,
                     seller_id=seller_id,
                     brand=brand,
-                    description=f"{mood_words} {item.name}예요.{material_text}",
+                    description=f"{mood_words} {said}.{material_text}",
                     image_url="/api/product-images/"
                     + image_name(item.shape, color, pattern),
                     attributes=Attributes(
