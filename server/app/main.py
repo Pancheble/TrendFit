@@ -5,6 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.agent.router import router as agent_router
 from app.catalog.open_data import router as open_data_router
 from app.catalog.photos import PHOTOS
 from app.catalog.router import router as catalog_router
@@ -23,6 +24,7 @@ app = FastAPI(title="TrendFit")
 app.include_router(catalog_router, prefix="/api")
 app.include_router(open_data_router, prefix="/api")
 app.include_router(search_router, prefix="/api")
+app.include_router(agent_router, prefix="/api")
 app.include_router(shop_router, prefix="/api")
 app.include_router(order_router, prefix="/api")
 app.include_router(payment_router, prefix="/api")

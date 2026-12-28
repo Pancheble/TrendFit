@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Chat */
+        post: operations["chat_api_agent_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/signup": {
         parameters: {
             query?: never;
@@ -1108,6 +1125,57 @@ export interface components {
              */
             after: string;
         };
+        /** ChatIn */
+        ChatIn: {
+            /**
+             * Said
+             * @default
+             */
+            said: string;
+            /**
+             * @default {
+             *       "categories": [],
+             *       "kinds": [],
+             *       "colors": [],
+             *       "fits": [],
+             *       "patterns": [],
+             *       "lengths": [],
+             *       "materials": [],
+             *       "moods": [],
+             *       "text": ""
+             *     }
+             */
+            conditions: components["schemas"]["SearchConditions"];
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+        };
+        /**
+         * ChatOption
+         * @description 조건 하나를 푸는 방법. 풀면 상품이 나오는 것만 있다.
+         */
+        ChatOption: {
+            group: components["schemas"]["Group"];
+            conditions: components["schemas"]["SearchConditions"];
+            /** Total */
+            total: number;
+        };
+        /** ChatOut */
+        ChatOut: {
+            conditions: components["schemas"]["SearchConditions"];
+            /** Unused */
+            unused: string[];
+            /** Sample */
+            sample: boolean;
+            /** Failed */
+            failed: boolean;
+            tool: components["schemas"]["Tool"];
+            products: components["schemas"]["SearchOut"] | null;
+            /** Options */
+            options: components["schemas"]["ChatOption"][];
+        };
         /**
          * Choice
          * @description 바꾼 결과를 보고 고른 것.
@@ -1260,6 +1328,12 @@ export interface components {
             /** Value */
             value: number;
         };
+        /**
+         * Group
+         * @description 함께 지우고 함께 푸는 조건.
+         * @enum {string}
+         */
+        Group: "type" | "color" | "price" | "fit" | "pattern" | "length" | "material" | "mood" | "text";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2088,6 +2162,15 @@ export interface components {
             /** Ingredients */
             ingredients: string[];
         };
+        /**
+         * Tool
+         * @description 대화가 부를 수 있는 일. 여기에 없는 이름은 형식에서 걸러진다.
+         *
+         *     모두 읽기만 한다. 코디(#104)와 화장품 추천은 여기에 이름을 더하고 router.py의
+         *     `chat`에서 부른다.
+         * @enum {string}
+         */
+        Tool: "products";
         /** TrendGraph */
         TrendGraph: {
             /** Keyword */
@@ -2386,6 +2469,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 검색 엔진이 준비되지 않음 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    chat_api_agent_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatOut"];
                 };
             };
             /** @description Validation Error */
