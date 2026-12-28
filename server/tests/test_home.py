@@ -5,15 +5,15 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 from decimal import Decimal
 from threading import Event
-from typing import Any
+from typing import Any, Self
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, insert, select, text
+from sqlalchemy import delete, func, insert, select, text
 from sqlalchemy.orm import Session
 from test_measurements import agree, member
 from test_preference import attributes, change
@@ -25,6 +25,7 @@ from app.contract import ProductKind
 from app.db import get_engine
 from app.outfit.models import Outfit, OutfitSave
 from app.reco import home, llm, ranking
+from app.reco.jacket import jackets
 from app.reco.log import Slot, record, record_purchase
 from app.reco.models import Action, ActionKind, Home, HomeOrder
 from app.shop.models import User
@@ -90,6 +91,11 @@ def b(session: Session) -> tuple[TestClient, UUID]:
 def batch(session: Session, as_of: datetime | None = None) -> int:
     session.commit()
     return home.rebuild(session, as_of)
+
+
+def db_now(session: Session) -> datetime:
+    """배치가 행동의 시각과 견주는 DB의 시계."""
+    return session.scalars(select(func.now())).one()
 
 
 def look(browser: TestClient) -> dict[str, Any]:
@@ -247,7 +253,7 @@ def test_근거는_그_상품의_순위를_올린_행동이다(
 def test_지운_근거는_다음_추천부터_빠지고_되돌리면_돌아온다(
     session: Session, a: tuple[TestClient, UUID]
 ) -> None:
-    now = datetime.now(UTC)
+    now = db_now(session)
     for _ in range(3):
         change(session, a[1], BLACK, KHAKI)
     batch(session, now)
@@ -542,6 +548,108 @@ def test_배치가_도는_동안_지운_근거도_다음_배치가_반영한다(
     assert not tab(a[0])["personal"]
 
 
+@pytest.fixture
+def app_clock(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> timedelta:
+    """배치가 보는 앱의 시계를 DB의 시계보다 이만큼 앞당긴다. 음수면 늦춘다."""
+    ahead: timedelta = request.param
+
+    class Shifted(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> Self:
+            return super().now(tz) + ahead
+
+    monkeypatch.setattr(home, "datetime", Shifted)
+    return ahead
+
+
+both_ways = pytest.mark.parametrize(
+    "app_clock",
+    [timedelta(minutes=2), timedelta(minutes=-2)],
+    ids=["db-late", "db-fast"],
+    indirect=True,
+)
+
+
+def wished_before(session: Session, *users: UUID) -> None:
+    """겹쳐 보는 1분보다 먼저 카키 바지를 찜했다."""
+    session.add_all(
+        Action(
+            user_id=user,
+            kind=WISH,
+            product_id=KHAKI,
+            detail={},
+            created_at=func.now() - timedelta(seconds=90),
+        )
+        for user in users
+    )
+
+
+@both_ways
+def test_DB와_앱의_시계가_어긋나도_홈을_만든_뒤의_찜과_구매를_반영한다(
+    session: Session,
+    a: tuple[TestClient, UUID],
+    b: tuple[TestClient, UUID],
+    app_clock: timedelta,
+) -> None:
+    wished_before(session, a[1], b[1])
+    batch(session)
+    for browser, _ in (a, b):
+        assert "남색 바지" in names(tab(browser)["items"])
+
+    wish(a[0], NAVY)
+    buy(session, b[1], NAVY)
+    batch(session)
+
+    for browser, _ in (a, b):
+        assert "남색 바지" not in names(tab(browser)["items"])
+
+
+@both_ways
+def test_DB와_앱의_시계가_어긋나도_새_행동이_없으면_다시_만들지_않는다(
+    session: Session, a: tuple[TestClient, UUID], app_clock: timedelta
+) -> None:
+    wished_before(session, a[1])
+    batch(session)
+    made_at = tab(a[0])["computed_at"]
+
+    batch(session)
+
+    assert tab(a[0])["personal"]
+    assert tab(a[0])["computed_at"] == made_at
+
+
+@both_ways
+def test_홈을_만드는_동안_한_행동도_다음_배치가_반영한다(
+    session: Session,
+    a: tuple[TestClient, UUID],
+    b: tuple[TestClient, UUID],
+    app_clock: timedelta,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    wished_before(session, a[1], b[1])
+
+    def wish_meanwhile(*given: Any) -> Any:
+        """배치가 행동을 다 읽은 뒤에 b가 찜한다."""
+        wish(b[0], NAVY)
+        return jackets(*given)
+
+    with Session(get_engine()) as slow, monkeypatch.context() as patched:
+        patched.setattr(home, "jackets", wish_meanwhile)
+        # a의 구매는 배치보다 먼저 시작했지만 배치가 끝난 뒤에 commit된다
+        buy(slow, a[1], NAVY)
+        batch(session)
+        slow.commit()
+    for browser, _ in (a, b):
+        assert "남색 바지" in names(tab(browser)["items"])
+
+    batch(session)
+
+    for browser, _ in (a, b):
+        assert "남색 바지" not in names(tab(browser)["items"])
+
+
 def test_품절된_상품은_추천하지_않고_지워진_상품은_빠진다(
     session: Session, a: tuple[TestClient, UUID]
 ) -> None:
@@ -781,7 +889,7 @@ def test_답의_형식이_틀리면_점수_순서가_나온다(
     llm_says: Callable[[Say], list[Given]],
     answer: str,
 ) -> None:
-    now = datetime.now(UTC)
+    now = db_now(session)
     record(session, a[1], WISH, NAVY)
     batch(session, now)
     by_score = tab(a[0])
@@ -803,7 +911,7 @@ def test_늦거나_실패하면_점수_순서가_나오고_다른_사람은_그�
     llm_says: Callable[[Say], list[Given]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    now = datetime.now(UTC)
+    now = db_now(session)
     late, broken = a, b
     fine = join(session, "c")
     for person, liked in (late, NAVY), (broken, COAT), (fine, KHAKI):
