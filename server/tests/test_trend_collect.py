@@ -1,5 +1,6 @@
 """RSS 수집, 후보 뽑기, 검색량 확인. 매체와 데이터랩만 가짜로 바꾼다."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 from test_trends import FakeDatalab, fake, flat, listed, risen
 
 from app.trend import batch, collect, router
-from app.trend.collect import Source
+from app.trend.collect import Source, Sources
 from app.trend.extract import candidates
 from app.trend.models import CollectedPost, FoundKeyword
 
@@ -46,7 +47,8 @@ def serve(
 
 
 def gather(session: Session) -> tuple[int, int]:
-    return collect.run(session, [SOURCE], datetime.now(UTC))
+    listed = Sources(note="", bluesky=[], sources=[SOURCE])
+    return collect.run(session, listed, datetime.now(UTC))
 
 
 def test_중복과_광고를_거르고_쓴_사람은_저장하지_않는다(
@@ -136,3 +138,40 @@ def test_검색량으로_확인된_후보만_트렌드에_올라간다(
     assert set(listed(client)) == {"발마칸 코트"}
     assert session.scalars(select(FoundKeyword.name)).all() == ["발마칸 코트"]
     assert client.get("/api/trends/발마칸 코트/graph").status_code == 200
+
+
+def sns(*texts: str) -> bytes:
+    at = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+    posts = [
+        {
+            "uri": "at://did:plc:someone/post/1",
+            "author": {"handle": "someone.bsky.social"},
+            "record": {"text": text, "createdAt": at},
+        }
+        for text in texts
+    ]
+    return json.dumps({"posts": posts}).encode()
+
+
+def test_SNS_글도_쓴_사람_없이_모은다(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    serve(monkeypatch, sns("@some-one.bsky.social 발마칸 코트 샀다 #겨울코디"))
+    listed = Sources(note="", bluesky=["코트", "코디"], sources=[])
+
+    assert collect.run(session, listed, datetime.now(UTC)) == (2, 1)
+
+    [post] = session.scalars(select(CollectedPost)).all()
+    assert post.source == "Bluesky"
+    assert post.body == "발마칸 코트 샀다 #겨울코디"
+    assert post.hashtags == ["겨울코디"]
+
+
+def test_SNS가_막히면_남은_검색어를_묻지_않는다(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = serve(monkeypatch, b"", status=429)
+    listed = Sources(note="", bluesky=["코트", "코디"], sources=[])
+
+    assert collect.run(session, listed, datetime.now(UTC)) == (0, 0)
+    assert len(asked) == 2  # robots.txt 한 번, 검색 한 번

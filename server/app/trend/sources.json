@@ -1,9 +1,43 @@
 {
-  "note": "하루 한 번 읽는 RSS. robots.txt에서 AI 봇이나 수집기를 막는 매체는 넣지 않는다(docs/tech/trend.md).",
+  "note": "하루 한 번 읽는 곳. 주는 SNS(Bluesky 공식 검색 API)이고 패션·뷰티 매체의 RSS를 함께 읽는다. robots.txt가 자동 수집을 막는 곳은 넣지 않는다(docs/tech/trend.md).",
+  "bluesky": [
+    "코디",
+    "패션",
+    "옷",
+    "룩북",
+    "자켓",
+    "코트",
+    "패딩",
+    "니트",
+    "원피스",
+    "스커트",
+    "바지",
+    "신발",
+    "부츠",
+    "가방",
+    "화장품",
+    "메이크업",
+    "립",
+    "틴트",
+    "블러셔",
+    "헤어"
+  ],
   "sources": [
-    { "name": "패션서울", "url": "https://fashionseoul.com/feed" },
-    { "name": "마리끌레르 패션", "url": "https://www.marieclairekorea.com/category/fashion/feed/" },
-    { "name": "마리끌레르 뷰티", "url": "https://www.marieclairekorea.com/category/beauty/feed/" },
-    { "name": "코스인코리아", "url": "https://www.cosinkorea.com/data/rss/news.xml" }
+    {
+      "name": "패션서울",
+      "url": "https://fashionseoul.com/feed"
+    },
+    {
+      "name": "마리끌레르 패션",
+      "url": "https://www.marieclairekorea.com/category/fashion/feed/"
+    },
+    {
+      "name": "마리끌레르 뷰티",
+      "url": "https://www.marieclairekorea.com/category/beauty/feed/"
+    },
+    {
+      "name": "코스인코리아",
+      "url": "https://www.cosinkorea.com/data/rss/news.xml"
+    }
   ]
 }

@@ -1,4 +1,4 @@
-"""패션·뷰티 매체의 RSS를 읽어 중복과 광고를 거르고 저장한다(#63).
+"""SNS(Bluesky)와 패션·뷰티 매체의 RSS를 읽어 중복과 광고를 거르고 저장한다(#63).
 
 바깥을 부르는 곳은 `send` 하나이고, 시험은 그것만 바꾼다. 본문(RSS에 실린 글), 해시태그,
 게시 시각, 출처만 저장한다. 쓴 사람을 알 수 있는 값은 저장하기 전에 지운다.
@@ -6,21 +6,23 @@
 
 import hashlib
 import html
+import json
 import logging
 import re
 import xml.etree.ElementTree as ET
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from http.client import HTTPException
 from pathlib import Path
 from typing import NamedTuple
 from urllib.error import HTTPError
-from urllib.parse import urljoin
+from urllib.parse import urlencode, urljoin
 from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 
 from pydantic import BaseModel
+from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -33,7 +35,8 @@ PATH = Path(__file__).with_name("sources.json")
 AGENT = "trend-collector"
 TIMEOUT = 10  # 초
 MAX_BYTES = 5_000_000
-OLD = timedelta(days=30)  # 이보다 먼저 쓴 글은 모으지 않는다
+BLUESKY = "https://api.bsky.app/xrpc/app.bsky.feed.searchPosts"
+OLD = timedelta(days=30)  # 이보다 먼저 쓴 글은 모으지 않고, 모은 것도 지운다
 BODY = 5_000  # 글자
 
 AD = re.compile(r"\[(광고|AD|PR|협찬)\]|#광고|#협찬|유료\s?광고|원고료|제공받아")
@@ -41,7 +44,7 @@ AD = re.compile(r"\[(광고|AD|PR|협찬)\]|#광고|#협찬|유료\s?광고|원�
 BYLINES = (
     re.compile(r"\[[^\[\]]{0,30}(기자|에디터)\]"),
     re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),
-    re.compile(r"@[\w.]+"),
+    re.compile(r"@[\w.-]+"),
     re.compile(r"[가-힣]{2,4}\s?(기자|에디터)(?![가-힣])"),
 )
 
@@ -51,9 +54,10 @@ class Source(BaseModel):
     url: str
 
 
-class SourceFile(BaseModel):
+class Sources(BaseModel):
     note: str
-    sources: list[Source]
+    bluesky: list[str]  # SNS에서 찾는 검색어
+    sources: list[Source]  # 매체의 RSS
 
 
 class Post(NamedTuple):
@@ -62,8 +66,8 @@ class Post(NamedTuple):
     posted_at: datetime
 
 
-def load(path: Path = PATH) -> list[Source]:
-    return SourceFile.model_validate_json(path.read_text("utf-8")).sources
+def load(path: Path = PATH) -> Sources:
+    return Sources.model_validate_json(path.read_text("utf-8"))
 
 
 def send(url: str) -> tuple[int, bytes]:
@@ -134,41 +138,94 @@ def parse(data: bytes) -> Iterator[Post]:
         yield Post(body, list(dict.fromkeys(tags)), posted_at)
 
 
+def parse_bluesky(data: bytes) -> Iterator[Post]:
+    """Bluesky 검색 결과. 쓴 사람(author)과 글 주소(uri)는 읽지 않는다."""
+    for found in json.loads(data)["posts"]:
+        record = found["record"]
+        posted_at = when(record.get("createdAt", ""))
+        body = clean(record.get("text", ""))[:BODY]
+        if body and posted_at:
+            tags = list(dict.fromkeys(re.findall(r"#(\w+)", body)))
+            yield Post(body, tags, posted_at)
+
+
 def digest(post: Post) -> str:
     """제목이 같으면(띄어쓰기, 부호 무시) 같은 글이다. 여러 매체가 같은 보도자료를 낸다."""
     title = re.sub(r"\W", "", post.body.split("\n", 1)[0]).lower()
     return hashlib.sha256(title.encode()).hexdigest()
 
 
-def run(session: Session, sources: list[Source], now: datetime) -> tuple[int, int]:
-    """(읽은 글 수, 거르고 새로 저장한 글 수).
-
-    막히거나 읽지 못한 곳은 다시 부르지 않고 다음 날로 넘긴다.
-    """
-    read = stored = 0
-    for source in sources:
-        try:
-            if not allowed(source.url):
-                logger.warning("%s: robots.txt가 막아 읽지 않음", source.name)
-                continue
-            status, data = send(source.url)
-            if status != 200:
-                logger.warning("%s: 응답 %s", source.name, status)
-                continue
-            posts = list(parse(data))
-        except (OSError, HTTPException, ET.ParseError) as error:
-            logger.warning("%s: 읽지 못함(%s)", source.name, type(error).__name__)
+def store(session: Session, name: str, posts: list[Post], now: datetime) -> int:
+    """광고와 오래된 글을 빼고, 처음 보는 글을 저장한 수."""
+    stored = 0
+    for post in posts:
+        if post.posted_at < now - OLD or AD.search(post.body):
             continue
-        read += len(posts)
-        for post in posts:
-            if post.posted_at < now - OLD or AD.search(post.body):
-                continue
-            added = session.scalar(
-                insert(CollectedPost)
-                .values(digest=digest(post), source=source.name, **post._asdict())
-                .on_conflict_do_nothing()
-                .returning(CollectedPost.digest)
+        added = session.scalar(
+            insert(CollectedPost)
+            .values(digest=digest(post), source=name, **post._asdict())
+            .on_conflict_do_nothing()
+            .returning(CollectedPost.digest)
+        )
+        stored += added is not None
+    session.commit()
+    return stored
+
+
+def fetch(
+    name: str, url: str, parser: Callable[[bytes], Iterator[Post]]
+) -> list[Post] | None:
+    """한 곳을 한 번 읽는다. 막히거나 읽지 못하면 None이고 다시 부르지 않는다."""
+    try:
+        status, data = send(url)
+        if status != 200:
+            logger.warning("%s: 응답 %s", name, status)
+            return None
+        return list(parser(data))
+    except (
+        OSError,
+        HTTPException,
+        ET.ParseError,
+        ValueError,
+        KeyError,
+        TypeError,
+    ) as error:
+        logger.warning("%s: 읽지 못함(%s)", name, type(error).__name__)
+        return None
+
+
+def permitted(name: str, url: str) -> bool:
+    try:
+        if allowed(url):
+            return True
+    except (OSError, HTTPException) as error:
+        logger.warning("%s: 읽지 못함(%s)", name, type(error).__name__)
+        return False
+    logger.warning("%s: robots.txt가 막아 읽지 않음", name)
+    return False
+
+
+def run(session: Session, listed: Sources, now: datetime) -> tuple[int, int]:
+    """(읽은 글 수, 거르고 새로 저장한 글 수). SNS를 먼저 읽는다."""
+    session.execute(delete(CollectedPost).where(CollectedPost.posted_at < now - OLD))
+    session.commit()
+    read = stored = 0
+    if listed.bluesky and permitted("Bluesky", BLUESKY):
+        for query in listed.bluesky:
+            # ponytail: 검색어마다 최신 100건만 본다. 다음 쪽은 로그인해야 준다
+            asked = urlencode(
+                {"q": query, "lang": "ko", "limit": 100, "sort": "latest"}
             )
-            stored += added is not None
-        session.commit()
+            posts = fetch("Bluesky", f"{BLUESKY}?{asked}", parse_bluesky)
+            if posts is None:
+                break  # 막혔으면 남은 검색어도 묻지 않는다
+            read += len(posts)
+            stored += store(session, "Bluesky", posts, now)
+    for source in listed.sources:
+        if not permitted(source.name, source.url):
+            continue
+        posts = fetch(source.name, source.url, parse)
+        if posts is not None:
+            read += len(posts)
+            stored += store(session, source.name, posts, now)
     return read, stored
