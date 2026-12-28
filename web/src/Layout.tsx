@@ -5,7 +5,7 @@ import { navCategories } from "./ProductList";
 import { TryOnStatus } from "./TryOn";
 import { Heart } from "./wish";
 
-// 아직 화면이 없는 메뉴(검색, 트렌드 등)는 만들 때 붙인다
+// 아직 화면이 없는 메뉴(검색 등)는 만들 때 붙인다
 const tabs: [string, string][] = [
   ["/ranking", "랭킹"],
   ["/sale", "세일"],
@@ -14,6 +14,7 @@ const tabs: [string, string][] = [
     `/products?category=${category}`,
     pageLabels[category],
   ]),
+  ["/trends", "트렌드"],
   ["/outfits", "코디"],
 ];
 
