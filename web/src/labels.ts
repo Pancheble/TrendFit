@@ -1,5 +1,6 @@
 import type {
   Attributes,
+  Conditions,
   Home,
   Person,
   Product,
@@ -55,6 +56,30 @@ export const colorLabels: Labels<NonNullable<Attributes["color"]>["name"]> = {
   red: "빨강",
   pink: "분홍",
   purple: "보라",
+};
+
+/** 카테고리보다 좁은 종류. 말로 찾을 때 쓴다 */
+export const typeLabels: Labels<Conditions["kinds"][number]> = {
+  jacket: "재킷",
+  coat: "코트",
+  puffer: "패딩",
+  fleece: "후리스",
+  tshirt: "티셔츠",
+  shirt: "셔츠",
+  knit: "니트",
+  hoodie: "후드",
+  pants: "바지",
+  jeans: "청바지",
+  slacks: "슬랙스",
+  shorts: "반바지",
+  skirt: "치마",
+  mini_skirt: "짧은 치마",
+  long_skirt: "긴 치마",
+  sneakers: "운동화",
+  loafers: "로퍼",
+  boots: "부츠",
+  tint: "틴트",
+  lipstick: "립스틱",
 };
 
 export const fitLabels: Labels<Attributes["fit"]> = {

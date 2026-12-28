@@ -2,10 +2,11 @@ import { Link, Outlet, useLocation } from "react-router";
 import { Account } from "./Account";
 import { pageLabels } from "./labels";
 import { navCategories } from "./ProductList";
+import { SearchBox } from "./Search";
 import { TryOnStatus } from "./TryOn";
 import { Heart } from "./wish";
 
-// 아직 화면이 없는 메뉴(검색 등)는 만들 때 붙인다
+// 아직 화면이 없는 메뉴는 만들 때 붙인다
 const tabs: [string, string][] = [
   ["/ranking", "랭킹"],
   ["/sale", "세일"],
@@ -32,13 +33,14 @@ export function Layout() {
   return (
     <div className="text-[#16171b]">
       <header className="border-b border-neutral-200">
-        <div className="mx-auto flex max-w-[1080px] items-start justify-between gap-2 px-3 pt-3 min-[360px]:gap-3 min-[360px]:px-4">
+        <div className="mx-auto flex max-w-[1080px] flex-wrap items-start justify-between gap-2 px-3 pt-3 min-[360px]:gap-3 min-[360px]:px-4 md:flex-nowrap md:gap-6">
           <Link
             to="/"
             className="text-xl font-extrabold tracking-tight min-[360px]:text-2xl"
           >
             TrendFit
           </Link>
+          <SearchBox />
           <div className="flex items-start md:gap-3">
             <Link
               to="/categories"
