@@ -87,13 +87,26 @@ class Read(NamedTuple):
     failed: bool  # 읽지 못해서 말 그대로 단어로만 찾는다
 
 
+class Rules(NamedTuple):
+    found: dict[str, Any]  # SearchConditions의 값. text에는 아는 말만 있다
+    unknown: list[str]
+    dropped: list[str]  # "검정 말고", 읽지 못한 가격
+
+
+def by_rules(said: str) -> Rules:
+    """규칙으로 읽는다. 대화로 찾기(#66)의 예시도 함께 쓴다."""
+    rest, prices = _prices(said)
+    found, unknown, dropped = _words(rest)
+    return Rules({**found, **prices}, unknown, dropped)
+
+
 def ask(said: str) -> Reply:
     """예시. 규칙으로 읽는다."""
-    rest, prices = _prices(said)
-    found, text, ignored = _words(rest)
-    conditions = {**found, **prices, "text": " ".join(text)}
+    found, unknown, dropped = by_rules(said)
+    text = " ".join([*unknown, *found.pop("text", [])])
     return Reply(
-        json.dumps({"conditions": conditions, "ignored": ignored}), sample=True
+        json.dumps({"conditions": {**found, "text": text}, "ignored": dropped}),
+        sample=True,
     )
 
 
@@ -272,7 +285,7 @@ class _Word:
 
 
 def _words(said: str) -> tuple[dict[str, list[str]], list[str], list[str]]:
-    """속성, 단어로 찾을 말, 못 쓴 말로 나눈다."""
+    """아는 말, 모르는 말, 못 쓴 말로 나눈다."""
     raw = re.findall(r"[^\s,.!?~·'\"“”‘’()/]+", said)
     words: list[_Word] = []
     at = 0
@@ -302,9 +315,8 @@ def _words(said: str) -> tuple[dict[str, list[str]], list[str], list[str]]:
         for name, value in word.found or ():
             if name and not word.dropped and value not in found.setdefault(name, []):
                 found[name].append(value)
-    text = [w.said for w in words if w.found is None and not w.dropped]
-    text += found.pop("text", [])
-    return found, text, [w.said for w in words if w.dropped]
+    unknown = [w.said for w in words if w.found is None and not w.dropped]
+    return found, unknown, [w.said for w in words if w.dropped]
 
 
 def _unknown(said: str) -> _Word:

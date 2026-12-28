@@ -19,6 +19,7 @@ export type Conditions = Required<components["schemas"]["SearchConditions"]>;
 export type SearchQuery = NonNullable<
   paths["/api/search"]["get"]["parameters"]["query"]
 >;
+export type Chat = components["schemas"]["ChatOut"];
 export type Cart = components["schemas"]["Cart"];
 export type CartLine = components["schemas"]["CartLine"];
 export type Payment = components["schemas"]["PaymentOut"];

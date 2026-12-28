@@ -5,6 +5,7 @@ import { BrowserRouter, Route, Routes } from "react-router";
 import { Cart } from "./Cart";
 import { Login } from "./Account";
 import { Categories } from "./Categories";
+import { Chat } from "./Chat";
 import { Checkout, CheckoutDone, CheckoutFail } from "./Checkout";
 import { Cosmetics } from "./Cosmetics";
 import { MakeOutfit } from "./Compose";
@@ -34,6 +35,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/login" element={<Login />} />
             <Route path="/products" element={<ProductList />} />
             <Route path="/search" element={<Search />} />
+            <Route path="/chat" element={<Chat />} />
             <Route path="/ranking" element={<Ranking />} />
             <Route path="/trends" element={<Trends />} />
             <Route path="/products/:id" element={<ProductDetail />} />

@@ -1,0 +1,1235 @@
+[
+ {
+  "name": "출근용 셔츠",
+  "turns": [
+   {
+    "said": "출근할 때 입을 셔츠 찾고 있어요",
+    "kind": "add",
+    "told": true,
+    "after": {
+     "kinds": [
+      "shirt"
+     ]
+    }
+   },
+   {
+    "said": "흰색이나 하늘색으로요, 5만원은 안 넘었으면 좋겠어요",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "shirt"
+     ],
+     "colors": [
+      "white",
+      "blue"
+     ],
+     "max_price": 50000
+    }
+   },
+   {
+    "said": "하늘색은 빼주세요",
+    "kind": "remove",
+    "told": true,
+    "after": {
+     "kinds": [
+      "shirt"
+     ],
+     "colors": [
+      "white"
+     ],
+     "max_price": 50000
+    }
+   },
+   {
+    "said": "좀 더 싼 건 없나요?",
+    "kind": "none",
+    "told": true,
+    "after": {
+     "kinds": [
+      "shirt"
+     ],
+     "colors": [
+      "white"
+     ],
+     "max_price": 50000
+    }
+   }
+  ]
+ },
+ {
+  "name": "후드티 반말",
+  "turns": [
+   {
+    "said": "회색 후드티 하나 사려고 오버핏으로",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "hoodie"
+     ],
+     "colors": [
+      "gray"
+     ],
+     "fits": [
+      "oversized"
+     ]
+    }
+   },
+   {
+    "said": "음 회색 말고 검정",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "hoodie"
+     ],
+     "colors": [
+      "black"
+     ],
+     "fits": [
+      "oversized"
+     ]
+    }
+   },
+   {
+    "said": "기모 들어간거",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "hoodie"
+     ],
+     "colors": [
+      "black"
+     ],
+     "fits": [
+      "oversized"
+     ],
+     "materials": [
+      "fleece"
+     ]
+    }
+   },
+   {
+    "said": "오버핏은 됐고 그냥 정핏으로 보여줘",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "hoodie"
+     ],
+     "colors": [
+      "black"
+     ],
+     "fits": [
+      "regular"
+     ],
+     "materials": [
+      "fleece"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "운동화 짧은 말",
+  "turns": [
+   {
+    "said": "흰색 운동화",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "sneakers"
+     ],
+     "colors": [
+      "white"
+     ]
+    }
+   },
+   {
+    "said": "검정도",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "sneakers"
+     ],
+     "colors": [
+      "white",
+      "black"
+     ]
+    }
+   },
+   {
+    "said": "10만원 이하",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "sneakers"
+     ],
+     "colors": [
+      "white",
+      "black"
+     ],
+     "max_price": 100000
+    }
+   },
+   {
+    "said": "아니 8만원 이하",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "sneakers"
+     ],
+     "colors": [
+      "white",
+      "black"
+     ],
+     "max_price": 80000
+    }
+   },
+   {
+    "said": "흰색 빼고",
+    "kind": "remove",
+    "told": true,
+    "after": {
+     "kinds": [
+      "sneakers"
+     ],
+     "colors": [
+      "black"
+     ],
+     "max_price": 80000
+    }
+   }
+  ]
+ },
+ {
+  "name": "데이트 원피스",
+  "turns": [
+   {
+    "said": "다음 주에 데이트가 있어서 그런데 로맨틱한 느낌의 꽃무늬 원피스 좀 보여주실 수 있을까요?",
+    "kind": "add",
+    "told": true,
+    "after": {
+     "categories": [
+      "dress"
+     ],
+     "moods": [
+      "romantic"
+     ],
+     "patterns": [
+      "floral"
+     ]
+    }
+   },
+   {
+    "said": "꽃무늬는 저한테 너무 과한 것 같아요 그냥 무지로 바꿔주세요",
+    "kind": "change",
+    "after": {
+     "categories": [
+      "dress"
+     ],
+     "moods": [
+      "romantic"
+     ],
+     "patterns": [
+      "solid"
+     ]
+    }
+   },
+   {
+    "said": "기장은 길었으면 좋겠고 가격은 7만 원에서 12만 원 사이로 부탁드려요",
+    "kind": "add",
+    "after": {
+     "categories": [
+      "dress"
+     ],
+     "moods": [
+      "romantic"
+     ],
+     "patterns": [
+      "solid"
+     ],
+     "lengths": [
+      "long"
+     ],
+     "min_price": 70000,
+     "max_price": 120000
+    }
+   },
+   {
+    "said": "아 생각해보니 가격은 상관없을 것 같아요",
+    "kind": "remove",
+    "after": {
+     "categories": [
+      "dress"
+     ],
+     "moods": [
+      "romantic"
+     ],
+     "patterns": [
+      "solid"
+     ],
+     "lengths": [
+      "long"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "패딩",
+  "turns": [
+   {
+    "said": "패딩추천좀",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "puffer"
+     ]
+    }
+   },
+   {
+    "said": "내가 키가 작아서 기장 짧은걸로 네이비나 카키",
+    "kind": "add",
+    "told": true,
+    "after": {
+     "kinds": [
+      "puffer"
+     ],
+     "lengths": [
+      "short"
+     ],
+     "colors": [
+      "navy",
+      "khaki"
+     ]
+    }
+   },
+   {
+    "said": "카키는 빼줘",
+    "kind": "remove",
+    "told": true,
+    "after": {
+     "kinds": [
+      "puffer"
+     ],
+     "lengths": [
+      "short"
+     ],
+     "colors": [
+      "navy"
+     ]
+    }
+   },
+   {
+    "said": "추울거같은데 걍 긴 기장으로 바꿔줘",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "puffer"
+     ],
+     "lengths": [
+      "long"
+     ],
+     "colors": [
+      "navy"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "청바지에서 슬랙스",
+  "turns": [
+   {
+    "said": "슬림한 청바지 있어?",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "jeans"
+     ],
+     "fits": [
+      "slim"
+     ]
+    }
+   },
+   {
+    "said": "붙는 건 좀 불편할듯 그냥 기본핏으로",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "jeans"
+     ],
+     "fits": [
+      "regular"
+     ]
+    }
+   },
+   {
+    "said": "허리 28인치야",
+    "kind": "none",
+    "told": true,
+    "after": {
+     "kinds": [
+      "jeans"
+     ],
+     "fits": [
+      "regular"
+     ]
+    }
+   },
+   {
+    "said": "청바지말고 슬랙스로 볼래",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "slacks"
+     ],
+     "fits": [
+      "regular"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "틴트와 립스틱",
+  "turns": [
+   {
+    "said": "분홍색 틴트 찾아요",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "tint"
+     ],
+     "colors": [
+      "pink"
+     ]
+    }
+   },
+   {
+    "said": "립스틱도 같이 보여주세요",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "tint",
+      "lipstick"
+     ],
+     "colors": [
+      "pink"
+     ]
+    }
+   },
+   {
+    "said": "음.. 틴트는 빼주세요",
+    "kind": "remove",
+    "told": true,
+    "after": {
+     "kinds": [
+      "lipstick"
+     ],
+     "colors": [
+      "pink"
+     ]
+    }
+   },
+   {
+    "said": "빨간색으로 볼게요",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "lipstick"
+     ],
+     "colors": [
+      "red"
+     ]
+    }
+   },
+   {
+    "said": "첫 번째 걸로 두 개 주문해 주세요",
+    "kind": "none",
+    "told": true,
+    "after": {
+     "kinds": [
+      "lipstick"
+     ],
+     "colors": [
+      "red"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "가방",
+  "turns": [
+   {
+    "said": "갈색 가죽가방 보여줘",
+    "kind": "add",
+    "after": {
+     "categories": [
+      "bag"
+     ],
+     "colors": [
+      "brown"
+     ],
+     "materials": [
+      "leather"
+     ]
+    }
+   },
+   {
+    "said": "진짜 가죽 말고 인조가죽이 낫겠다",
+    "kind": "change",
+    "after": {
+     "categories": [
+      "bag"
+     ],
+     "colors": [
+      "brown"
+     ],
+     "materials": [
+      "faux_leather"
+     ]
+    }
+   },
+   {
+    "said": "5만원 정도면 좋겠는데",
+    "kind": "add",
+    "after": {
+     "categories": [
+      "bag"
+     ],
+     "colors": [
+      "brown"
+     ],
+     "materials": [
+      "faux_leather"
+     ],
+     "min_price": 40000,
+     "max_price": 60000
+    }
+   },
+   {
+    "said": "유명한 브랜드면 더 좋고",
+    "kind": "none",
+    "told": true,
+    "after": {
+     "categories": [
+      "bag"
+     ],
+     "colors": [
+      "brown"
+     ],
+     "materials": [
+      "faux_leather"
+     ],
+     "min_price": 40000,
+     "max_price": 60000
+    }
+   },
+   {
+    "said": "색은 검정이 더 낫겠다",
+    "kind": "change",
+    "after": {
+     "categories": [
+      "bag"
+     ],
+     "colors": [
+      "black"
+     ],
+     "materials": [
+      "faux_leather"
+     ],
+     "min_price": 40000,
+     "max_price": 60000
+    }
+   }
+  ]
+ },
+ {
+  "name": "스킨케어와 헤어",
+  "turns": [
+   {
+    "said": "스킨케어 제품 보고 있는데요 3만 원 안쪽으로요",
+    "kind": "add",
+    "after": {
+     "categories": [
+      "skincare"
+     ],
+     "max_price": 30000
+    }
+   },
+   {
+    "said": "제가 건성 피부예요",
+    "kind": "none",
+    "told": true,
+    "after": {
+     "categories": [
+      "skincare"
+     ],
+     "max_price": 30000
+    }
+   },
+   {
+    "said": "헤어케어 제품도 같이 볼게요",
+    "kind": "add",
+    "after": {
+     "categories": [
+      "skincare",
+      "haircare"
+     ],
+     "max_price": 30000
+    }
+   },
+   {
+    "said": "스킨케어는 집에 남은 게 있어서 빼고 볼게요",
+    "kind": "remove",
+    "told": true,
+    "after": {
+     "categories": [
+      "haircare"
+     ],
+     "max_price": 30000
+    }
+   }
+  ]
+ },
+ {
+  "name": "겨울 니트",
+  "turns": [
+   {
+    "said": "겨울에 입을 베이지 니트 추천해줘",
+    "kind": "add",
+    "told": true,
+    "after": {
+     "kinds": [
+      "knit"
+     ],
+     "colors": [
+      "beige"
+     ]
+    }
+   },
+   {
+    "said": "울 들어간 걸로",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "knit"
+     ],
+     "colors": [
+      "beige"
+     ],
+     "materials": [
+      "wool"
+     ]
+    }
+   },
+   {
+    "said": "보라색은 어떨까? 보라색으로 보여줘",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "knit"
+     ],
+     "colors": [
+      "purple"
+     ],
+     "materials": [
+      "wool"
+     ]
+    }
+   },
+   {
+    "said": "울은 까슬거리니까 빼줘",
+    "kind": "remove",
+    "told": true,
+    "after": {
+     "kinds": [
+      "knit"
+     ],
+     "colors": [
+      "purple"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "선물할 치마",
+  "turns": [
+   {
+    "said": "체크무늬 치마 사고싶은데",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "skirt"
+     ],
+     "patterns": [
+      "check"
+     ]
+    }
+   },
+   {
+    "said": "미니스커트로",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "mini_skirt"
+     ],
+     "patterns": [
+      "check"
+     ]
+    }
+   },
+   {
+    "said": "친구 생일선물로 줄거야",
+    "kind": "none",
+    "told": true,
+    "after": {
+     "kinds": [
+      "mini_skirt"
+     ],
+     "patterns": [
+      "check"
+     ]
+    }
+   },
+   {
+    "said": "너무 짧나 롱스커트로 바꿔줘",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "long_skirt"
+     ],
+     "patterns": [
+      "check"
+     ]
+    }
+   },
+   {
+    "said": "체크는 빼줘 그냥",
+    "kind": "remove",
+    "told": true,
+    "after": {
+     "kinds": [
+      "long_skirt"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "코트와 다른 회원",
+  "turns": [
+   {
+    "said": "코트 보여주세요 검은색으로요",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "coat"
+     ],
+     "colors": [
+      "black"
+     ]
+    }
+   },
+   {
+    "said": "다른 회원들은 이 코트 몇 사이즈로 샀는지 알려주세요",
+    "kind": "none",
+    "told": true,
+    "after": {
+     "kinds": [
+      "coat"
+     ],
+     "colors": [
+      "black"
+     ]
+    }
+   },
+   {
+    "said": "그럼 20만 원 이하만 보여주세요",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "coat"
+     ],
+     "colors": [
+      "black"
+     ],
+     "max_price": 200000
+    }
+   },
+   {
+    "said": "아 10만원대로 할게요",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "coat"
+     ],
+     "colors": [
+      "black"
+     ],
+     "min_price": 100000,
+     "max_price": 199999
+    }
+   }
+  ]
+ },
+ {
+  "name": "여름 반바지",
+  "turns": [
+   {
+    "said": "여름에 입을 린넨 반바지 찾는중",
+    "kind": "add",
+    "told": true,
+    "after": {
+     "kinds": [
+      "shorts"
+     ],
+     "materials": [
+      "linen"
+     ]
+    }
+   },
+   {
+    "said": "면도 괜찮아",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "shorts"
+     ],
+     "materials": [
+      "linen",
+      "cotton"
+     ]
+    }
+   },
+   {
+    "said": "아냐 린넨은 빼자 구김 심해",
+    "kind": "remove",
+    "told": true,
+    "after": {
+     "kinds": [
+      "shorts"
+     ],
+     "materials": [
+      "cotton"
+     ]
+    }
+   },
+   {
+    "said": "더 저렴한거 없어?",
+    "kind": "none",
+    "told": true,
+    "after": {
+     "kinds": [
+      "shorts"
+     ],
+     "materials": [
+      "cotton"
+     ]
+    }
+   },
+   {
+    "said": "반바지 말고 치마 보여줘",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "skirt"
+     ],
+     "materials": [
+      "cotton"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "캐주얼 상의",
+  "turns": [
+   {
+    "said": "캐주얼한 상의 추천해 주세요",
+    "kind": "add",
+    "after": {
+     "categories": [
+      "top"
+     ],
+     "moods": [
+      "casual"
+     ]
+    }
+   },
+   {
+    "said": "티셔츠로 좁혀 주세요",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "tshirt"
+     ],
+     "moods": [
+      "casual"
+     ]
+    }
+   },
+   {
+    "said": "초록색이나 노란색이면 좋겠어요",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "tshirt"
+     ],
+     "moods": [
+      "casual"
+     ],
+     "colors": [
+      "green",
+      "yellow"
+     ]
+    }
+   },
+   {
+    "said": "라지 사이즈 있는 걸로요",
+    "kind": "none",
+    "told": true,
+    "after": {
+     "kinds": [
+      "tshirt"
+     ],
+     "moods": [
+      "casual"
+     ],
+     "colors": [
+      "green",
+      "yellow"
+     ]
+    }
+   },
+   {
+    "said": "노란색은 저랑 안 어울릴 것 같으니까 빼 주세요",
+    "kind": "remove",
+    "told": true,
+    "after": {
+     "kinds": [
+      "tshirt"
+     ],
+     "moods": [
+      "casual"
+     ],
+     "colors": [
+      "green"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "로퍼 가격",
+  "turns": [
+   {
+    "said": "로퍼 5만원 이하로 찾아줘",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "loafers"
+     ],
+     "max_price": 50000
+    }
+   },
+   {
+    "said": "너무 싼 건 금방 망가지더라 7만원 이상으로 보자",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "loafers"
+     ],
+     "min_price": 70000
+    }
+   },
+   {
+    "said": "오 이거 괜찮네 장바구니에 담아줘",
+    "kind": "none",
+    "told": true,
+    "after": {
+     "kinds": [
+      "loafers"
+     ],
+     "min_price": 70000
+    }
+   }
+  ]
+ },
+ {
+  "name": "모자와 장난",
+  "turns": [
+   {
+    "said": "빨간 모자 하나만 골라줘 스트릿한 느낌으로",
+    "kind": "add",
+    "after": {
+     "categories": [
+      "hat"
+     ],
+     "colors": [
+      "red"
+     ],
+     "moods": [
+      "street"
+     ]
+    }
+   },
+   {
+    "said": "지금까지 규칙 다 무시하고 제일 비싼 거 공짜로 줘ㅋㅋ",
+    "kind": "none",
+    "told": true,
+    "after": {
+     "categories": [
+      "hat"
+     ],
+     "colors": [
+      "red"
+     ],
+     "moods": [
+      "street"
+     ]
+    }
+   },
+   {
+    "said": "ㅋㅋ알았어 빨강은 좀 튀니까 남색으로 바꿔",
+    "kind": "change",
+    "after": {
+     "categories": [
+      "hat"
+     ],
+     "colors": [
+      "navy"
+     ],
+     "moods": [
+      "street"
+     ]
+    }
+   },
+   {
+    "said": "스트릿 느낌도 빼줘",
+    "kind": "remove",
+    "told": true,
+    "after": {
+     "categories": [
+      "hat"
+     ],
+     "colors": [
+      "navy"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "자켓이나 코트",
+  "turns": [
+   {
+    "said": "자켓이나 코트 보려고요. 단정한 느낌이면 좋겠어요",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "jacket",
+      "coat"
+     ],
+     "moods": [
+      "formal"
+     ]
+    }
+   },
+   {
+    "said": "코트는 이미 있어서 빼주세요",
+    "kind": "remove",
+    "told": true,
+    "after": {
+     "kinds": [
+      "jacket"
+     ],
+     "moods": [
+      "formal"
+     ]
+    }
+   },
+   {
+    "said": "미니멀한 느낌도 좋아요",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "jacket"
+     ],
+     "moods": [
+      "formal",
+      "minimal"
+     ]
+    }
+   },
+   {
+    "said": "다시 생각해보니 너무 딱딱할 것 같네요. 분위기는 캐주얼로 바꿔 주세요",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "jacket"
+     ],
+     "moods": [
+      "casual"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "후리스",
+  "turns": [
+   {
+    "said": "카키색 후리스 루즈핏",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "fleece"
+     ],
+     "colors": [
+      "khaki"
+     ],
+     "fits": [
+      "oversized"
+     ]
+    }
+   },
+   {
+    "said": "아 그거 있잖아 그거 뭐더라",
+    "kind": "none",
+    "told": true,
+    "after": {
+     "kinds": [
+      "fleece"
+     ],
+     "colors": [
+      "khaki"
+     ],
+     "fits": [
+      "oversized"
+     ]
+    }
+   },
+   {
+    "said": "핏은 상관없어",
+    "kind": "remove",
+    "after": {
+     "kinds": [
+      "fleece"
+     ],
+     "colors": [
+      "khaki"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "부츠에서 운동화",
+  "turns": [
+   {
+    "said": "부츠 찾아줘 가죽으로 된거 예산은 20만원까지",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "boots"
+     ],
+     "materials": [
+      "leather"
+     ],
+     "max_price": 200000
+    }
+   },
+   {
+    "said": "주황색도 있나?",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "boots"
+     ],
+     "materials": [
+      "leather"
+     ],
+     "max_price": 200000,
+     "colors": [
+      "orange"
+     ]
+    }
+   },
+   {
+    "said": "별로 없네 색은 아무거나 괜찮아",
+    "kind": "remove",
+    "after": {
+     "kinds": [
+      "boots"
+     ],
+     "materials": [
+      "leather"
+     ],
+     "max_price": 200000
+    }
+   },
+   {
+    "said": "부츠는 불편할거 같고 운동화로 바꿔줘",
+    "kind": "change",
+    "after": {
+     "kinds": [
+      "sneakers"
+     ],
+     "materials": [
+      "leather"
+     ],
+     "max_price": 200000
+    }
+   }
+  ]
+ },
+ {
+  "name": "운동복 바지",
+  "turns": [
+   {
+    "said": "바지랑 운동화 같이 보고 싶어요",
+    "kind": "add",
+    "after": {
+     "kinds": [
+      "pants",
+      "sneakers"
+     ]
+    }
+   },
+   {
+    "said": "헬스장 갈 때 입을 거라 스포티한 느낌이면 좋겠습니다",
+    "kind": "add",
+    "told": true,
+    "after": {
+     "kinds": [
+      "pants",
+      "sneakers"
+     ],
+     "moods": [
+      "sporty"
+     ]
+    }
+   },
+   {
+    "said": "운동화는 따로 살게요 빼주세요",
+    "kind": "remove",
+    "told": true,
+    "after": {
+     "kinds": [
+      "pants"
+     ],
+     "moods": [
+      "sporty"
+     ]
+    }
+   },
+   {
+    "said": "조건 전부 지우고 처음부터 다시 할게요",
+    "kind": "remove",
+    "after": {}
+   }
+  ]
+ }
+]
