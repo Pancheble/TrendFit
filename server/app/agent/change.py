@@ -1,14 +1,17 @@
-"""대화로 조건을 고치는 방법. 해석기는 `Change`만 답하고, 고치는 일은 `apply`가 한다.
+"""대화로 조건을 고치는 방법. 해석기는 `Change`만 답하고, 고치는 일은 코드가 한다.
 
-조건의 형식은 말로 찾기와 같다(search/reader.py의 `SearchConditions`).
+상품을 찾는 조건은 말로 찾기와 같고(search/reader.py의 `SearchConditions`) `apply`가 고친다.
+코디를 부르는 조건은 `OutfitConditions`이고 outfit.py가 고친다. 둘은 섞이지 않는다.
 """
 
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, Self
+from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
-from app.contract import Category, ContractModel
+from app.contract import Category, ColorName, ContractModel
+from app.outfit.compose import PARTS
 from app.outfit.listen import KINDS, Kind
 from app.search.reader import LONGEST, SearchConditions
 
@@ -16,11 +19,11 @@ from app.search.reader import LONGEST, SearchConditions
 class Tool(StrEnum):
     """대화가 부를 수 있는 일. 여기에 없는 이름은 형식에서 걸러진다.
 
-    모두 읽기만 한다. 코디(#104)와 화장품 추천은 여기에 이름을 더하고 router.py의
-    `chat`에서 부른다.
+    모두 읽기만 한다. 화장품 추천은 여기에 이름을 더하고 router.py의 `chat`에서 부른다.
     """
 
     PRODUCTS = "products"
+    OUTFIT = "outfit"
 
 
 class Group(StrEnum):
@@ -58,10 +61,60 @@ LISTS = [
 NOTHING = SearchConditions()
 
 
+Budget = Annotated[int, Field(ge=1, le=1_000_000_000)]
+
+
+class OutfitConditions(ContractModel):
+    """코디를 부르는 조건. 상품을 찾는 조건과 따로 이어진다."""
+
+    pinned: Annotated[tuple[UUID, ...], Field(max_length=len(PARTS))] = ()
+    budget: Budget | None = None  # 고정한 상품까지 더한 총액
+
+
+class Thing(ContractModel):
+    """말로 가리킨 상품("이 바지"). 어느 상품인지는 코드가 찾는다(outfit.py의 `change`).
+
+    해석기는 상품을 보지 못해서 ID로 답할 수 없다. 모두 비어 있으면 "이거"다.
+    """
+
+    part: Category | None = None
+    kind: Kind | None = None
+    color: ColorName | None = None
+
+    @model_validator(mode="after")
+    def of_part(self) -> Self:
+        if self.kind and self.part not in (None, KINDS[self.kind].part):
+            raise ValueError("부위와 종류가 맞지 않아요")
+        return self
+
+
+class OutfitChange(ContractModel):
+    """코디의 조건에서 바꿀 것. 처음부터 → 고정 풀기 → 고정하기 순서로 고친다."""
+
+    reset: bool = False
+    release: tuple[Category, ...] = ()  # "재킷 고정 풀어 줘". 모든 부위면 다 푼다
+    pin: Annotated[tuple[Thing, ...], Field(max_length=len(PARTS))] = ()
+    unlimited: bool = False  # "예산은 상관없어"
+    budget: Budget | None = None
+
+    @model_validator(mode="after")
+    def one_budget(self) -> Self:
+        if self.unlimited and self.budget is not None:
+            raise ValueError("예산을 없애면서 정하라고 했어요")
+        return self
+
+
+SAME = OutfitChange()
+
+
 class Change(ContractModel):
-    """한 말로 바꿀 것. 처음부터 → 지우기 → 빼기 → 바꾸기 → 더하기 순서로 고친다."""
+    """한 말로 바꿀 것. 처음부터 → 지우기 → 빼기 → 바꾸기 → 더하기 순서로 고친다.
+
+    tool이 코디면 outfit만, 상품 찾기면 나머지만 쓴다.
+    """
 
     tool: Tool = Tool.PRODUCTS
+    outfit: OutfitChange = SAME
     reset: bool = False
     clear: tuple[Group, ...] = ()  # "가격 제한은 없애 줘"
     remove: SearchConditions = NOTHING  # "남색은 빼 줘"
@@ -69,6 +122,15 @@ class Change(ContractModel):
     add: SearchConditions = NOTHING  # "검정도 보여 줘"
     # 조건으로 쓰지 못한 말. 사람이 한 말에 그대로 있어야 한다
     unused: tuple[Annotated[str, Field(max_length=LONGEST)], ...] = ()
+
+    @model_validator(mode="after")
+    def of_tool(self) -> Self:
+        """코디를 부르면서 찾는 조건을 고치거나, 그 반대면 답을 버린다."""
+        edits = (self.remove, self.replace, self.add) != (NOTHING,) * 3
+        search = edits or self.reset or bool(self.clear)
+        if search if self.tool is Tool.OUTFIT else self.outfit != SAME:
+            raise ValueError("부르지 않은 도구의 조건을 고치라고 했어요")
+        return self
 
 
 def apply(before: SearchConditions, change: Change) -> SearchConditions:

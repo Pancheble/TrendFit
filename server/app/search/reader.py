@@ -185,6 +185,35 @@ def _prices(said: str) -> tuple[str, dict[str, int]]:
     return _PRICE.sub(take, said), limits
 
 
+# "20만 원으로 맞춰 줘"의 "으로"까지
+_TOTAL = re.compile(
+    rf"{_PRICE.pattern}(?P<tail>(?:으로|로|은|는|을|를|에)(?![가-힣]))?"
+)
+
+
+class Total(NamedTuple):
+    amount: int
+    after: str  # 그 가격 바로 뒤의 말
+
+
+def totals(said: str) -> tuple[str, list[Total]]:
+    """한 벌의 총액으로 읽고 그 말을 지운다. 대화로 부르는 코디(#104)의 예산이다.
+
+    상품 하나의 가격과 달리 "20만 원"이나 "20만 원쯤"도 20만 원까지다. "이상"처럼
+    아래쪽을 정하는 말은 쓸 곳이 없어 남겨 둔다.
+    """
+    found: list[Total] = []
+
+    def take(match: re.Match[str]) -> str:
+        if match["least"] or match["over"]:
+            return match[0]
+        amount = _amount(match) - bool(match["under"])
+        found.append(Total(amount, (match["tail"] or "") + said[match.end() :]))
+        return " "
+
+    return _TOTAL.sub(take, said), found
+
+
 def _amount(match: re.Match[str]) -> int:
     def number(text: str) -> float:
         return float(text.replace(",", ""))

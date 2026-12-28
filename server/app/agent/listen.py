@@ -1,7 +1,8 @@
 """대화에서 한 말을 조건의 변화로 읽는 곳. 진짜 모델은 `ask`만 바꿔 끼운다.
 
 **지금은 외부 API를 부르지 않는 예시다.** 낱말과 가격은 말로 찾기의 규칙(search/reader.py)
-으로 읽고, 여기서는 그것을 더할지, 바꿀지, 지울지만 가린다.
+으로 읽고, 여기서는 그것을 더할지, 바꿀지, 지울지만 가린다. 코디를 부르는 말은 아래의
+"코디"에서 읽는다.
 
 해석기가 받는 것은 `Asked`뿐이다. DB 연결, 회원, 주문, 상품의 이름과 설명은 넘기지 않는다.
 돌려주는 것은 `Change`뿐이고, 형식에 맞지 않거나 늦으면 버리고 조건을 그대로 둔다.
@@ -13,8 +14,22 @@ from concurrent.futures import ThreadPoolExecutor
 from enum import Enum, auto
 from typing import Any, NamedTuple
 
-from app.agent.change import FIELDS, LISTS, PRICES, Change, Group, Tool, apply
-from app.search.reader import TIMEOUT, Reply, SearchConditions, by_rules
+from app.agent.change import (
+    FIELDS,
+    LISTS,
+    PRICES,
+    SAME,
+    Change,
+    Group,
+    OutfitChange,
+    Thing,
+    Tool,
+    apply,
+)
+from app.contract import Category
+from app.outfit.compose import PARTS
+from app.outfit.listen import KINDS
+from app.search.reader import TIMEOUT, Reply, SearchConditions, by_rules, totals
 
 logger = logging.getLogger(__name__)
 
@@ -24,11 +39,14 @@ class Asked(NamedTuple):
 
     said: str
     conditions: SearchConditions  # 지금까지의 조건
+    tool: Tool  # 지금 하던 일
+    budget: int | None  # 코디의 예산. 무엇을 고정했는지는 넘기지 않는다
 
 
 class Heard(NamedTuple):
     conditions: SearchConditions  # 고친 조건. 읽지 못했으면 앞의 것 그대로다
     tool: Tool
+    outfit: OutfitChange  # 어느 상품인지는 아직 찾지 않았다
     unused: tuple[str, ...]
     sample: bool  # 진짜 AI가 아니라 예시가 읽었다
     failed: bool
@@ -36,7 +54,7 @@ class Heard(NamedTuple):
 
 def ask(asked: Asked) -> Reply:
     """예시. 규칙으로 읽는다."""
-    return Reply(_by_rules(asked.said).model_dump_json(), sample=True)
+    return Reply(_by_rules(asked.said, asked.tool).model_dump_json(), sample=True)
 
 
 # ponytail: search/reader.py의 것과 같은 한계가 있다. 진짜 모델에는 그쪽 라이브러리의
@@ -44,17 +62,24 @@ def ask(asked: Asked) -> Reply:
 _pool = ThreadPoolExecutor(8, thread_name_prefix="listen")
 
 
-def understand(said: str, before: SearchConditions) -> Heard:
+def understand(
+    said: str,
+    before: SearchConditions,
+    tool: Tool = Tool.PRODUCTS,
+    budget: int | None = None,
+) -> Heard:
     try:
-        reply = _pool.submit(ask, Asked(said, before)).result(timeout=TIMEOUT)
+        asked = Asked(said, before, tool, budget)
+        reply = _pool.submit(ask, asked).result(timeout=TIMEOUT)
         change = Change.model_validate_json(reply.text)
         # 사람이 하지 않은 말을 했다고 보여 주지 않는다
         unused = tuple(word for word in change.unused if word in said)
-        return Heard(apply(before, change), change.tool, unused, reply.sample, False)
+        after = apply(before, change)
+        return Heard(after, change.tool, change.outfit, unused, reply.sample, False)
     except Exception as failure:  # noqa: BLE001  무엇이 잘못돼도 조건은 그대로다
         # 한 말이 로그에 남지 않게 종류만 적는다
         logger.warning("대화 읽기 실패: %s", type(failure).__name__)
-        return Heard(before, Tool.PRODUCTS, (), False, True)
+        return Heard(before, tool, SAME, (), False, True)
 
 
 # ---------- 예시 ----------
@@ -159,10 +184,15 @@ class Unclear(Exception):
     """뜻을 하나로 정할 수 없는 말."""
 
 
-def _by_rules(said: str) -> Change:
+SENTENCE = re.compile(r"([^.!?~\n]+|(?<=\d)\.(?=\d))([.!?~\n]*)")
+
+
+def _by_rules(said: str, tool: Tool) -> Change:
+    if _calls_outfit(said, tool):
+        return _outfit(said, tool)
     made: dict[str, Any] = {"reset": False, "clear": [], "unused": []}
     made |= {name: {} for name in ("remove", "replace", "add")}
-    for sentence, end in re.findall(r"([^.!?~\n]+|(?<=\d)\.(?=\d))([.!?~\n]*)", said):
+    for sentence, end in SENTENCE.findall(said):
         # 문장 하나가 분명하지 않으면 그 문장은 통째로 쓰지 않는다
         trial = {
             name: dict(value) if isinstance(value, dict) else value
@@ -298,3 +328,192 @@ def _merge(into: dict[str, Any], found: dict[str, Any]) -> None:
 
 def _groups(found: dict[str, Any]) -> set[Group]:
     return {group for group, names in FIELDS.items() if found.keys() & {*names}}
+
+
+# ---------- 코디 ----------
+_THIS = r"(?<![가-힣])(?:이|그|저|요)"
+THIS = re.compile(rf"{_THIS}\s+(?=[가-힣])")
+# 종류를 말하지 않고 가리키는 말. "이거", "이 상품"
+IT = re.compile(rf"{_THIS}\s*(?:거|것|걸|건|상품|제품|옷|아이템)(?![가-힣]*지)[가-힣]*")
+CALL = re.compile(r"코디|한\s*벌|(?<![가-힣])룩|고정")
+FOR = re.compile(
+    r"(?:코디|한\s*벌|룩)(?:하기|할|용|에|이랑|랑)"
+)  # "코디하기 좋은 셔츠"
+MATCHED = re.compile(r"어울|맞[는춰추]|입[을기어지]|신[을기어]|매치")
+# 말뜻은 같은데 모양이 다른 말
+SAME_AS = [
+    (re.compile(r"^\s*(?:아니다|아니|아냐|에이)[\s,]+"), ""),
+    # "25만 원은 안 넘게", "20만 원은 넘는 걸로"
+    (re.compile(r"(?<=[만천원])\s*(?:은|는|이|가|을|를)\s+(?=안\s*넘|넘)"), " "),
+    (re.compile(r"고정(?:은|을)?\s*안\s*해도\s*(?:돼|되|괜찮)\S*"), "고정 풀어"),
+    (re.compile(r"없던\s*(?:걸|것)\S*"), "없애"),
+]
+WONDERING = re.compile(r"까\s*말까|고민")
+# 상품을 찾는 말이거나 코디로 할 수 없는 말
+ELSE = re.compile(r"비슷|닮")
+FINISH = re.compile(r"(?<![가-힣])(?:상품|제품|옷)[가-힣]*")
+PINNING = re.compile(r"고정\S*(?:\s*(?:해|시켜)\S*)?")
+NOT_PINNING = re.compile(r"고정\S*지\s*(?:마|말|않)|고정(?:은|을)?\s*(?:하지|안|못)")
+RELEASING = re.compile(r"풀|해제|취소")
+OUTFIT_FILLER = re.compile(
+    r"코디\S*|룩\S*|한|벌\S*|한벌\S*|어울\S*|맞[는춰추]\S*|입[을기고]\S*|매치\S*"
+    r"|신[을기어]\S*|뭐\S*|아예|나머지\S*|총|총액\S*|합쳐\S*|합계\S*|전체\S*|만들\S*|짜\S*|부탁\S*|가능\S*|어때\S*"
+)
+
+
+def _types(text: str) -> list[Thing]:
+    return _types_of(by_rules(text).found)
+
+
+def _types_of(found: dict[str, Any]) -> list[Thing]:
+    """말한 종류와 부위."""
+    return [
+        *(Thing(kind=kind) for kind in found.get("kinds", ())),
+        *(Thing(part=part) for part in found.get("categories", ())),
+    ]
+
+
+def _calls_outfit(said: str, now: Tool) -> bool:
+    """코디를 부르는 말인지. 가격만 말하면 지금 하던 일의 가격이다."""
+    if OUTSIDE.search(said):
+        return now is Tool.OUTFIT
+    if ELSE.search(said):
+        return now is Tool.OUTFIT and not _types(said)
+    if wanted := FOR.search(said):
+        return not _types(said[wanted.end() :])
+    if CALL.search(said):
+        return True
+    pointed = THIS.search(said) or IT.search(said)
+    if now is Tool.PRODUCTS:
+        # "이 바지에 어울리는 거". "이 바지에 어울리는 신발"은 신발을 찾는 말이다
+        matched = MATCHED.search(said)
+        return bool(pointed and matched and not _types(said[matched.end() :]))
+    if pointed or WONDERING.search(said):
+        return True
+    if any(NEGATIVE.fullmatch(word) for word in by_rules(said).unknown):
+        return True  # 찾는 말인지 분명하지 않으면 하던 일에 머문다
+    verbs = {Do[verb.lastgroup] for verb in VERB.finditer(said) if verb.lastgroup}
+    if verbs - {Do.SHOW, Do.ADD}:
+        return True  # "신발은 그대로", "바지를 치마로 바꿔 줘"
+    return not (_types(said) or FINISH.search(said))
+
+
+def _outfit(said: str, now: Tool) -> Change:
+    made: dict[str, Any] = {"pin": [], "release": []}
+    unused: list[str] = []
+    did = False
+    for sentence, end in SENTENCE.findall(said):
+        # 상품을 찾을 때처럼, 분명하지 않은 문장은 통째로 쓰지 않는다
+        trial = {**made, "pin": [*made["pin"]], "release": [*made["release"]]}
+        try:
+            missed = _outfit_sentence(sentence, "?" in end, trial)
+        except Unclear:
+            unused.append(sentence.strip())
+        else:
+            made, did = trial, True
+            unused += missed
+    return Change(
+        # 하나도 알아듣지 못했으면 하던 일을 바꾸지 않는다
+        tool=Tool.OUTFIT if did else now,
+        outfit=OutfitChange.model_validate(made),
+        unused=tuple(dict.fromkeys(filter(None, unused))),
+    )
+
+
+def _outfit_sentence(sentence: str, asked: bool, made: dict[str, Any]) -> list[str]:
+    """한 문장을 읽어 made에 넣고, 쓰지 못한 말을 돌려준다."""
+    text = sentence
+    for pattern, plain in SAME_AS:
+        text = pattern.sub(plain, text)
+    never = (OUTSIDE, RELATIVE, ELSE, NOT_PINNING, WONDERING)
+    if any(no.search(text) for no in never):
+        raise Unclear
+    if asked and not any(ok.search(text) for ok in (REQUEST, CALL, MATCHED)):
+        raise Unclear
+    text, resets = RESET.subn(" ", text)
+    if resets:
+        made |= {"reset": True, "pin": [], "release": []}
+    text = re.sub(r"(?<=[가-힣])(?=\d)", " ", text)
+    text = re.sub(r"(?<=[가-힣])이?면\s*(?:다\s*)?(?=(?:돼|되|괜찮|좋))", " ", text)
+    did = bool(resets) or bool(CALL.search(text))
+    changed = bool(resets)
+    unused: list[str] = []
+    for do, words, verb in _clauses(text):
+        words, prices = totals(words)
+        if any(
+            _types(re.sub(r"^(?:인|의|짜리)?\s*", "", p.after).split(" ")[0])
+            for p in prices
+        ):
+            raise Unclear  # "3만 원 이하 바지로 코디"의 3만 원은 한 벌의 예산이 아니다
+        its = len(IT.findall(words))
+        this = bool(its or THIS.search(words))
+        words = IT.sub(" ", words)
+        pinning = bool(PINNING.search(words))
+        words = PINNING.sub(" ", words)
+        part = _part(words)
+        # "이 슬랙스 괜찮네요, 이걸로"의 "이걸로"는 슬랙스다
+        things = _things(words) or [Thing()] * bool(its)
+        if any(NEGATIVE.fullmatch(word) for word in part.unknown) and not (
+            # 할 일을 말한 뒤에 붙인 이유. "신발은 풀어 줘 안 어울려"
+            changed and do is Do.SHOW and not (things or prices)
+        ):
+            raise Unclear
+        if do is Do.REMOVE:
+            # 모르는 말이 섞였는데 풀면 엉뚱한 것을 풀 수 있다
+            strange = [w for w in part.unknown if not OUTFIT_FILLER.fullmatch(w)]
+            if strange or part.dropped:
+                raise Unclear
+            if Group.PRICE in part.topics or prices:
+                made |= {"budget": None, "unlimited": True}
+            elif pinning or RELEASING.search(verb):
+                if its or not (things or pinning):
+                    raise Unclear
+                made["release"] += [_part_of(thing) for thing in things] or PARTS
+            else:
+                raise Unclear  # "신발은 빼 줘". 부위를 비우는 조건은 없다
+            did = changed = True
+            continue
+        if do is Do.EXCLUDE or (do is Do.REPLACE and things and not this):
+            raise Unclear  # "치마 말고", "바지를 검은색으로 바꿔 줘"
+        if prices:
+            made |= {"budget": prices[-1].amount, "unlimited": False}
+        made["pin"] += things
+        changed |= bool(prices or things)
+        did |= changed or do is Do.KEEP
+        unused += [
+            word if word in sentence else sentence.strip()
+            for word in words.split()
+            if not _used(word, bool(things))
+        ]
+    if not did:
+        raise Unclear
+    return unused
+
+
+def _things(words: str) -> list[Thing]:
+    """가리킨 것. "검은 패딩이랑 청바지"처럼 이은 것은 나눠서 색이 섞이지 않게 한다."""
+    found: list[Thing] = []
+    for piece in re.split(r"(?<=[가-힣])(?:이?랑|하고|와|과)\s+|,", words):
+        said = by_rules(piece).found
+        things, colors = _types_of(said), said.get("colors", [])
+        if things and colors:
+            if len(things) > 1 or len(colors) > 1:
+                raise Unclear
+            things = [things[0].model_copy(update={"color": colors[0]})]
+        found += things
+    return found
+
+
+def _part_of(thing: Thing) -> Category:
+    part = KINDS[thing.kind].part if thing.kind else thing.part
+    assert part
+    return part
+
+
+def _used(word: str, things: bool) -> bool:
+    """조건으로 썼거나, 알릴 만한 뜻이 없는 말인지."""
+    if any(one.fullmatch(word) for one in (FILLER, OUTFIT_FILLER, TOPIC_WORD)):
+        return True
+    found, unknown, dropped = by_rules(word)
+    usable = {"kinds", "categories", *(["colors"] if things else [])}
+    return not (unknown or dropped or found.keys() - usable)

@@ -1,0 +1,74 @@
+[
+{"name": "출근용 슬랙스", "turns": [
+ {"said": "회사 입고 다닐 회색 슬랙스 있나요?", "kind": "product", "tool": "products", "after": {"kinds": ["slacks"], "colors": ["gray"]}},
+ {"said": "오 이 슬랙스 괜찮네요 이걸로 한 벌 맞춰주세요", "kind": "call", "tool": "outfit", "pin": [{"kind": "slacks"}]},
+ {"said": "다 합쳐서 25만원은 안 넘었으면 해요", "kind": "budget", "tool": "outfit", "budget": 250000}
+]},
+{"name": "띄어쓰기 없는 니트", "turns": [
+ {"said": "이니트로코디짜줘", "kind": "call", "tool": "outfit", "pin": [{"kind": "knit"}]},
+ {"said": "예산15만", "kind": "budget", "tool": "outfit", "budget": 150000},
+ {"said": "아니다 18만까지는 괜찮을듯", "kind": "budget", "tool": "outfit", "budget": 180000},
+ {"said": "니트고정풀어", "kind": "release", "tool": "outfit", "release": ["top"], "budget": 180000}
+]},
+{"name": "부츠 코디에서 로퍼 찾기로", "turns": [
+ {"said": "갈색 부츠 찾는 중인데 뭐 있어?", "kind": "product", "tool": "products", "after": {"kinds": ["boots"], "colors": ["brown"]}},
+ {"said": "이 부츠 신으려면 위아래 뭐 입어야 돼? 한 벌로 보여주라", "kind": "call", "tool": "outfit", "pin": [{"kind": "boots"}]},
+ {"said": "30만원 이하로 맞춰줘", "kind": "budget", "tool": "outfit", "budget": 300000},
+ {"said": "근데 잠깐, 로퍼 먼저 구경할래. 갈색으로", "kind": "product", "tool": "products", "after": {"kinds": ["loafers"], "colors": ["brown"]}, "budget": 300000},
+ {"said": "10만 원 밑으로만", "kind": "product", "tool": "products", "after": {"kinds": ["loafers"], "colors": ["brown"], "max_price": 100000}, "budget": 300000}
+]},
+{"name": "원피스와 신발 고정", "turns": [
+ {"said": "이 원피스로 코디 한 벌 부탁드려요", "kind": "call", "tool": "outfit", "pin": [{"part": "dress"}]},
+ {"said": "신발은 이걸로 고정해 주세요", "kind": "call", "tool": "outfit", "pin": [{"part": "shoes"}]},
+ {"said": "음... 신발은 그냥 다시 풀어주세요 생각보다 안 어울리네요", "kind": "release", "tool": "outfit", "release": ["shoes"]}
+]},
+{"name": "흰 티와 할 수 없는 부탁", "turns": [
+ {"said": "ㅇㅋ 그럼 이 흰 티로 코디나 맞춰봐", "kind": "call", "tool": "outfit", "pin": [{"kind": "tshirt", "color": "white"}]},
+ {"said": "우리 집 주소로 바로 보내줘", "kind": "none", "tool": "outfit", "told": true},
+ {"said": "그냥 티셔츠나 더 볼래 흰색으로 3만원 안쪽", "kind": "product", "tool": "products", "after": {"kinds": ["tshirt"], "colors": ["white"], "max_price": 30000}},
+ {"said": "이거 결제해줘", "kind": "none", "tool": "products", "told": true}
+]},
+{"name": "후드와 분위기", "turns": [
+ {"said": "이 후드로 캠퍼스 느낌 나게 코디해줘", "kind": "call", "tool": "outfit", "pin": [{"kind": "hoodie"}], "told": true},
+ {"said": "가을에 입을 거고 총 22만원까지 쓸 수 있어", "kind": "budget", "tool": "outfit", "budget": 220000, "told": true},
+ {"said": "좀 더 힙한 분위기로 바꿔줘", "kind": "none", "tool": "outfit", "budget": 220000, "told": true}
+]},
+{"name": "패딩과 청바지 풀고 코트로", "turns": [
+ {"said": "패딩 보여주세요 검정이요", "kind": "product", "tool": "products", "after": {"kinds": ["puffer"], "colors": ["black"]}},
+ {"said": "이 검정 패딩이랑 이 청바지 같이 입는 코디요", "kind": "call", "tool": "outfit", "pin": [{"kind": "puffer", "color": "black"}, {"kind": "jeans"}]},
+ {"said": "청바지는 고정 안 해도 돼요", "kind": "release", "tool": "outfit", "release": ["bottom"]},
+ {"said": "아예 고정한 거 전부 풀어주세요", "kind": "release", "tool": "outfit", "release": ["outer", "dress", "top", "bottom", "shoes", "bag", "lip"]},
+ {"said": "다시 옷 찾을게요. 남색 코트로요", "kind": "product", "tool": "products", "after": {"kinds": ["coat"], "colors": ["navy"]}}
+]},
+{"name": "립스틱에서 시작한 한 벌", "turns": [
+ {"said": "립스틱 뭐 있어?", "kind": "product", "tool": "products", "after": {"kinds": ["lipstick"]}},
+ {"said": "이 립스틱 바르고 입을 옷 한 벌 골라줘, 12만원 안에서", "kind": "call", "tool": "outfit", "pin": [{"kind": "lipstick"}], "budget": 120000},
+ {"said": "돈 생각 안 하고 볼래. 예산은 없던 걸로", "kind": "budget", "tool": "outfit"}
+]},
+{"name": "신고 나갈 것", "turns": [
+ {"said": "저 이거 신고 나갈 건데 코디 짜주세요", "kind": "call", "tool": "outfit", "pin": [{}]},
+ {"said": "최소 20만원은 넘는 걸로요", "kind": "none", "tool": "outfit", "told": true},
+ {"said": "신발 풀지 말고 그대로 두세요", "kind": "none", "tool": "outfit", "told": true},
+ {"said": "아 그리고 운동할 때 신을 스니커즈도 찾아주세요 5만원에서 9만원 사이로", "kind": "product", "tool": "products", "after": {"kinds": ["sneakers"], "min_price": 50000, "max_price": 90000}}
+]},
+{"name": "셔츠 풀고 반바지로", "turns": [
+ {"said": "노란 셔츠 구경하고 싶어요", "kind": "product", "tool": "products", "after": {"kinds": ["shirt"], "colors": ["yellow"]}},
+ {"said": "맘에 드는 게 있네요, 이 셔츠 고정하고 나머지 맞춰 주세요", "kind": "call", "tool": "outfit", "pin": [{"kind": "shirt"}]},
+ {"said": "셔츠는 고정 풀고 예산은 17만원으로 해주세요", "kind": "release", "tool": "outfit", "release": ["top"], "budget": 170000},
+ {"said": "참 반바지도 봐야 되는데. 카키색 반바지 찾아주세요", "kind": "product", "tool": "products", "after": {"kinds": ["shorts"], "colors": ["khaki"]}, "budget": 170000}
+]},
+{"name": "자켓 풀코디", "turns": [
+ {"said": "이 자켓 넣어서 풀코디 ㄱㄱ", "kind": "call", "tool": "outfit", "pin": [{"kind": "jacket"}]},
+ {"said": "40만 넘으면 부담이라 그 안에서만", "kind": "budget", "tool": "outfit", "budget": 400000},
+ {"said": "자켓을 풀까 말까... 고민되네", "kind": "none", "tool": "outfit", "budget": 400000, "told": true},
+ {"said": "에이 자켓은 이제 안 묶어둬도 돼", "kind": "release", "tool": "outfit", "release": ["outer"], "budget": 400000},
+ {"said": "아 월급 들어왔다 예산 5만원 더 올려줘", "kind": "budget", "tool": "outfit", "budget": 450000}
+]},
+{"name": "치마 코디에 가방 더하기", "turns": [
+ {"said": "빨간 치마 뭐 있지", "kind": "product", "tool": "products", "after": {"kinds": ["skirt"], "colors": ["red"]}},
+ {"said": "이 치마에 뭐 입지? 코디 추천 부탁해", "kind": "call", "tool": "outfit", "pin": [{"kind": "skirt"}]},
+ {"said": "가방 좀 볼래, 흰색으로", "kind": "product", "tool": "products", "after": {"categories": ["bag"], "colors": ["white"]}},
+ {"said": "이 가방도 아까 그 코디에 넣어줘", "kind": "call", "tool": "outfit", "pin": [{"part": "bag"}]},
+ {"said": "치마는 이제 풀어도 돼 딴 거 입어볼래", "kind": "release", "tool": "outfit", "release": ["bottom"]}
+]}
+]
