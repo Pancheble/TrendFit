@@ -89,6 +89,7 @@ class Shop:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
         self.fetched: list[str] = []
+        self.on_server: dict[str, tuple[int, bytes]] = {}
 
     def abo(self, *rows: Row) -> None:
         folder = self.folder / ABO
@@ -114,6 +115,26 @@ class Shop:
         path.write_bytes(gzip.compress(lines.encode()))
 
 
+class ObfServer:
+    """Open Beauty Facts 사진 서버 흉내."""
+
+    def __init__(self, shop: Shop) -> None:
+        self.shop = shop
+
+    def request(self, method: str, path: str, headers: dict[str, str]) -> None:
+        self.answer = self.shop.on_server.get(path, (404, b""))
+        self.status = self.answer[0]
+
+    def getresponse(self) -> "ObfServer":
+        return self
+
+    def read(self, size: int) -> bytes:
+        return self.answer[1][:size]
+
+    def close(self) -> None:
+        pass
+
+
 @pytest.fixture
 def shop(
     session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -130,6 +151,7 @@ def shop(
     monkeypatch.setattr(photos, "DATA", tmp_path)
     monkeypatch.setattr(photos, "PHOTOS", tmp_path / "photos")
     monkeypatch.setattr(photos, "fetch", fetch)
+    monkeypatch.setattr(photos, "obf_server", ObfServer(shop))
     yield shop
 
 
@@ -448,6 +470,26 @@ def test_앞면_사진은_옛_형식과_새_형식_모두_찾는다(
         "/000/001/234/5678/3.400.jpg",
         "/000/001/234/5679/7.400.jpg",
     }
+
+
+def test_저장소에_없는_화장품_사진은_사진_서버에서_받는다(
+    client: TestClient, session: Session, shop: Shop
+) -> None:
+    rows = [
+        cosmetic("12345678", "Lip Balm", images={"front_en": {"imgid": "3"}}),
+        cosmetic("12345679", "Face Cream", images={"front_en": {"imgid": "7"}}),
+    ]
+    path = "/images/products/000/001/234/5678/3.400.jpg"
+    shop.on_server[path] = 429, b""
+    with pytest.raises(RuntimeError, match="거절"):
+        shop.obf(*rows)
+
+    shop.on_server[path] = 200, photo("#7a5238")
+    ingest.run(OBF, "photos")
+    found = {item["name"]: bool(item["image_url"]) for item in items(client)}
+    assert found == {"Lip Balm": True, "Face Cream": False}
+    errors = session.scalars(select(ObfItem.photo_error)).all()
+    assert "OSError: HTTP Error 404" in errors
 
 
 def test_같은_립이어도_호수를_모르면_사람에게_넘긴다(

@@ -172,18 +172,18 @@ export function AddLook({
   return (
     <>
       {cart.asking && soldOut.length > 0 && (
-        <div
-          role="group"
-          aria-label={`${what} 상품 처리`}
-          className="flex flex-col gap-2 rounded-lg bg-neutral-100 p-4 text-sm"
+        <SoldOutBox
+          label={`${what} 상품 처리`}
+          title={
+            what === "품절" && soldOut.length === 1
+              ? `${soldOut[0]!.name} 상품이 품절됐어요`
+              : `${what} 상품이 ${soldOut.length}개 있어요`
+          }
         >
-          <p className="font-bold">
-            {what} 상품이 {soldOut.length}개 있어요. 어떻게 할까요?
-          </p>
           {available.length > 0 && (
             <button
               type="button"
-              className="h-12 rounded-lg bg-neutral-900 font-bold text-white disabled:bg-neutral-400"
+              className={soldOutOption}
               disabled={disabled || add.isPending}
               onClick={() => cart.submit(true)}
             >
@@ -195,12 +195,12 @@ export function AddLook({
             <Link
               key={product.id}
               to={similar(product)}
-              className="flex min-h-12 items-center justify-center rounded-lg border border-neutral-900 bg-white px-3 text-center font-bold"
+              className={soldOutOption}
             >
               {product.name} 대신 비슷한 상품 보기
             </Link>
           ))}
-        </div>
+        </SoldOutBox>
       )}
       {children}
       <button
@@ -230,8 +230,36 @@ export function AddLook({
   );
 }
 
+export const soldOutOption =
+  "flex min-h-16 items-center gap-3 rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-left text-[15px] font-bold break-keep aria-pressed:border-neutral-900 disabled:text-neutral-400";
+
+/** 품절됐을 때 어떻게 할지 고르는 상자 */
+export function SoldOutBox({
+  label,
+  title,
+  children,
+}: {
+  label: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="flex flex-col gap-3 rounded-[10px] border-2 border-neutral-900 p-4 md:p-6"
+    >
+      <h2 className="text-lg font-bold break-keep">{title}</h2>
+      <p className="text-sm break-keep text-neutral-600">
+        빼도 되고, 비슷한 상품을 둘러봐도 돼요
+      </p>
+      {children}
+    </div>
+  );
+}
+
 /** ponytail: 같은 카테고리와 색에서 품절을 뺀 목록. 추천 모델이 생기면 바꾼다 */
-function similar({ attributes }: Item) {
+export function similar({ attributes }: Pick<Item, "attributes">) {
   const query = new URLSearchParams({
     category: attributes.category,
     in_stock: "true",

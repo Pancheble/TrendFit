@@ -56,15 +56,15 @@ docker compose exec server uv run python -m app.reco.ranking
 
 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 1시간마다 부른다.
 
-### 칸별 취향
+### 칸별 취향과 개인화 홈
 
-행동 기록에서 칸마다 속성 취향을 배우는 배치도 띄울 때 한 번 돌고, 그 뒤 10분마다 돈다. 바로 반영하려면 손으로 돌린다. 인기 쪽 점수는 랭킹에서 가져오니 랭킹을 먼저 돌린다.
+행동 기록에서 칸마다 속성 취향을 배우고 홈을 만들어 두는 배치도 띄울 때 한 번 돌고, 그 뒤 10분마다 돈다. 홈은 저장·찜·구매가 있던 사람만 다시 만든다. 바로 반영하려면 손으로 돌린다. 인기 쪽 점수는 랭킹에서 가져오니 랭킹을 먼저 돌린다.
 
 ```bash
-docker compose exec server uv run python -m app.reco.preference
+docker compose exec server uv run python -m app.reco.home
 ```
 
-식과 시작값은 `server/app/reco/preference.py` 맨 위에 있고, 다른 모듈은 `load`로 읽는다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 10분마다 부른다.
+취향의 식과 시작값은 `server/app/reco/preference.py` 맨 위에 있고, 다른 모듈은 `load`로 읽는다. 상품 순서의 식은 `server/app/reco/home.py` 맨 위에 있다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 10분마다 부른다.
 
 ### 상품 태깅
 
@@ -87,7 +87,7 @@ docker compose exec server uv run python -m app.catalog.review <상품 ID> color
 
 ### 실제 상품 넣기
 
-공개 라이선스 상품(신발·가방·모자, 화장품) 약 1만 7천 개를 넣는다. 띄울 때 저절로 하지 않고, 안 해도 가상 입점사 상품 300개로 다 돌아간다. 원본과 사진은 `server/data/`에 두고 커밋하지 않는다(모두 합쳐 약 400MB).
+공개 라이선스 상품(신발·가방·모자, 화장품) 약 1만 7천 개를 넣는다. 띄울 때 저절로 하지 않고, 안 해도 가상 입점사 상품 300개로 다 돌아간다. 원본과 사진은 `server/data/`에 두고 커밋하지 않는다(모두 합쳐 약 500MB).
 
 원본부터 받는다.
 
@@ -103,7 +103,7 @@ mkdir -p server/data/amazon_berkeley_objects server/data/open_beauty_facts
 (cd server/data/open_beauty_facts && curl -fO "https://static.openbeautyfacts.org/data/openbeautyfacts-products.jsonl.gz")
 ```
 
-그다음 공급처마다 돌린다. 수집 → 사진 → 중복 제거와 등록 → 태깅이 이어서 돌고, 끝에 출처별 건수가 나온다. 처음에는 사진을 받느라 몇 분 걸리고, 다시 돌리면 바뀐 것만 한다.
+그다음 공급처마다 돌린다. 수집 → 사진 → 중복 제거와 등록 → 태깅이 이어서 돌고, 끝에 출처별 건수가 나온다. 처음에는 사진을 받느라 신발·가방·모자는 몇 분, 화장품은 30분쯤 걸리고(사진 서버의 안내대로 한 장씩 받는다), 다시 돌리면 바뀐 것만 한다.
 
 ```bash
 docker compose exec server uv run python -m app.catalog.ingest run amazon_berkeley_objects
@@ -170,6 +170,24 @@ docker compose exec server uv run python -m app.tryon.cleanup
 
 ```bash
 docker compose exec server uv run python -m app.order.sweep
+```
+
+### 트렌드 판정
+
+후보 키워드의 검색량을 네이버 데이터랩에서 받아 꾸준히 유행, 반짝 유행, 시즌을 가른다. 띄울 때 한 번 돌고, 그 뒤 하루에 한 번 돈다. 손으로 돌리려면 아래 명령을 쓴다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 부른다.
+
+```bash
+docker compose exec server uv run python -m app.trend.batch
+```
+
+- 레포 맨 위의 `.env`(커밋되지 않는다)나 셸에 `DATALAB_CLIENT_ID`와 `DATALAB_CLIENT_SECRET`을 넣는다. 없으면 판정을 쉬고 마지막 판정을 그대로 둔다.
+- 후보 키워드는 `server/app/trend/keywords.json`에 적는다. 지금 든 것은 예시다.
+- 검색량은 저장하지 않는다. 저장해도 되는 기간을 아직 확인하지 못했다([이용 조건](docs/tech/data-sources.md)).
+
+과거로 돌아가 판정이 맞았을지 재는 백테스트는 명령 하나다. 재는 말은 `server/experiments/trend_cases.json`에 적는다. 기준과 재는 방법은 [docs/validation/trend-backtest.md](docs/validation/trend-backtest.md)에 있다.
+
+```bash
+cd server && uv run python -m experiments.trend_backtest
 ```
 
 ### 폴더

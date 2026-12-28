@@ -379,11 +379,14 @@ export function ProductCard({
   rank,
   className = "",
   imageClassName = "aspect-[5/6]",
+  children,
 }: {
   product: Product;
   rank?: number;
   className?: string;
   imageClassName?: string;
+  /** 카드 아래에 덧붙이는 말 */
+  children?: ReactNode;
 }) {
   const { list_price, price, stock } = product;
   const rate =
@@ -440,6 +443,7 @@ export function ProductCard({
           </p>
         </div>
       </Link>
+      {children}
     </li>
   );
 }

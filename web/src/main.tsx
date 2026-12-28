@@ -1,19 +1,23 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { BrowserRouter, Route, Routes } from "react-router";
 import { Cart } from "./Cart";
+import { Login } from "./Account";
 import { Categories } from "./Categories";
 import { Checkout, CheckoutDone, CheckoutFail } from "./Checkout";
 import { MakeOutfit } from "./Compose";
+import { Home } from "./Home";
 import "./index.css";
 import { Layout } from "./Layout";
 import { Orders } from "./Orders";
 import { OutfitDetail, OutfitList } from "./Outfits";
 import { ProductDetail } from "./ProductDetail";
 import { ProductList } from "./ProductList";
+import { Profile } from "./Profile";
 import { Ranking } from "./Ranking";
 import { Sources } from "./Sources";
+import { Trends } from "./Trends";
 import { TryOn } from "./TryOn";
 import { Wishlist } from "./Wishlist";
 
@@ -23,9 +27,11 @@ createRoot(document.getElementById("root")!).render(
       <BrowserRouter>
         <Routes>
           <Route element={<Layout />}>
-            <Route path="/" element={<Navigate to="/products" replace />} />
+            <Route path="/" element={<Home />} />
+            <Route path="/login" element={<Login />} />
             <Route path="/products" element={<ProductList />} />
             <Route path="/ranking" element={<Ranking />} />
+            <Route path="/trends" element={<Trends />} />
             <Route path="/products/:id" element={<ProductDetail />} />
             <Route path="/new" element={<ProductList key="new" page="new" />} />
             <Route
@@ -40,6 +46,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/categories" element={<Categories />} />
             <Route path="/sources" element={<Sources />} />
             <Route path="/wishlist" element={<Wishlist />} />
+            <Route path="/profile" element={<Profile />} />
             <Route path="/cart" element={<Cart />} />
             <Route path="/checkout" element={<Checkout />} />
             <Route path="/checkout/done" element={<CheckoutDone />} />
