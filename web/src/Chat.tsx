@@ -8,10 +8,10 @@ import {
   type ComposedOutfit,
   type Conditions,
 } from "./api/client";
-import { budgets, PinItem } from "./Compose";
-import { unpriced, won } from "./LookCart";
-import { Cover } from "./Outfits";
-import { counts, outlineButton, ProductCard } from "./ProductList";
+import { LookRows, ProductRows } from "./ChatResults";
+import { budgets } from "./Compose";
+import { won } from "./LookCart";
+import { counts, outlineButton } from "./ProductList";
 import {
   choiceNames,
   choices,
@@ -24,8 +24,6 @@ import {
 
 const REMEMBERED = 30; // 화면에 남기는 대화의 수. 서버에는 보내지 않는다
 const SHOWN = 500; // 서버가 받는 수(server/app/agent/router.py)
-// 코디의 부위가 아닌 상품에는 맞출 수 없다
-const notWorn = ["hat", "skincare", "haircare"];
 const note = "text-sm break-keep text-neutral-600";
 
 const choice =
@@ -99,7 +97,7 @@ function outfitChanges(before: Answer | undefined, answer: Answer): string[] {
 
 function outfitResult({ composed }: Answer): string {
   if (composed!.unclear)
-    return "어느 상품인지 분명하지 않아요. 상품을 찾아 '이 상품으로 코디'를 눌러 주세요.";
+    return "어느 상품인지 분명하지 않아요. 상품의 '이 상품으로 코디'나 '고정'을 눌러 주세요.";
   if (composed!.looks.length)
     return `코디 ${composed!.looks.length}벌을 만들었어요.`;
   return `${composed!.reason}. ${
@@ -165,7 +163,7 @@ export function Chat() {
   // 상품과 코디를 오가도 다른 쪽에서 보던 것이 남는다
   const [products, setProducts] = useState<Answer["products"]>(null);
   const [looks, setLooks] = useState<ComposedOutfit[]>([]);
-  const [index, setIndex] = useState(0);
+  const [open, setOpen] = useState(false); // 떠 있는 대화창
   const [view, setView] = useState<Answer["tool"]>("products");
   const [sample, setSample] = useState(true);
   // 최근 것이 맨 위다. 길어져도 방금 한 답이 가려지지 않는다
@@ -224,11 +222,11 @@ export function Chat() {
         setView("products");
       } else if (!next.composed.unclear) {
         setLooks(next.composed.looks);
-        setIndex(0);
         setView("outfit");
-        // 긴 상품 목록의 아래에서 눌러도 코디가 보이게
-        if (pick) results.current?.scrollIntoView?.();
       }
+      // 긴 목록의 아래에서 말하거나 눌러도 답과 새 목록이 보이게
+      setOpen(false);
+      if (said || pick) results.current?.scrollIntoView?.();
       if (said && !next.failed) setSample(next.sample);
       setLog((lines) =>
         [
@@ -247,8 +245,11 @@ export function Chat() {
   const old = worded(conditions);
   const any = Object.values(old).some((values) => values.length);
   const { pinned = [], budget = null } = answer?.outfit ?? {};
-  const look = view === "outfit" ? looks[index] : undefined;
-  const shown = (view === "outfit" ? look : products)?.items ?? [];
+  // 화면에 보이는 상품. "이 바지"를 여기서 찾는다
+  const shown =
+    view === "outfit"
+      ? [...new Set(looks.flatMap((look) => look.items.map(({ id }) => id)))]
+      : (products?.items.map(({ id }) => id) ?? []);
   const looser = answer?.composed?.options ?? [];
   const edit = (outfit: Partial<OutfitConditions>, tool?: Answer["tool"]) =>
     mutate({
@@ -258,8 +259,35 @@ export function Chat() {
   const unpin = (id: string) =>
     edit({ pinned: latest.current.outfit.pinned.filter((one) => one !== id) });
 
+  const say = (said: string) => mutate({ said, shown: shown.slice(0, SHOWN) });
+  const started = log.length > 0;
+  // 서버의 예시 해석기가 알아듣는 말만 권한다
+  const suggestions = !started
+    ? ["갈색 기모 바지", "20만 원 이하 코디 추천해 줘"]
+    : view === "outfit"
+      ? [budget === null ? "20만 원 이하로" : "예산은 상관없어"]
+      : products?.items.length
+        ? [
+            conditions.max_price === null
+              ? "3만 원 이하로"
+              : "가격 제한은 없애 줘",
+            conditions.colors.length ? "색은 상관없어" : "검정색만 보여 줘",
+          ]
+        : [];
+  const suggested = suggestions.map((said) => (
+    <button
+      key={said}
+      type="button"
+      className="min-h-11 rounded-full border border-neutral-200 bg-white px-4 text-sm shadow-md disabled:text-neutral-400"
+      disabled={isPending}
+      onClick={() => say(said)}
+    >
+      {said}
+    </button>
+  ));
+
   return (
-    <main className="mx-auto flex max-w-[1080px] flex-col gap-6 px-4 py-5 md:gap-8 md:py-8">
+    <main className="mx-auto flex max-w-[1080px] flex-col gap-6 px-4 pt-5 pb-48 md:pt-8">
       <div className="flex flex-col gap-1.5">
         <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight md:text-[32px]">
           AI 추천
@@ -269,10 +297,12 @@ export function Chat() {
             </span>
           )}
         </h1>
-        <p className={note}>
-          앞에서 말한 조건을 기억하고, 바뀐 것만 고쳐서 찾아요. 찾은 상품에
-          어울리는 코디도 불러요. 주문이나 회원 정보는 다루지 않아요.
-        </p>
+        {!started && (
+          <p className={note}>
+            앞에서 말한 조건을 기억하고, 바뀐 것만 고쳐서 찾아요. 찾은 상품에
+            어울리는 코디도 불러요. 주문이나 회원 정보는 다루지 않아요.
+          </p>
+        )}
         {sample && (
           <p className={note}>
             아직 AI가 아니라 정해 둔 낱말과 가격만 읽는 예시예요. 틀리면 칩을
@@ -281,313 +311,283 @@ export function Chat() {
         )}
       </div>
 
-      <div className="grid items-start gap-6 md:grid-cols-[5fr_7fr] md:gap-10">
-        <div className="flex min-w-0 flex-col gap-5">
-          <Say
-            busy={isPending}
-            onSay={(said) =>
-              mutate({
-                said,
-                shown: shown.slice(0, SHOWN).map((product) => product.id),
-              })
-            }
-          />
-          {turn.isError && (
-            <div role="alert" className="flex flex-col items-start gap-2">
-              <p>{turn.error.message}</p>
-              <button
-                type="button"
-                className={outlineButton}
-                onClick={() => mutate(turn.variables)}
+      {!started && (
+        <div className="flex w-full max-w-xl flex-col gap-4">
+          <Say busy={isPending} onSay={say} />
+          <div className="flex flex-wrap gap-2">{suggested}</div>
+        </div>
+      )}
+
+      <div ref={results} className="flex min-w-0 flex-col gap-4">
+        {turn.isError && (
+          <div role="alert" className="flex flex-col items-start gap-2">
+            <p>{turn.error.message}</p>
+            <button
+              type="button"
+              className={outlineButton}
+              onClick={() => mutate(turn.variables)}
+            >
+              다시 찾기
+            </button>
+          </div>
+        )}
+        {isPending && <p role="status">찾는 중이에요</p>}
+        {started && (
+          <section
+            aria-label="이렇게 이해했어요"
+            className="flex flex-col gap-3"
+          >
+            <h2 className="text-[15px] font-bold">이렇게 이해했어요</h2>
+            {view === "products" && any && (
+              <div
+                role="group"
+                aria-label="상품을 찾는 조건"
+                className="flex flex-col gap-2"
               >
-                다시 찾기
-              </button>
-            </div>
-          )}
-          {isPending && <p role="status">찾는 중이에요</p>}
-          {looser.length > 0 && (
-            <div
-              role="group"
-              aria-label="코디 조건 풀기"
-              className="flex flex-wrap gap-2"
-            >
-              {looser.map((option) => {
-                const freed = pinned.find((id) => !option.pinned.includes(id));
-                return (
-                  <button
-                    key={freed ?? "budget"}
-                    type="button"
-                    className={choice}
-                    disabled={isPending}
-                    onClick={() => mutate({ outfit: option, tool: "outfit" })}
-                  >
-                    {freed
-                      ? `${nameIn(answer!.pinned, freed)} 고정 풀기`
-                      : option.budget
-                        ? `예산 ${won(option.budget)}까지 올리기`
-                        : "예산 풀기"}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          {!!answer?.options.length && (
-            <div
-              role="group"
-              aria-label="조건 풀기"
-              className="flex flex-wrap gap-2"
-            >
-              {answer.options.map((option) => (
-                <button
-                  key={option.group}
-                  type="button"
-                  className={choice}
-                  disabled={isPending}
-                  onClick={() =>
+                <ConditionChips
+                  key={JSON.stringify(conditions)}
+                  conditions={conditions}
+                  edit={(change) =>
                     mutate({
-                      conditions: option.conditions as Conditions,
+                      conditions: settle(latest.current.conditions, change),
                       tool: "products",
                     })
                   }
-                >
-                  {new Map(groups).get(option.group)}(
-                  {old[
-                    option.group === "color" ? "colors" : option.group
-                  ]?.join(", ")}
-                  ) 풀기 · {option.total.toLocaleString("ko-KR")}개
-                </button>
+                />
+                <p className={note}>
+                  카테고리, 종류, 색, 가격은 꼭 지키고 나머지는 잘 맞을수록 앞에
+                  보여줘요.
+                </p>
+              </div>
+            )}
+            {(pinned.length > 0 || budget !== null) && (
+              <div
+                role="group"
+                aria-label="코디 조건"
+                className="flex flex-wrap items-center gap-2"
+              >
+                <h3 className="text-sm text-neutral-600">코디를 부르는 조건</h3>
+                <ul className="flex flex-wrap gap-2">
+                  {pinned.map((id) => {
+                    const name = nameIn(answer!.pinned, id);
+                    return (
+                      <Pill
+                        key={id}
+                        name={`${name} 고정`}
+                        onRemove={() => unpin(id)}
+                      >
+                        <span className="max-w-52 truncate pl-4">{name}</span>
+                      </Pill>
+                    );
+                  })}
+                  {budget !== null && (
+                    <Pill name="예산" onRemove={() => edit({ budget: null })}>
+                      <span className="pl-4">예산 {won(budget)}까지</span>
+                    </Pill>
+                  )}
+                </ul>
+              </div>
+            )}
+            <div
+              aria-live="polite"
+              className="flex flex-col gap-1 text-sm break-keep text-neutral-600"
+            >
+              {log[0]!.reply.map((line) => (
+                <p key={line}>{line}</p>
               ))}
             </div>
-          )}
-          {log.length > 0 && (
-            <ol
-              role="log"
-              aria-label="대화"
-              className="flex max-h-96 flex-col gap-3 overflow-y-auto text-[15px] [overflow-wrap:anywhere]"
-            >
-              {log.map(({ id, said, reply }) => (
-                <li key={id} className="flex flex-col gap-1.5">
-                  {said && (
-                    <p className="max-w-[85%] self-end rounded-xl bg-neutral-900 px-3.5 py-2.5 break-keep text-white">
-                      {said}
-                    </p>
-                  )}
-                  <div className="flex max-w-[85%] flex-col gap-1 self-start rounded-xl bg-neutral-100 px-3.5 py-2.5 break-keep">
-                    {reply.map((line) => (
-                      <p key={line}>{line}</p>
-                    ))}
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-
-        <div ref={results} className="flex min-w-0 flex-col gap-4">
-          {any && (
-            <section
-              aria-label="상품을 찾는 조건"
-              className="flex flex-col gap-2"
-            >
-              <h2 className="text-[15px] font-bold">상품을 찾는 조건</h2>
-              <ConditionChips
-                key={JSON.stringify(conditions)}
-                conditions={conditions}
-                edit={(change) =>
+          </section>
+        )}
+        {looser.length > 0 && (
+          <div
+            role="group"
+            aria-label="코디 조건 풀기"
+            className="flex flex-wrap gap-2"
+          >
+            {looser.map((option) => {
+              const freed = pinned.find((id) => !option.pinned.includes(id));
+              return (
+                <button
+                  key={freed ?? "budget"}
+                  type="button"
+                  className={choice}
+                  disabled={isPending}
+                  onClick={() => mutate({ outfit: option, tool: "outfit" })}
+                >
+                  {freed
+                    ? `${nameIn(answer!.pinned, freed)} 고정 풀기`
+                    : option.budget
+                      ? `예산 ${won(option.budget)}까지 올리기`
+                      : "예산 풀기"}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {!!answer?.options.length && (
+          <div
+            role="group"
+            aria-label="조건 풀기"
+            className="flex flex-wrap gap-2"
+          >
+            {answer.options.map((option) => (
+              <button
+                key={option.group}
+                type="button"
+                className={choice}
+                disabled={isPending}
+                onClick={() =>
                   mutate({
-                    conditions: settle(latest.current.conditions, change),
+                    conditions: option.conditions as Conditions,
                     tool: "products",
                   })
                 }
-              />
-              <p className={note}>
-                카테고리, 종류, 색, 가격은 꼭 지키고 나머지는 잘 맞을수록 앞에
-                보여줘요.
-              </p>
-            </section>
-          )}
-          {(pinned.length > 0 || budget !== null) && (
-            <section aria-label="코디 조건" className="flex flex-col gap-2">
-              <h2 className="text-[15px] font-bold">코디를 부르는 조건</h2>
-              <ul className="flex flex-wrap gap-2">
-                {pinned.map((id) => {
-                  const name = nameIn(answer!.pinned, id);
-                  return (
-                    <Pill
-                      key={id}
-                      name={`${name} 고정`}
-                      onRemove={() => unpin(id)}
-                    >
-                      <span className="max-w-52 truncate pl-4">{name}</span>
-                    </Pill>
-                  );
-                })}
-                {budget !== null && (
-                  <Pill name="예산" onRemove={() => edit({ budget: null })}>
-                    <span className="pl-4">예산 {won(budget)}까지</span>
-                  </Pill>
+              >
+                {new Map(groups).get(option.group)}(
+                {old[option.group === "color" ? "colors" : option.group]?.join(
+                  ", ",
                 )}
-              </ul>
-            </section>
-          )}
-          {view === "outfit" && products && (
-            <button
-              type="button"
-              className="self-start py-2 text-[15px] font-bold"
-              onClick={() => {
-                latest.current.tool = "products";
-                setView("products");
-              }}
-            >
-              ‹ 찾던 상품 보기
-            </button>
-          )}
-          {look && (
-            <Look
-              look={look}
+                ) 풀기 · {option.total.toLocaleString("ko-KR")}개
+              </button>
+            ))}
+          </div>
+        )}
+        {view === "outfit" && products && (
+          <button
+            type="button"
+            className="self-start py-2 text-[15px] font-bold"
+            onClick={() => {
+              latest.current.tool = "products";
+              setView("products");
+            }}
+          >
+            ‹ 찾던 상품 보기
+          </button>
+        )}
+        {view === "outfit" && looks.length > 0 && (
+          <>
+            <LookRows
+              looks={looks}
               pinned={pinned}
-              budget={budget}
               busy={isPending}
               onKeep={(id) =>
                 pinned.includes(id) ? unpin(id) : mutate({ pick: id })
               }
             />
-          )}
-          {view === "outfit" && looks.length > 1 && (
-            <section className="flex flex-col gap-3">
-              <h2 className="text-[15px] font-bold">다른 코디</h2>
-              <ul className="flex gap-2 overflow-x-auto p-0.5 [scrollbar-width:none]">
-                {looks.map(
-                  (other, i) =>
-                    i !== index && (
-                      <li
-                        key={other.items.map((item) => item.id).join()}
-                        className="w-18 flex-none"
-                      >
-                        <button
-                          type="button"
-                          aria-label={`${other.items.map((item) => item.name).join(", ")} 코디 보기`}
-                          className="block w-full hover:opacity-80"
-                          onClick={() => setIndex(i)}
-                        >
-                          <Cover outfit={other} />
-                        </button>
-                      </li>
-                    ),
-                )}
-              </ul>
-            </section>
-          )}
-          {view === "products" && !!products?.items.length && (
-            <ul
-              aria-label="찾은 상품"
-              className="grid grid-cols-2 gap-x-3 gap-y-7 lg:grid-cols-3"
+            <MakeLink pinned={pinned} budget={budget} />
+          </>
+        )}
+        {view === "products" && !!products?.items.length && (
+          <ProductRows
+            products={products.items}
+            conditions={conditions}
+            busy={isPending}
+            onPick={(id) => mutate({ pick: id })}
+          />
+        )}
+        {view === "products" &&
+          products &&
+          products.items.length < products.total && (
+            <button
+              type="button"
+              className={`${outlineButton} self-center`}
+              disabled={isPending}
+              onClick={() =>
+                mutate({ offset: products.items.length, tool: "products" })
+              }
             >
-              {products.items.map((product, i) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  clicked={{ from: "chat", position: i + 1 }}
-                >
-                  {!notWorn.includes(product.attributes.category) && (
-                    <button
-                      type="button"
-                      aria-label={`${product.name} 이 상품으로 코디`}
-                      className="mt-1 h-11 w-full rounded-lg border border-neutral-300 px-2 text-sm font-semibold disabled:text-neutral-400"
-                      disabled={isPending}
-                      onClick={() => mutate({ pick: product.id })}
-                    >
-                      이 상품으로 코디
-                    </button>
-                  )}
-                </ProductCard>
-              ))}
-            </ul>
+              더 보기
+            </button>
           )}
-          {view === "products" &&
-            products &&
-            products.items.length < products.total && (
-              <button
-                type="button"
-                className={`${outlineButton} self-center`}
-                disabled={isPending}
-                onClick={() =>
-                  mutate({ offset: products.items.length, tool: "products" })
-                }
-              >
-                더 보기
-              </button>
-            )}
-        </div>
       </div>
+
+      {started && (
+        // 좁은 화면에서는 입어 보기 알림(TryOnStatus)보다 위에 둔다
+        <div
+          className="fixed right-4 bottom-20 z-20 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-2 md:bottom-6"
+          onKeyDown={(event) => event.key === "Escape" && setOpen(false)}
+        >
+          {open ? (
+            <div
+              role="dialog"
+              aria-label="AI에게 말하기"
+              className="flex max-h-[70dvh] w-96 max-w-full flex-col gap-3 rounded-2xl border border-neutral-200 bg-white p-4 shadow-xl"
+            >
+              <Say busy={isPending} onSay={say} autoFocus />
+              <div className="flex flex-wrap gap-2">{suggested}</div>
+              <ol
+                role="log"
+                aria-label="대화"
+                className="flex min-h-0 flex-col gap-3 overflow-y-auto text-[15px] [overflow-wrap:anywhere]"
+              >
+                {log.map(({ id, said, reply }) => (
+                  <li key={id} className="flex flex-col gap-1.5">
+                    {said && (
+                      <p className="max-w-[85%] self-end rounded-xl bg-neutral-900 px-3.5 py-2.5 break-keep text-white">
+                        {said}
+                      </p>
+                    )}
+                    <div className="flex max-w-[85%] flex-col gap-1 self-start rounded-xl bg-neutral-100 px-3.5 py-2.5 break-keep">
+                      {reply.map((line) => (
+                        <p key={line}>{line}</p>
+                      ))}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ) : (
+            // 좁은 화면에서는 목록을 가려서 대화창 안에만 둔다
+            <div className="hidden flex-col items-end gap-2 md:flex">
+              {suggested}
+            </div>
+          )}
+          <button
+            type="button"
+            aria-expanded={open}
+            className="h-14 rounded-full bg-neutral-900 px-6 font-bold text-white shadow-lg"
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "대화 닫기" : "이어서 말하기"}
+          </button>
+        </div>
+      )}
     </main>
   );
 }
 
-function Look({
-  look,
+/** 코디 만들기 화면은 정해 둔 예산만 받는다 */
+function MakeLink({
   pinned,
   budget,
-  busy,
-  onKeep,
 }: {
-  look: ComposedOutfit;
   pinned: string[];
   budget: number | null;
-  busy: boolean;
-  onKeep: (id: string) => void;
 }) {
-  // 코디 만들기 화면은 정해 둔 예산만 받는다
   const known = budget !== null && budgets.includes(budget);
   const query = new URLSearchParams(pinned.map((id) => ["pin", id]));
   if (known) query.set("budget", String(budget));
   return (
-    <section aria-label="부른 코디" className="flex flex-col gap-4">
-      <div className="w-full max-w-72 self-center">
-        <Cover outfit={look} />
-      </div>
-      <p className="text-[15px] text-neutral-600 tabular-nums">
-        총액 <strong>{won(look.total)}</strong>
-        {unpriced(look.items)}
-        {look.available_total < look.total &&
-          ` · 품절 빼고 ${won(look.available_total)}`}
-      </p>
-      <ul className="flex flex-col gap-4">
-        {look.items.map((product) => (
-          <PinItem
-            key={product.id}
-            product={product}
-            on={pinned.includes(product.id)}
-            disabled={busy}
-            onKeep={() => onKeep(product.id)}
-          >
-            {product.trend && (
-              <p className="text-xs break-keep text-neutral-600">
-                요즘 유행: {product.trend}
-              </p>
-            )}
-          </PinItem>
-        ))}
-      </ul>
-      <p className={note}>
-        <Link
-          to={`/outfits/make?${query}`}
-          className="inline-flex min-h-11 items-center underline"
-        >
-          코디 만들기에서 나머지 다시 추천받기
-        </Link>
-        {budget !== null && !known && " 예산은 거기서 다시 골라 주세요."}
-      </p>
-    </section>
+    <p className={note}>
+      <Link
+        to={`/outfits/make?${query}`}
+        className="inline-flex min-h-11 items-center underline"
+      >
+        코디 만들기에서 나머지 다시 추천받기
+      </Link>
+      {budget !== null && !known && " 예산은 거기서 다시 골라 주세요."}
+    </p>
   );
 }
 
 function Say({
   busy,
   onSay,
+  autoFocus,
 }: {
   busy: boolean;
   onSay: (said: string) => void;
+  autoFocus?: boolean;
 }) {
   const [said, setSaid] = useState("");
   return (
@@ -609,6 +609,7 @@ function Say({
           value={said}
           maxLength={LONGEST}
           autoComplete="off"
+          autoFocus={autoFocus}
           placeholder="예: 갈색 기모 바지"
           className="h-12 min-w-0 flex-1 rounded-lg border border-neutral-300 px-3.5"
           onChange={(event) => setSaid(event.target.value)}

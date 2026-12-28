@@ -99,7 +99,14 @@ function show(...answers: (Answer | number)[]) {
   return sent;
 }
 
+// 첫 말 뒤에는 입력이 떠 있는 대화창 안에 있다
+function openTalk() {
+  const button = screen.queryByRole("button", { name: "이어서 말하기" });
+  if (button) fireEvent.click(button);
+}
+
 function say(said: string) {
+  openTalk();
   fireEvent.change(screen.getByLabelText("어떤 상품을 찾나요"), {
     target: { value: said },
   });
@@ -171,6 +178,24 @@ test("맞는 상품이 없으면 풀 조건을 묻고, 고르면 그 조건으�
   expect(screen.queryByRole("group", { name: "조건 풀기" })).toBeNull();
 });
 
+test("추천은 순위 목록으로 보이고, 근거는 상품의 속성만 쓴다. 권한 말로 이어서 좁힌다", async () => {
+  const sent = show(answer(brown), answer({ ...brown, max_price: 30000 }));
+  say("갈색 바지");
+  const rows = await screen.findByRole("list", { name: "찾은 상품" });
+  expect(rows.textContent).toContain("1위");
+  expect(
+    [...screen.getByRole("list", { name: "추천 근거" }).children].map(
+      (chip) => chip.textContent,
+    ),
+  ).toEqual(["하의 (말한 조건)", "갈색 (말한 조건)", "기모"]);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.body.textContent).not.toMatch(/점수/);
+
+  fireEvent.click(screen.getByRole("button", { name: "3만 원 이하로" }));
+  expect(await screen.findByText("더했어요: 30,000원 이하")).toBeTruthy();
+  expect(sent[1]).toMatchObject({ said: "3만 원 이하로", shown: [pants.id] });
+});
+
 test("칩을 지우면 읽지 않고 고친 조건으로 다시 찾는다", async () => {
   const sent = show(answer(brown), answer({ kinds: ["pants"] }));
   say("갈색 바지");
@@ -193,6 +218,7 @@ test("더 보기는 이어서 붙이고 대화에 남기지 않는다", async ()
   expect(await screen.findByText("두 번째 바지")).toBeTruthy();
   expect(screen.getByText("기모 와이드 바지")).toBeTruthy();
   expect(sent[1]!.offset).toBe(1);
+  openTalk();
   expect(screen.getByRole("log").children).toHaveLength(1);
 });
 
@@ -272,24 +298,22 @@ test("이 바지로 코디를 부르면 보던 상품과 조건을 함께 보내
   expect(screen.getByText("코디 2벌을 만들었어요.")).toBeTruthy();
   expect(sent[1]).toMatchObject({ shown: [pants.id], tool: "products" });
   expect(screen.getByText("49,000원")).toBeTruthy();
-  expect(
-    screen
-      .getByRole("button", { name: "기모 와이드 바지 고정" })
-      .getAttribute("aria-pressed"),
-  ).toBe("true");
+  for (const button of screen.getAllByRole("button", {
+    name: "기모 와이드 바지 고정",
+  }))
+    expect(button.getAttribute("aria-pressed")).toBe("true");
   expect(document.body.textContent).not.toMatch(/점수|score/);
 
-  // 다른 코디를 고르면 "이 니트"는 그 코디에서 찾는다
-  fireEvent.click(
-    screen.getByRole("button", { name: "기모 와이드 바지, 흰 니트 코디 보기" }),
-  );
+  // 코디가 모두 순위대로 보이고, "이 니트"는 보이는 것 전부에서 찾는다
+  expect(screen.getByRole("listitem", { name: "1위 코디" })).toBeTruthy();
+  expect(screen.getByRole("listitem", { name: "2위 코디" })).toBeTruthy();
   say("6만 원 이하로");
   expect(await screen.findByText("코디 예산: 60,000원까지")).toBeTruthy();
   expect(sent[2]).toMatchObject({
     tool: "outfit",
     outfit: { pinned: [pants.id], budget: null },
     conditions: { ...nothing, ...brown },
-    shown: [pants.id, "k"],
+    shown: [pants.id, "s", "k"],
   });
 
   // 다시 상품을 찾아도 코디의 조건은 남는다
@@ -299,7 +323,7 @@ test("이 바지로 코디를 부르면 보던 상품과 조건을 함께 보내
     tool: "outfit",
     outfit: { pinned: [pants.id], budget: 60000 },
   });
-  expect(screen.queryByRole("region", { name: "부른 코디" })).toBeNull();
+  expect(screen.queryByRole("list", { name: "부른 코디" })).toBeNull();
   expect(screen.getByText("예산 60,000원까지")).toBeTruthy();
 });
 
