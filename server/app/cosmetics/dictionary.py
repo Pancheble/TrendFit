@@ -282,19 +282,23 @@ GROUPS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
 # 열쇠 → 이름에 드는 말. GROUPS의 성분에 더한다. "향료"에는 inci.py의 FRAGRANT를 더한다
 GROUP_RULES: dict[str, str] = {
     "hyaluronics": r"hyaluron",
-    "ceramides": r"^ceramide ",
-    "retinoids": r"retin(ol|al|yl|oate)",
+    # 스핑고신에 지방산이 붙은 것이 세라마이드다. 이름에 세라마이드가 없어도 넣는다
+    "ceramides": r"^ceramide |(caprooyl|hydroxypalmitoyl|salicyloyl) (phyto)?sphing",
+    "retinoids": r"retin(ol|al|yl|oate|oyl)",
     "vitamin_c": r"ascorb",
     "vitamin_e": r"tocopher|tocotrien",
     "panthenols": r"panthen",
     # 산만 넣는다. 산도를 맞추는 데 흔히 쓰는 시트릭애씨드와, 염은 넣지 않는다
     "aha": r"^(glycolic|lactic|mandelic|malic|tartaric) acid$",
-    "cica": r"centella|asiatic|madecass",
-    "alcohols": r"^(alcohol|isopropyl alcohol|[nt]-butyl alcohol)",
+    "cica": r"centella|^asiatic|madecass",
+    "alcohols": r"^(alcohol|(iso)?propyl alcohol|isoamyl alcohol|[nt]-butyl alcohol)",
     "parabens": r"paraben",
-    # 황산과 붙은 계면활성제. 소듐설페이트 같은 염은 다른 것이다
-    "sulfates": r"(laur|coco|coceth|myreth|pareth|trideceth|cetearyl).*sul(f|ph)ate$",
+    # 황산과 붙은 계면활성제. 소듐설페이트 같은 염과, 메토설페이트로 끝나는 컨디셔닝 성분은
+    # 다른 것이다
+    "sulfates": r"(laur|coc[oa]|coceth|myreth|pareth|trideceth|cetearyl|oleth|stearyl|alkyl)"
+    r".*(?<!metho)(?<!etho)sul(f|ph)ate$|^sulfated castor oil$",
     # 표면만 실리콘으로 다듬은 실리카는 넣지 않는다
-    "silicones": r"methicone|siloxane|siloxy|silicone|silsesquioxane|dimethicon|dimethyl silane",
+    "silicones": r"methicone|siloxane|siloxy|silicone|silsesquioxane|dimethicon|dimethyl silane"
+    r"|oxytrimethylsilane",
     "iron_oxides": r"^(iron oxides|ci 774(89|91|92|99))$",
 }

@@ -28,17 +28,17 @@ WORDS = {
     "fragrances": r"parfum|fragranc|perfume|profumo|\baroma\b|flavou?r|linalool"
     r"|limonene|geraniol|citral|coumarin|eugenol|citronell",
     "parabens": r"parab[eé]n",
-    "sulfates": r"(laur|coco|myreth|pareth|cetearyl|ceth)[\w\- ]{0,14}sul(f|ph)at",
-    "silicones": r"methicon|siloxan|siloxy|dimeticon|silicon(?!e? di)",
+    "sulfates": r"(laur|coco|myreth|pareth|cetearyl|ceth)[\w\- ]{0,14}(?<!metho)sul(f|ph)at",
+    "silicones": r"methicon|siloxan|siloxy|dimeticon|silicon(?!e? di| ferment)",
     "alcohols": r"(?:^|[,;:.(/]\s*)(?:sd )?"
-    r"(?:alcohol|alcool|ethanol|isopropyl alcohol|isopropanol)\b(?! \w+yl)",
+    r"(?<!benzyl\. )(?:alcohol|alcool|ethanol|isopropyl alcohol|isopropanol)\b(?! \w+yl)",
     "retinoids": r"\bretin(ol|yl|al\b)",
     "vitamin_c": r"ascorb",
     "vitamin_e": r"tocopher|tocofer",
     "hyaluronics": r"hyaluron|hialuron",
     "ceramides": r"ceramid",
     "panthenols": r"panthen",
-    "aha": r"(glycolic|lactic|mandelic|malic|tartaric) acid",
+    "aha": r"\b(glycolic|lactic|mandelic|malic|tartaric) acid",
     "cica": r"centella|madecass|asiatic(?!um)",
     "iron_oxides": r"iron oxide|774(89|91|92|99)",
 }
