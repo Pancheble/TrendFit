@@ -21,7 +21,7 @@
   점수 순서가 그대로 남는다. 묻는 동안에는 표를 잠그지 않는다.
 """
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
@@ -57,6 +57,7 @@ from app.reco.preference import (
     features,
     forgotten_at,
 )
+from app.reco.ranking import popularity
 from app.shop.models import WishlistItem
 
 
@@ -124,38 +125,23 @@ def catalog(session: Session) -> list[Item]:
         .where(Product.kind != ProductKind.SYNTHETIC)
         .options(selectinload(Product.sizes))
     ).all()
-    ranked: defaultdict[Category, list[int]] = defaultdict(list)
-    for product in products:
-        if product.id in ranks:
-            ranked[product.attributes.category].append(ranks[product.id])
-    popular = {category: popularity(scores) for category, scores in ranked.items()}
+    popular = popularity(
+        (product.id, product.attributes.category, ranks[product.id])
+        for product in products
+        if product.id in ranks
+    )
     return [
         Item(
             product.id,
             product.attributes.category,
             features(product.attributes),
-            popular[product.attributes.category][ranks[product.id]]
-            if product.id in ranks
-            else 0.0,
+            popular.get(product.id, 0.0),
             ranks.get(product.id, 0),
             product.price is not None,
         )
         for product in products
         if product.price is None or product.stock > 0
     ]
-
-
-def popularity(scores: Sequence[int]) -> dict[int, float]:
-    """기록이 있는 상품의 랭킹 점수 → 인기(0보다 크고 1보다 작다).
-
-    점수가 더 낮은 상품의 비율에 같은 점수의 비율 절반을 더한다. 절반이라서 하나뿐이어도
-    기록 없는 상품(0)보다 높고, 모두 한 번씩만 봤어도 1이 되지 않는다.
-    """
-    share, below = {}, 0
-    for score, count in sorted(Counter(scores).items()):
-        share[score] = (below + count / 2) / len(scores)
-        below += count
-    return share
 
 
 def remember(session: Session, users: set[UUID], today: date) -> dict[UUID, Memory]:
