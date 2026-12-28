@@ -230,6 +230,8 @@ def test_괄호_안이나_붙여_적은_성분을_놓치지_않는다(
         # 이름만 이어 적은 글은 모두 아는 이름일 때만 나눈다
         ("Limonene Linalool", ["Limonene", "Linalool"]),
         ("Limonene Unknown Linalool", [None]),
+        # Lanolin Alcohol과 Lanolin, Alcohol 가운데 어느 쪽인지 알 수 없다
+        ("Lanolin Alcohol Water", [None]),
     ],
 )
 def test_실제_포장의_표기를_읽는다(raw: str, names: list[str | None]) -> None:
@@ -301,6 +303,7 @@ def test_까다로운_글에도_멈추지_않는다(raw: str) -> None:
                 "Cyclohexasiloxane",
                 "Phenyl Trimethicone",
                 "Dimethiconol",
+                "Stearoxytrimethylsilane",
             ],
             ["Silica", "Silica Dimethyl Silylate"],
         ),

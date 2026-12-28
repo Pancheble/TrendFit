@@ -293,10 +293,10 @@ GROUP_RULES: dict[str, str] = {
     "cica": r"centella|^asiatic|madecass",
     "alcohols": r"^(alcohol|(iso)?propyl alcohol|isoamyl alcohol|[nt]-butyl alcohol)",
     "parabens": r"paraben",
-    # 황산과 붙은 계면활성제. 소듐설페이트 같은 염과, 메토설페이트로 끝나는 컨디셔닝 성분은
-    # 다른 것이다
+    # 황산과 붙은 계면활성제. 소듐설페이트 같은 염과, 메토설페이트나 에토설페이트로 끝나는
+    # 컨디셔닝 성분은 다른 것이다
     "sulfates": r"(laur|coc[oa]|coceth|myreth|pareth|trideceth|cetearyl|oleth|stearyl|alkyl)"
-    r".*(?<!metho)(?<!etho)sul(f|ph)ate$|^sulfated castor oil$",
+    r".*(?<!etho)sul(f|ph)ate$|^sulfated castor oil$",
     # 표면만 실리콘으로 다듬은 실리카는 넣지 않는다
     "silicones": r"methicone|siloxane|siloxy|silicone|silsesquioxane|dimethicon|dimethyl silane"
     r"|oxytrimethylsilane",
