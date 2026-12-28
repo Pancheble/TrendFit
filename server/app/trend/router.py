@@ -4,9 +4,8 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, select
 
-from app.catalog.models import Product
 from app.catalog.router import ProductOut
 from app.db import SessionDep
 from app.reco.router import by_rank
@@ -16,6 +15,7 @@ from app.trend.batch import count_call
 from app.trend.judge import YEAR, without_season
 from app.trend.keywords import load
 from app.trend.models import Trend, TrendType
+from app.trend.related import named, words_of
 
 router = APIRouter(prefix="/trends", tags=["trend"])
 
@@ -59,19 +59,6 @@ class TrendGraph(BaseModel):
     points: list[GraphPoint]
 
 
-def related(session: SessionDep, words: tuple[str, ...]) -> list[ProductOut]:
-    # ponytail: 상품명만 본다. 검색어를 띄어 쓴 조각이 모두 이름에 있으면 맞다고 본다
-    # ("가죽 재킷" → "가죽 블랙 재킷"). 설명, 속성, 영어 이름은 못 찾는다.
-    # 검색(#47)이 생기면 그쪽에 맡긴다
-    name = func.replace(Product.name, " ", "")
-    matches = (
-        and_(*(name.icontains(part, autoescape=True) for part in word.split()))
-        for word in words
-        if word.split()
-    )
-    return by_rank(session, RELATED, or_(*matches))
-
-
 @router.get("")
 def list_trends(session: SessionDep) -> TrendList:
     trends = session.scalars(
@@ -79,13 +66,13 @@ def list_trends(session: SessionDep) -> TrendList:
         .where(Trend.type != TrendType.NONE)
         .order_by(Trend.score.desc(), Trend.keyword.collate("C"))
     ).all()
-    words = {k.name: (*k.words, *k.products) for k in load()}
+    listed = load()
     return TrendList(
         items=[
             TrendItem(
                 **TrendOut.model_validate(trend).model_dump(),
-                products=related(
-                    session, (trend.keyword, *words.get(trend.keyword, ()))
+                products=by_rank(
+                    session, RELATED, named(words_of(trend.keyword, listed))
                 ),
             )
             for trend in trends
