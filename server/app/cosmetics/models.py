@@ -20,7 +20,8 @@ class IngredientList(Base):
         ForeignKey("products.id", ondelete="CASCADE"), primary_key=True
     )
     raw: Mapped[str]  # 포장이나 공급처에 적힌 그대로
-    # 일부만 적힌 것이면 False다. 빠진 성분을 알 수 없어 조건을 확인하지 못한다
+    # 일부만 적혔거나, 같은 상품으로 묶인 줄끼리 성분이 다르면 False다. 어느 성분이 든
+    # 것인지 알 수 없어 조건을 확인하지 못한다
     complete: Mapped[bool]
     source: Mapped[str]  # sources.py의 이름
     source_url: Mapped[str | None]
