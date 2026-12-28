@@ -13,7 +13,7 @@ from app.catalog.models import Measurements, Product, ProductSize, Seller
 from app.catalog.sources import SOURCES
 from app.contract import Attributes, Category, ColorName, ProductKind
 from app.db import SessionDep
-from app.reco.log import record_view
+from app.reco.log import ViewFrom, record_view
 from app.reco.models import Ranking, RankingRun
 from app.shop.auth import OptionalUser
 
@@ -165,8 +165,13 @@ def list_products(
 
 @router.get("/{product_id}", responses={404: {"description": "없는 상품"}})
 def get_product(
-    product_id: UUID, session: SessionDep, user: OptionalUser
+    product_id: UUID,
+    session: SessionDep,
+    user: OptionalUser,
+    viewed_from: Annotated[ViewFrom | None, Query(alias="from")] = None,
+    position: Annotated[int | None, Query(ge=1, le=100_000)] = None,
 ) -> ProductDetail:
+    """from과 position은 어디서 몇 번째를 눌렀는지다. 조회 기록에만 쓴다."""
     product = session.get(Product, product_id)
     if product is None or product.kind == ProductKind.SYNTHETIC:
         raise HTTPException(404, "없는 상품이에요")
@@ -190,5 +195,5 @@ def get_product(
     )
     # 누구인지 모르는 조회는 남기지 않는다
     if user:
-        record_view(session, user.id, product_id)
+        record_view(session, user.id, product_id, viewed_from, position)
     return detail

@@ -28,7 +28,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Product */
+        /**
+         * Get Product
+         * @description from과 position은 어디서 몇 번째를 눌렀는지다. 조회 기록에만 쓴다.
+         */
         get: operations["get_product_api_products__product_id__get"];
         put?: never;
         post?: never;
@@ -2276,6 +2279,8 @@ export interface components {
             slot: "bottom" | "hair" | "lip";
             /** Value */
             value: string;
+            /** Elapsed Ms */
+            elapsed_ms?: number | null;
         };
         /**
          * Tab
@@ -2481,6 +2486,12 @@ export interface components {
             ctx?: Record<string, never>;
         };
         /**
+         * ViewFrom
+         * @description 상품을 누른 화면.
+         * @enum {string}
+         */
+        ViewFrom: "home_popular" | "home" | "search" | "chat" | "list" | "ranking" | "trend" | "outfit" | "tryon" | "cosmetics" | "wishlist";
+        /**
          * Want
          * @description 칸 하나를 무엇으로 바꿀지. 정하지 않은 것은 무엇이든 된다.
          */
@@ -2558,7 +2569,10 @@ export interface operations {
     };
     get_product_api_products__product_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                from?: components["schemas"]["ViewFrom"] | null;
+                position?: number | null;
+            };
             header?: never;
             path: {
                 product_id: string;

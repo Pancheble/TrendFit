@@ -58,8 +58,12 @@ export function Wishlist() {
               찜한 {category ? categoryLabels[category] : "상품"}
             </h2>
             <ul className="-mx-4 grid grid-cols-2 gap-x-0.5 gap-y-6 md:mx-0 md:grid-cols-6 md:gap-y-7">
-              {inFolder(category).map((product) => (
-                <ProductCard key={product.id} product={product} />
+              {inFolder(category).map((product, i) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  clicked={{ from: "wishlist", position: i + 1 }}
+                />
               ))}
             </ul>
           </section>

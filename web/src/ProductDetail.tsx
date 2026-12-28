@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { fetchMe } from "./Account";
 import {
   api,
+  type Clicked,
   type ProductDetail as Detail,
   type TryonSetup,
 } from "./api/client";
@@ -50,11 +51,13 @@ const buttonStyle =
 
 export function ProductDetail() {
   const { id = "" } = useParams();
+  // 목록에서 눌러 왔을 때만 있다. 주소를 바로 열면 없다
+  const clicked = useLocation().state as Clicked | null;
   const product = useQuery({
     queryKey: ["product", id],
     queryFn: async () => {
       const { data, response } = await api.GET("/api/products/{product_id}", {
-        params: { path: { product_id: id } },
+        params: { path: { product_id: id }, query: clicked ?? {} },
       });
       if (data) return data;
       // 주소의 ID가 틀려도(422) 없는 상품이다

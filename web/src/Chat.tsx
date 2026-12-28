@@ -483,8 +483,12 @@ export function Chat() {
               aria-label="찾은 상품"
               className="grid grid-cols-2 gap-x-3 gap-y-7 lg:grid-cols-3"
             >
-              {products.items.map((product) => (
-                <ProductCard key={product.id} product={product}>
+              {products.items.map((product, i) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  clicked={{ from: "chat", position: i + 1 }}
+                >
                   {!notWorn.includes(product.attributes.category) && (
                     <button
                       type="button"

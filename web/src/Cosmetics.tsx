@@ -317,10 +317,13 @@ function Results({ data }: { data: Recommendation }) {
         </p>
       )}
       <ul className="grid gap-x-4 gap-y-8 sm:grid-cols-2 md:grid-cols-3">
-        {data.items.map((item) => (
+        {data.items.map((item, i) => (
           <li key={item.product.id} className="flex min-w-0 flex-col gap-2">
             <ul>
-              <ProductCard product={item.product} />
+              <ProductCard
+                product={item.product}
+                clicked={{ from: "cosmetics", position: i + 1 }}
+              />
             </ul>
             {item.reasons.length > 0 && (
               <ul

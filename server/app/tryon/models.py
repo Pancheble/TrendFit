@@ -129,6 +129,8 @@ class TryonJob(Base):
     media_type: Mapped[str | None]
     sample: Mapped[bool | None]  # 진짜 편집이 아니라 예시 그림이다
     choice: Mapped[Choice | None] = mapped_column(String)
+    # 칸을 본 뒤 바꾸기까지. 고를 때 행동 기록에 옮긴다
+    elapsed_ms: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

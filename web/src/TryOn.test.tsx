@@ -97,7 +97,12 @@ test("한 칸을 바꾸고, 이번만으로 고른다", async () => {
   expect(await screen.findByAltText("헤어 바꾼 모습 (예시)")).toBeTruthy();
   expect(sent[0]).toEqual([
     "/api/tryons/t/swaps",
-    { job_id: expect.any(String), slot: "hair", value: "bob" },
+    {
+      job_id: expect.any(String),
+      slot: "hair",
+      value: "bob",
+      elapsed_ms: expect.any(Number),
+    },
   ]);
 
   fireEvent.click(screen.getByRole("button", { name: "이번만" }));

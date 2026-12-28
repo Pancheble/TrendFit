@@ -146,8 +146,12 @@ export function Trends() {
                 </h2>
                 {now.products.length ? (
                   <ul className="-mx-4 grid grid-cols-2 gap-x-0.5 gap-y-6 md:mx-0 md:grid-cols-5 md:gap-y-7">
-                    {now.products.map((product) => (
-                      <ProductCard key={product.id} product={product} />
+                    {now.products.map((product, i) => (
+                      <ProductCard
+                        key={product.id}
+                        product={product}
+                        clicked={{ from: "trend", position: i + 1 }}
+                      />
                     ))}
                   </ul>
                 ) : (

@@ -12,6 +12,11 @@ export type Me = components["schemas"]["Me"];
 export type Product = components["schemas"]["ProductOut"];
 export type Attributes = components["schemas"]["Attributes"];
 export type ProductDetail = components["schemas"]["ProductDetail"];
+/** 상품을 누른 화면과 그 목록에서의 순서(1부터). 링크의 state로 넘겨 조회 기록에 남긴다 */
+export type Clicked = {
+  from: components["schemas"]["ViewFrom"];
+  position?: number;
+};
 export type ListQuery = NonNullable<
   paths["/api/products"]["get"]["parameters"]["query"]
 >;

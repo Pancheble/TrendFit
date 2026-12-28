@@ -452,10 +452,11 @@ export function Search() {
             </div>
           )}
           <ul className="flex flex-col gap-4 md:grid md:grid-cols-4 md:gap-x-0.5 md:gap-y-7">
-            {items?.map((product) => (
+            {items?.map((product, i) => (
               <ProductCard
                 key={product.id}
                 product={product}
+                clicked={{ from: "search", position: i + 1 }}
                 // 휴대폰에서는 사진을 왼쪽에 둔 한 줄이다
                 className="max-md:[&>a]:flex max-md:[&>a]:items-center max-md:[&>a]:gap-2 max-md:[&>a]:pr-11 max-md:[&>a>div:last-child]:min-w-0 max-md:[&>a>div:last-child]:flex-1 max-md:[&>button]:top-1/2 max-md:[&>button]:-translate-y-1/2"
                 imageClassName="max-md:size-[104px] max-md:flex-none max-md:rounded-md md:aspect-[5/6]"

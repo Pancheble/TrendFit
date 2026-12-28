@@ -77,8 +77,12 @@ export function Home() {
             </Link>
           </div>
           <ul className={`${grid} max-md:[&>li:nth-child(n+7)]:hidden`}>
-            {popular.items.map((product) => (
-              <ProductCard key={product.id} product={product}>
+            {popular.items.map((product, i) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                clicked={{ from: "home_popular", position: i + 1 }}
+              >
                 {trendy && <p className={note}>{why(product.trend)}</p>}
               </ProductCard>
             ))}
@@ -139,8 +143,12 @@ function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
         </p>
       )}
       <ul className={`${grid} max-md:[&>li:nth-child(n+10)]:hidden`}>
-        {items.map(({ product, reasons, trend }) => (
-          <ProductCard key={product.id} product={product}>
+        {items.map(({ product, reasons, trend }, i) => (
+          <ProductCard
+            key={product.id}
+            product={product}
+            clicked={{ from: "home", position: i + 1 }}
+          >
             {personal && (
               <div className={note}>
                 {reasons.map((reason) => (

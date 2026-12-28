@@ -16,6 +16,7 @@ from test_products import product
 from test_ranking import people
 from test_tryon import LIP, SKIRT, decide, me, start, swap, work  # noqa: F401
 
+from app.catalog.models import Product, ProductSize
 from app.contract import Attributes
 from app.db import get_engine
 from app.reco import log, ranking
@@ -120,6 +121,21 @@ def test_바꾸고_남기면_그_칸에서_바꾼_쪽의_속성이_오른다(
     assert after[wool].score > 0
     assert after[denim].score < before[denim].score
     assert after["bottom", "fit", "slim"] == before["bottom", "fit", "slim"]
+
+
+def test_품절이라_바꾼_것은_버린_쪽을_싫어한_것으로_세지_않는다(
+    session: Session, user: UUID
+) -> None:
+    other = people(session, 1)[0]
+    change(session, user, BLACK, NAVY)  # 재고가 있을 때 바꿨다
+    session.get_one(Product, BLACK).sizes = [ProductSize(size="M", position=0, stock=0)]
+    session.commit()
+    change(session, other, BLACK, NAVY)
+
+    disliked, sold_out = run(session, user), load(session, other)
+    navy, black = ("bottom", "color", "navy"), ("bottom", "color", "black")
+    assert sold_out[navy].score == disliked[navy].score
+    assert sold_out[black].score > disliked[black].score
 
 
 def test_립과_헤어를_바꿔도_옷의_취향은_그대로다(session: Session, user: UUID) -> None:

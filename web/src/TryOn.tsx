@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { fetchMe } from "./Account";
 import {
@@ -162,7 +162,7 @@ export function TryOn() {
 }
 
 type Change =
-  | { kind: "swap"; slot: SlotName; value: string }
+  | { kind: "swap"; slot: SlotName; value: string; elapsed?: number }
   | { kind: "wear"; clothingId: string }
   | { kind: "redraw" }
   | { kind: "lock"; slots: Tryon["slots"][number]["slot"][] }
@@ -173,6 +173,34 @@ const thanks: Record<Choice, string> = {
   only_this_time: "이번만 쓰고 취향으로 기억하지 않을게요",
   awkward: "전 모습으로 되돌렸어요. 취향에는 넣지 않아요",
 };
+
+/** 이보다 오래 걸리면 화면을 켜 둔 채 자리를 비운 것으로 보고 남기지 않는다 */
+const AWAY_MS = 5 * 60 * 1000;
+
+/** key가 바뀐 뒤 화면이 보인 시간(ms)을 읽는 함수를 돌려준다. 가려진 동안은 빼고 잰다 */
+function useLookTime(key: string) {
+  const seen = useRef({ sum: 0, since: null as number | null });
+  useEffect(() => {
+    const now = () => (document.hidden ? null : performance.now());
+    seen.current = { sum: 0, since: now() };
+    const onChange = () => {
+      const { sum, since } = seen.current;
+      seen.current = {
+        sum: sum + (since === null ? 0 : performance.now() - since),
+        since: now(),
+      };
+    };
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
+  }, [key]);
+  return () => {
+    const { sum, since } = seen.current;
+    const ms = Math.round(
+      sum + (since === null ? 0 : performance.now() - since),
+    );
+    return ms <= AWAY_MS ? ms : undefined;
+  };
+}
 
 function Room({
   tryon,
@@ -211,6 +239,7 @@ function Room({
                 job_id: crypto.randomUUID(),
                 slot: to.slot,
                 value: to.value,
+                elapsed_ms: to.elapsed,
               },
             })
           : to.kind === "wear"
@@ -250,6 +279,8 @@ function Room({
     onError: () => client.invalidateQueries({ queryKey }),
   });
 
+  // 바꾼 뒤가 나오거나 없어지면 그 칸을 새로 보기 시작한 것이다
+  const lookedFor = useLookTime(`${slot}:${candidate?.job_id ?? ""}`);
   const busy = change.isPending;
   const locked = tryon.slots.filter((s) => s.locked).map((s) => s.slot);
   const now = tryon.slots.find((s) => s.slot === slot);
@@ -409,7 +440,14 @@ function Room({
             current={valueOf(now)}
             picked={candidate?.slot === slot ? valueOf(candidate) : undefined}
             disabled={busy || locked.includes(slot)}
-            onPick={(value) => change.mutate({ kind: "swap", slot, value })}
+            onPick={(value) =>
+              change.mutate({
+                kind: "swap",
+                slot,
+                value,
+                elapsed: lookedFor(),
+              })
+            }
           />
         </div>
       </section>
@@ -529,6 +567,7 @@ function Row({
         {product ? (
           <Link
             to={`/products/${product.id}`}
+            state={{ from: "tryon" }}
             className="max-w-full truncate text-sm text-neutral-700"
           >
             {product.name}
