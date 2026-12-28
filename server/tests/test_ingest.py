@@ -12,7 +12,7 @@ from urllib.error import HTTPError
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from test_products import names, product
 
@@ -30,6 +30,7 @@ from app.catalog.review import fix
 from app.catalog.sources import ABO, OBF
 from app.catalog.tagger import Meter, Reading, Source
 from app.contract import ProductKind
+from app.cosmetics.models import IngredientList, ProductIngredient
 
 Row = dict[str, Any]
 
@@ -451,6 +452,7 @@ def test_고친_OBF_데이터를_라이선스와_함께_내려받는다(
     assert len({r["group"] for r in rows}) == 1
     assert rows[0]["category"] == "lip"
     assert rows[0]["ingredients"] == "Aqua, Glycerin"
+    assert rows[0]["read_ingredients"] == [["Aqua", "Water"], ["Glycerin", "Glycerin"]]
     assert "Loafer" not in response.text
 
 
@@ -498,3 +500,162 @@ def test_같은_립이어도_호수를_모르면_사람에게_넘긴다(
     shop.obf(cosmetic("12345678", "Lip Tint"), cosmetic("12345679", "Lip Tint"))
     assert len(items(client)) == 2
     assert len(session.scalars(select(DuplicateReview)).all()) == 1
+
+
+# ---------- 전성분을 추천에 잇기
+
+SCENTED = "Aqua, Glycerin, Parfum (Limonene)"
+
+
+def care(client: TestClient, *exclude: str) -> tuple[dict[str, Any], int]:
+    """성분 추천에 나온 상품(이름 → 항목)과, 확인하지 못해 뺀 상품 수."""
+    response = client.post(
+        "/api/cosmetics/recommendations",
+        json={"changes": [{"op": "exclude", "value": value} for value in exclude]},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["unknown"] == []
+    return {i["product"]["name"]: i for i in body["items"]}, body["unverified"]
+
+
+def written(item: dict[str, Any]) -> list[str]:
+    return [row["raw_name"] for row in item["ingredients"]]
+
+
+def test_실제_화장품도_성분으로_찾고_출처가_나온다(
+    client: TestClient, shop: Shop
+) -> None:
+    shop.abo(shoe("A1", "Loafer"))
+    shop.obf(cosmetic("12345678", "Face Cream"))
+
+    found, unverified = care(client)
+
+    assert (set(found), unverified) == ({"Face Cream"}, 0)
+    item = found["Face Cream"]
+    assert item["product"]["kind"] == "real"
+    assert [row["name"] for row in item["ingredients"]] == ["정제수", "글리세린"]
+    source = item["source"]
+    assert (source["label"], source["license"]) == ("Open Beauty Facts", "ODbL 1.0")
+    assert source["url"].endswith("/12345678")
+    assert source["sample"] is False
+    assert source["fetched_on"]
+
+
+def test_실제_화장품에서도_뺀_성분이_든_상품이_나오지_않는다(
+    client: TestClient, shop: Shop
+) -> None:
+    shop.obf(
+        cosmetic("12345678", "Face Cream"),
+        cosmetic("12345679", "Rose Hand Cream", ingredients_text=SCENTED),
+        cosmetic("12345680", "Lip Tint", ingredients_text="Aqua [+/- Parfum]"),
+        cosmetic("12345681", "Odd Hand Cream", ingredients_text="Aqua, Secret Extract"),
+        cosmetic("12345682", "Empty Hand Cream", ingredients_text="Ingredients: -"),
+    )
+
+    every, unverified = care(client)
+    assert (set(every), unverified) == (
+        {"Face Cream", "Rose Hand Cream", "Lip Tint", "Odd Hand Cream"},
+        1,  # 읽을 이름이 없는 글은 성분을 확인한 것이 아니다
+    )
+    assert set(care(client, "리모넨")[0]) == {"Face Cream", "Lip Tint"}
+    # 모르는 이름이 섞인 것은 향료가 없다고 말하지 않고 확인하지 못한 것으로 센다
+    found, unverified = care(client, "향료")
+    assert (set(found), unverified) == ({"Face Cream"}, 2)
+
+
+def test_원문이_바뀌면_성분도_바뀌고_그대로면_건드리지_않는다(
+    client: TestClient, shop: Shop, capsys: pytest.CaptureFixture[str]
+) -> None:
+    others = [
+        cosmetic("12345679", "Hand Cream"),
+        cosmetic("12345680", "Body Oil", ingredients_text="Ingredients: -"),
+    ]
+    shop.obf(cosmetic("12345678", "Face Cream"), *others)
+    assert "전성분이 바뀐 상품 3개" in capsys.readouterr().out
+    assert set(care(client, "향료")[0]) == {"Face Cream", "Hand Cream"}
+
+    changed = cosmetic("12345678", "Face Cream", ingredients_text=SCENTED)
+    shop.obf(changed, *others)
+    assert "전성분이 바뀐 상품 1개" in capsys.readouterr().out
+    assert set(care(client, "향료")[0]) == {"Hand Cream"}
+    assert written(care(client)[0]["Face Cream"]) == [
+        "Aqua",
+        "Glycerin",
+        "Parfum",
+        "Limonene",
+    ]
+
+    shop.obf(changed, *others)
+    assert "전성분이 바뀐 상품 0개" in capsys.readouterr().out
+
+
+def test_이미_등록한_상품도_등록만_다시_돌리면_성분이_들어간다(
+    client: TestClient, session: Session, shop: Shop
+) -> None:
+    shop.obf(cosmetic("12345678", "Face Cream"))
+    session.execute(delete(IngredientList))  # 잇기 전에 등록한 상품
+    session.commit()
+    assert care(client) == ({}, 1)
+
+    ingest.run(OBF, "register")
+
+    assert set(care(client)[0]) == {"Face Cream"}
+
+
+def test_원문이_사라지거나_상품을_내리면_성분도_없어진다(
+    client: TestClient, session: Session, shop: Shop
+) -> None:
+    first, second = cosmetic("12345678", "Face Cream"), cosmetic("12345679", "Body Oil")
+    shop.obf(first, second)
+    # 글자는 있지만 정리하면 빈 글이다. 상품은 남고 성분은 확인하지 못한 것이 된다
+    shop.obf(first, second | {"ingredients_text": "\0"})
+    assert {item["name"] for item in items(client)} == {"Face Cream", "Body Oil"}
+    found, unverified = care(client)
+    assert (set(found), unverified) == ({"Face Cream"}, 1)
+
+    shop.obf(first, second | {"ingredients_text": ""})  # 공급처에서 사라진 것으로 본다
+    assert {item["name"] for item in items(client)} == {"Face Cream"}
+    found, unverified = care(client)
+    assert (set(found), unverified) == ({"Face Cream"}, 0)
+
+    assert ingest.remove(session, OBF) == 1
+    assert care(client) == ({}, 0)
+    assert session.scalars(select(IngredientList.product_id)).all() == []
+    assert session.scalars(select(ProductIngredient.product_id)).all() == []
+
+
+def test_묶여서_대표가_바뀌면_대표의_성분을_쓴다(
+    client: TestClient, shop: Shop
+) -> None:
+    late = cosmetic("12345679", "Hand Cream")
+    shop.obf(late)
+    [before] = items(client)
+    # 표기만 다른 같은 성분이라 하나로 묶이고, 번호가 앞선 쪽이 대표가 된다
+    early = cosmetic("12345678", "Hand Cream", ingredients_text="AQUA, glycerin")
+    shop.obf(early, late)
+
+    [after] = items(client)
+    assert after["id"] == before["id"]
+    found, unverified = care(client, "향료")
+    assert unverified == 0
+    assert written(found["Hand Cream"]) == ["AQUA", "glycerin"]
+    assert found["Hand Cream"]["source"]["url"].endswith("/12345678")
+
+    shop.obf(early | {"quantity": "100 ml"}, late)  # 다시 갈라진다
+    assert len(items(client)) == 2
+    assert care(client)[1] == 0
+
+
+def test_묶인_줄끼리_성분이_다르면_확인하지_못한_것이다(
+    client: TestClient, shop: Shop
+) -> None:
+    """대표에만 향료가 없으면, 향료를 뺐는데 향료가 든 상품이 나올 수 있다."""
+    one = cosmetic("12345678", "Face Cream")
+    same_barcode = cosmetic("0012345678", "Face Cream")
+    shop.obf(one | {"ingredients_text": SCENTED}, same_barcode)
+    assert len(items(client)) == 1
+    assert care(client) == ({}, 1)
+
+    shop.obf(one | {"ingredients_text": "Glycerin; Water"}, same_barcode)
+    assert set(care(client, "향료")[0]) == {"Face Cream"}  # 순서와 표기만 다르다

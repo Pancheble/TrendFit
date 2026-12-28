@@ -1,6 +1,6 @@
 """고친 Open Beauty Facts 데이터를 ODbL로 공개한다(라이선스 4.4, 4.6).
 
-우리가 정한 분류와 묶음, 자동 태깅까지 모두 준다. 다른 출처의 상품은 넣지 않는다.
+우리가 정한 분류와 묶음, 자동 태깅, 성분 이름을 묶은 결과까지 모두 준다. 다른 출처의 상품은 넣지 않는다.
 """
 
 import json
@@ -8,11 +8,13 @@ from collections.abc import Iterator
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.orm import Session
 
 from app.catalog.models import ObfItem, Product
 from app.catalog.sources import OBF, SOURCES
+from app.cosmetics.models import ProductIngredient
 from app.db import get_engine
 
 router = APIRouter(prefix="/open-data", tags=["catalog"])
@@ -46,8 +48,23 @@ def rows() -> Iterator[str]:
         }
     )
     with Session(get_engine()) as session:
-        for item, attributes in session.execute(
-            select(ObfItem, Product.attributes)
+        # 전성분을 나눠 읽은 이름과, 하나로 묶은 INCI 이름. 모르는 이름이면 null이다
+        read = (
+            select(
+                func.jsonb_agg(
+                    aggregate_order_by(
+                        func.jsonb_build_array(
+                            ProductIngredient.raw_name, ProductIngredient.ingredient
+                        ),
+                        ProductIngredient.position,
+                    )
+                )
+            )
+            .where(ProductIngredient.product_id == Product.id)
+            .scalar_subquery()
+        )
+        for item, attributes, names in session.execute(
+            select(ObfItem, Product.attributes, read)
             .join(Product, Product.id == ObfItem.product_id)
             .order_by(ObfItem.source_id)
             .execution_options(yield_per=500)
@@ -62,6 +79,7 @@ def rows() -> Iterator[str]:
                     "group": str(item.product_id),
                     **item.data.model_dump(mode="json", exclude={"photo", "model"}),
                     "attributes": attributes.model_dump(mode="json"),
+                    "read_ingredients": names or [],
                 }
             )
 

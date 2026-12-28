@@ -1,4 +1,4 @@
-"""실제 상품 가져오기: 수집·정리 → 사진 → 중복 제거·등록 → 태깅. 이어서 돈다.
+"""실제 상품 가져오기: 수집·정리 → 사진 → 중복 제거·등록(화장품은 전성분까지) → 태깅. 이어서 돈다.
 
     python -m app.catalog.ingest run <공급처>              처음부터
     python -m app.catalog.ingest run <공급처> --from photos 실패한 단계부터
@@ -38,6 +38,8 @@ from app.catalog.models import (
 from app.catalog.sources import SOURCES
 from app.catalog.virtual import lab
 from app.contract import Attributes, ProductKind
+from app.cosmetics import store
+from app.cosmetics.store import Label
 from app.db import get_engine
 
 STAGES = ("collect", "photos", "register", "tag")
@@ -174,6 +176,7 @@ def register(session: Session, source: str) -> None:
     learned = attributes_to_keep(session, source)
     used: set[UUID] = set()
     owners: list[tuple[SourceItem, UUID]] = []
+    labels: dict[UUID, Label] = {}
     added = changed = 0
     for first, members in groups.items():
         rows = [items[i] for i in members]
@@ -186,6 +189,8 @@ def register(session: Session, source: str) -> None:
         product = products.get(product_id)
         values = to_product(source, rows, product, learned.get(product_id, set()))
         used.add(product_id)
+        if label := to_label(rows):
+            labels[product_id] = label
         if product is None:
             session.add(Product(id=product_id, **values))
             added += 1
@@ -199,9 +204,12 @@ def register(session: Session, source: str) -> None:
         row.product_id = product_id
     for product_id in products.keys() - used:
         session.delete(products[product_id])
+    session.flush()
+    relabeled = store.sync(session, source, labels)
     print(
         f"  새 상품 {added}개, 고친 상품 {changed}개, "
-        f"뺀 상품 {len(products.keys() - used)}개, 애매한 짝 {len(pairs)}개"
+        f"뺀 상품 {len(products.keys() - used)}개, 애매한 짝 {len(pairs)}개, "
+        f"전성분이 바뀐 상품 {relabeled}개"
     )
 
 
@@ -225,15 +233,28 @@ def attributes_to_keep(session: Session, source: str) -> dict[UUID, set[str]]:
     return keep
 
 
+def order(row: SourceItem) -> tuple[bool, bool, str]:
+    """사진이 있고 영어로 적힌 줄을 대표로 삼는다. 번호 순서라 언제 돌려도 같다."""
+    english = row.source_id.endswith((".com", ".co.uk", ".in", ".ca", ".com.au"))
+    return row.signature is None, not english, row.source_id
+
+
+def to_label(rows: list[SourceItem]) -> Label | None:
+    """대표 줄의 전성분 원문. 묶인 줄끼리 성분이 다르면 확인하지 못한 것으로 둔다."""
+    written = {
+        row: row.data.ingredients for row in rows if row.data and row.data.ingredients
+    }
+    if not written:
+        return None
+    best = min(written, key=order)
+    return Label(
+        written[best], store.agree(written.values()), best.source_url, best.fetched_on
+    )
+
+
 def to_product(
     source: str, rows: list[SourceItem], product: Product | None, keep: set[str]
 ) -> dict[str, Any]:
-    # 사진이 있고 영어로 적힌 줄을 대표로 삼는다. 번호 순서라 언제 돌려도 같다
-    def order(row: SourceItem) -> tuple[bool, bool, str]:
-        assert row.data
-        english = row.source_id.endswith((".com", ".co.uk", ".in", ".ca", ".com.au"))
-        return row.signature is None, not english, row.source_id
-
     best = min(rows, key=order)
     datas = [row.data for row in rows if row.data]
     data = best.data

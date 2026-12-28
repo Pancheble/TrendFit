@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from typing import NamedTuple
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, exists, func, select, type_coerce
+from sqlalchemy import ColumnElement, and_, func, select, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, selectinload
 
@@ -43,14 +43,17 @@ def members(keys: Sequence[str]) -> list[str]:
 
 
 def has(names: Sequence[str], *, surely: bool) -> ColumnElement[bool]:
-    """이 성분 중 하나가 전성분에 있다. surely면 "들어 있을 수 있음"은 세지 않는다."""
-    found = and_(
-        ProductIngredient.product_id == Product.id,
-        ProductIngredient.ingredient.in_(names),
+    """이 성분 중 하나가 전성분에 있다. surely면 "들어 있을 수 있음"은 세지 않는다.
+
+    상품마다 EXISTS로 물으면, PostgreSQL이 화장품 수를 적게 어림해 성분을 거듭 훑는 때가
+    있다(흉내 낸 화장품 9,242개에서 2초 넘게). 맞는 상품을 한 번에 모아 견준다.
+    """
+    found = select(ProductIngredient.product_id).where(
+        ProductIngredient.ingredient.in_(names)
     )
     if surely:
-        found = and_(found, ProductIngredient.may_contain.is_(False))
-    return exists().where(found)
+        found = found.where(ProductIngredient.may_contain.is_(False))
+    return Product.id.in_(found)
 
 
 def recommend(session: Session, conditions: Conditions, offset: int = 0) -> Result:
@@ -61,12 +64,13 @@ def recommend(session: Session, conditions: Conditions, offset: int = 0) -> Resu
         if conditions.category is None
         else category == conditions.category,
     ]
-    listed = exists().where(
-        IngredientList.product_id == Product.id, IngredientList.complete
+    listed = Product.id.in_(
+        select(IngredientList.product_id).where(IngredientList.complete)
     )
-    unread = exists().where(
-        ProductIngredient.product_id == Product.id,
-        ProductIngredient.ingredient.is_(None),
+    unread = Product.id.in_(
+        select(ProductIngredient.product_id).where(
+            ProductIngredient.ingredient.is_(None)
+        )
     )
     verified = and_(listed, ~unread) if conditions.exclude else listed
     wanted = [has(TERMS[k].ingredients, surely=True) for k in conditions.include]

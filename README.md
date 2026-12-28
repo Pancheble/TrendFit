@@ -111,7 +111,7 @@ mkdir -p server/data/amazon_berkeley_objects server/data/open_beauty_facts
 (cd server/data/open_beauty_facts && curl -fO "https://static.openbeautyfacts.org/data/openbeautyfacts-products.jsonl.gz")
 ```
 
-그다음 공급처마다 돌린다. 수집 → 사진 → 중복 제거와 등록 → 태깅이 이어서 돌고, 끝에 출처별 건수가 나온다. 처음에는 사진을 받느라 신발·가방·모자는 몇 분, 화장품은 30분쯤 걸리고(사진 서버의 안내대로 한 장씩 받는다), 다시 돌리면 바뀐 것만 한다.
+그다음 공급처마다 돌린다. 수집 → 사진 → 중복 제거와 등록(화장품은 전성분까지) → 태깅이 이어서 돌고, 끝에 출처별 건수가 나온다. 처음에는 사진을 받느라 신발·가방·모자는 몇 분, 화장품은 30분쯤 걸리고(사진 서버의 안내대로 한 장씩 받는다), 다시 돌리면 바뀐 것만 한다.
 
 ```bash
 docker compose exec server uv run python -m app.catalog.ingest run amazon_berkeley_objects
@@ -200,7 +200,13 @@ cd server && uv run python -m experiments.trend_backtest
 
 ### 화장품 전성분
 
-가상 입점사 화장품에는 지어낸 견본 전성분을 넣고 화면에 견본이라고 적는다. 확보한 제품 수에는 넣지 않는다. 성분 이름 사전(`server/app/cosmetics/dictionary.py`)을 고쳤으면 저장해 둔 전성분을 다시 묶는다.
+가상 입점사 화장품에는 지어낸 견본 전성분을 넣고 화면에 견본이라고 적는다. 확보한 제품 수에는 넣지 않는다. 실제 화장품의 전성분은 등록할 때 함께 들어간다. #113 전에 등록해 둔 DB라면 등록만 다시 돌린다.
+
+```bash
+docker compose exec server uv run python -m app.catalog.ingest run open_beauty_facts --from register
+```
+
+성분 이름 사전(`server/app/cosmetics/dictionary.py`)을 고쳤으면 저장해 둔 전성분을 다시 묶는다.
 
 ```bash
 docker compose exec server uv run python -m app.cosmetics.store
@@ -210,6 +216,12 @@ docker compose exec server uv run python -m app.cosmetics.store
 
 ```bash
 docker compose exec server uv run python -m app.cosmetics.count
+```
+
+성분 추천의 응답 시간은 지금 DB에서 읽기만 해서 잰다. `--here` 대신 `--real`을 주면 받아 둔 원본을 시험용 PostgreSQL에 사진 없이 등록해서 재고, 아무것도 주지 않으면 흉내 낸 화장품으로 잰다. 둘은 Docker가 있는 `server/`에서 돌린다. 결과는 [docs/tech/cosmetics.md](docs/tech/cosmetics.md)에 있다.
+
+```bash
+docker compose exec server uv run python -m experiments.cosmetic_speed --here
 ```
 
 추천 이유에 붙이는 논문은 `server/app/cosmetics/papers.py`에 있다. 고치거나 더했으면 PubMed 기록과 대조한다. 뜻이 맞는지는 초록을 직접 읽어 확인한다([대조한 결과](docs/validation/cosmetic-papers.md)).
