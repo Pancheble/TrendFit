@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 
 from app.catalog.models import Product
 from app.catalog.router import ProductOut
-from app.contract import ProductKind
+from app.contract import ProductKind, SkinType
 from app.db import SessionDep
 from app.reco.log import record
 from app.reco.models import ActionKind
@@ -27,7 +27,6 @@ from app.shop.models import (
     BodyMeasurements,
     ConsentKind,
     LoginAttempt,
-    SkinType,
     User,
     WishlistItem,
 )

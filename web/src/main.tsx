@@ -6,6 +6,7 @@ import { Cart } from "./Cart";
 import { Login } from "./Account";
 import { Categories } from "./Categories";
 import { Checkout, CheckoutDone, CheckoutFail } from "./Checkout";
+import { Cosmetics } from "./Cosmetics";
 import { MakeOutfit } from "./Compose";
 import { Home } from "./Home";
 import "./index.css";
@@ -45,6 +46,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/tryon/:id" element={<TryOn />} />
             <Route path="/categories" element={<Categories />} />
             <Route path="/sources" element={<Sources />} />
+            <Route path="/cosmetics" element={<Cosmetics />} />
             <Route path="/wishlist" element={<Wishlist />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/cart" element={<Cart />} />

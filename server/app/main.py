@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from app.catalog.open_data import router as open_data_router
 from app.catalog.photos import PHOTOS
 from app.catalog.router import router as catalog_router
+from app.cosmetics.router import router as cosmetics_router
 from app.order.orders import router as payment_router
 from app.order.router import router as order_router
 from app.outfit.router import router as outfit_router
@@ -28,6 +29,7 @@ app.include_router(reco_router, prefix="/api")
 app.include_router(tryon_router, prefix="/api")
 app.include_router(person_router, prefix="/api")
 app.include_router(trend_router, prefix="/api")
+app.include_router(cosmetics_router, prefix="/api")
 # 직접 그린 가상 얼굴
 app.mount(
     "/api/faces", StaticFiles(directory=Path(__file__).parent / "tryon" / "faces")
