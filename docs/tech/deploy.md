@@ -1,6 +1,6 @@
 # 배포
 
-첫 배포는 EC2 한 대다. 왜 그렇게 정했는지는 [기술 아키텍처](architecture.md)에 있다. 이 문서의 AWS 명령은 아직 실제 계정에서 돌려 보지 않았다(2026-12-28).
+첫 배포는 EC2 한 대다. 왜 그렇게 정했는지는 [기술 아키텍처](architecture.md)에 있다. 2026-12-28에 이 문서대로 만들어 첫 배포를 했다. 주소는 <https://djozxahwq68c8.cloudfront.net>이다. 복구와 서버 다시 만들기는 실제 서버에서 아직 해 보지 않았다(복구는 `deploy/smoke.sh`가 매번 해 본다).
 
 ```mermaid
 flowchart LR
@@ -111,13 +111,13 @@ aws cloudformation describe-stacks --region $REGION --stack-name trendfit --quer
 
 ### 5. 첫 배포 뒤
 
-시연용 계정은 서버에서 만든다. EC2 콘솔에서 `trendfit`을 고르고 연결 → Session Manager로 들어간다.
+시연용 계정은 CloudShell에서 만든다. 비밀번호를 물어보고, 넣는 글자는 보이지 않는다.
 
 ```bash
-sudo docker exec -it trendfit-prod-server-1 python -m app.demo_accounts
+aws ssm start-session --region ap-northeast-2 --document-name AWS-StartInteractiveCommand --target $(aws ec2 describe-instances --region ap-northeast-2 --filters Name=tag:Name,Values=trendfit Name=instance-state-name,Values=running --query 'Reservations[0].Instances[0].InstanceId' --output text) --parameters command='sudo docker exec -it trendfit-prod-server-1 python -m app.demo_accounts'
 ```
 
-시연이 끝나면 뒤에 `reset`을 붙여 처음 상태로 되돌린다.
+시연이 끝나면 `app.demo_accounts` 뒤에 `reset`을 붙여 처음 상태로 되돌린다. 서버에 직접 들어가려면 EC2 콘솔에서 `trendfit`을 고르고 연결 → Session Manager를 쓴다.
 
 실제 상품을 넣으려면 [README](https://github.com/Pancheble/TrendFit#실제-상품-넣기)의 순서를 따르되 원본을 `trendfit-prod_catalog` 볼륨에 넣는다. 안 넣어도 가상 입점사 상품 300개로 돌아간다.
 
@@ -168,7 +168,7 @@ aws cloudformation deploy --region ap-northeast-2 --stack-name trendfit --templa
 
 ## 메모리
 
-2026-12-28에 배포용 구성을 로컬(arm64, Docker)에서 쟀다. 실제 서버(amd64)에서는 아직 재지 않았다. 상품 17,400개를 넣고 8명이 45초 동안 쉬지 않고 목록, 검색, 코디를 부르면서 배치를 새로 돌렸을 때, 컨테이너마다 가장 많이 쓴 값이다.
+2026-12-28에 배포용 구성을 로컬(arm64, Docker)에서 쟀다. 실제 서버에서는 첫 배포 직후(상품 300개, 쓰는 사람 없음) 시스템까지 합쳐 1.5GB를 썼다. 부하를 준 값은 아직 재지 않았다. 상품 17,400개를 넣고 8명이 45초 동안 쉬지 않고 목록, 검색, 코디를 부르면서 배치를 새로 돌렸을 때, 컨테이너마다 가장 많이 쓴 값이다.
 
 | 컨테이너 | 최고(MiB) |
 | --- | ---: |
