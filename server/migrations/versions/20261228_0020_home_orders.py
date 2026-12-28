@@ -5,7 +5,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0020"
-down_revision: str | None = "0019"
+down_revision: str | None = "0017"
 
 
 def upgrade() -> None:
