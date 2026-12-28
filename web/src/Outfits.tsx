@@ -62,16 +62,17 @@ function SaveButton({ outfit }: { outfit: Outfit }) {
 }
 
 /** 코디 사진은 따로 없어 상품 그림을 모아 보여 준다 */
-function Cover({ outfit }: { outfit: Outfit }) {
+export function Cover({ outfit }: { outfit: Pick<Outfit, "items"> }) {
   return (
     <span className="grid aspect-[4/5] grid-cols-2 gap-0.5 overflow-hidden rounded-lg bg-[#e6e9ee]">
-      {outfit.items.map((item) => (
+      {outfit.items.map((item, i) => (
         <img
           key={item.id}
           src={item.image_url ?? undefined}
           alt=""
           loading="lazy"
-          className="size-full min-h-0 object-cover"
+          // 다섯 개면 첫 상품을 넓게 두어 빈칸을 없앤다
+          className={`size-full min-h-0 object-cover ${i === 0 && outfit.items.length === 5 ? "col-span-2" : ""}`}
         />
       ))}
     </span>
@@ -119,9 +120,14 @@ export function OutfitList() {
   const outfits = useOutfits();
   return (
     <main className="mx-auto flex max-w-[1080px] flex-col gap-6 px-4 py-5 md:py-8">
-      <h1 className="text-2xl font-extrabold tracking-tight md:text-[32px]">
-        코디
-      </h1>
+      <div className="flex items-baseline justify-between gap-3">
+        <h1 className="text-2xl font-extrabold tracking-tight md:text-[32px]">
+          코디
+        </h1>
+        <Link to="/outfits/make" className="py-2 text-sm underline">
+          코디 만들기
+        </Link>
+      </div>
       {outfits.isPending && <p role="status">불러오는 중이에요</p>}
       {outfits.isError && <p role="alert">코디를 불러오지 못했어요.</p>}
       {outfits.data && <Cards outfits={outfits.data} />}

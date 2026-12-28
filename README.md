@@ -138,6 +138,16 @@ cd server && uv run python -m experiments.virtual_users
 
 결과와 재는 방법은 [docs/validation/virtual-users.md](docs/validation/virtual-users.md)에 있다.
 
+### 코디 조합 실험
+
+Beam Search가 가장 좋은 코디를 얼마나 놓치는지와 응답 시간을 잰다. 마찬가지로 Docker만 켜져 있으면 된다. 놓친 비율은 늘 같게 나오고, 응답 시간은 잴 때마다 다르다. 시간을 잴 때는 다른 일을 돌리지 않는다.
+
+```bash
+cd server && uv run python -m experiments.outfit_beam
+```
+
+결과와 재는 방법은 [docs/validation/outfit-beam.md](docs/validation/outfit-beam.md)에 있다.
+
 ### 입어 보기 이미지 워커
 
 `docker compose up`이 서버와 따로 `worker`를 띄운다. 큐는 PostgreSQL의 `tryon_jobs` 표이고, 지금은 외부 API 없이 예시 그림을 그린다. 진짜 편집(#51)은 `server/app/tryon/editor.py`의 `edit`만 바꿔 끼운다. 워커는 코드를 고쳐도 저절로 다시 뜨지 않으니 `docker compose restart worker`를 한다.
@@ -186,6 +196,20 @@ docker compose exec server uv run python -m app.trend.batch
 
 ```bash
 cd server && uv run python -m experiments.trend_backtest
+```
+
+### 화장품 전성분
+
+가상 입점사 화장품에는 지어낸 견본 전성분을 넣고 화면에 견본이라고 적는다. 확보한 제품 수에는 넣지 않는다. 성분 이름 사전(`server/app/cosmetics/dictionary.py`)을 고쳤으면 저장해 둔 전성분을 다시 묶는다.
+
+```bash
+docker compose exec server uv run python -m app.cosmetics.store
+```
+
+제품 수와 성분 이름을 묶은 비율은 아래 명령으로 센다. Open Beauty Facts의 JSONL 덤프 파일을 주면 DB에 넣지 않고 그 파일을 센다. 맞게 묶은 비율은 `--sample 200`으로 뽑은 표를 사람이 채점한 뒤 `--graded`로 계산한다.
+
+```bash
+docker compose exec server uv run python -m app.cosmetics.count
 ```
 
 ### 폴더

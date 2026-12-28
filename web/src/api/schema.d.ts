@@ -395,6 +395,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/outfits/compose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compose Outfits
+         * @description 고정한 상품은 그대로 두고 나머지 부위를 채운 코디를 좋은 것부터 준다.
+         *
+         *     점수는 고르는 데만 쓰고 돌려주지 않는다.
+         */
+        post: operations["compose_outfits_api_outfits_compose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/outfits/{outfit_id}": {
         parameters: {
             query?: never;
@@ -792,6 +814,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cosmetics/ingredients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Ingredients
+         * @description 조건에 넣을 성분을 이름으로 찾는다. 다른 이름이나 옛 이름으로도 찾는다.
+         */
+        get: operations["find_ingredients_api_cosmetics_ingredients_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cosmetics/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recommend Cosmetics
+         * @description 조건을 고치고 추천한다. 모르는 성분 열쇠가 든 조건은 거절한다.
+         */
+        post: operations["recommend_cosmetics_api_cosmetics_recommendations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -940,6 +1002,12 @@ export interface components {
          * @enum {string}
          */
         Category: "outer" | "top" | "bottom" | "dress" | "shoes" | "bag" | "hat" | "lip" | "skincare" | "haircare";
+        /** Change */
+        Change: {
+            op: components["schemas"]["Op"];
+            /** Value */
+            value?: string | null;
+        };
         /** ChangeLine */
         ChangeLine: {
             /** Quantity */
@@ -971,6 +1039,52 @@ export interface components {
          * @enum {string}
          */
         ColorName: "black" | "white" | "gray" | "beige" | "brown" | "khaki" | "navy" | "blue" | "green" | "yellow" | "orange" | "red" | "pink" | "purple";
+        /** Compose */
+        Compose: {
+            /**
+             * Pinned
+             * @default []
+             */
+            pinned: string[];
+            /** Budget */
+            budget?: number | null;
+            /**
+             * Seen
+             * @default []
+             */
+            seen: string[];
+        };
+        /**
+         * ComposedOut
+         * @description 지금 만든 코디. 저장해 둔 것이 아니라 이름과 번호가 없다.
+         */
+        ComposedOut: {
+            /** Items */
+            items: components["schemas"]["OutfitProduct"][];
+            /** Total */
+            total: number;
+            /** Available Total */
+            available_total: number;
+        };
+        /**
+         * Conditions
+         * @description include와 exclude에는 names.py의 묶음이나 성분 열쇠를 넣는다.
+         */
+        Conditions: {
+            /** Category */
+            category?: ("skincare" | "lip" | "haircare") | null;
+            skin_type?: components["schemas"]["SkinType"] | null;
+            /**
+             * Include
+             * @default []
+             */
+            include: string[];
+            /**
+             * Exclude
+             * @default []
+             */
+            exclude: string[];
+        };
         /** ConfirmPayment */
         ConfirmPayment: {
             /** Payment Key */
@@ -1050,6 +1164,30 @@ export interface components {
             url: string;
             /** Sample */
             sample: boolean;
+        };
+        /** IngredientOut */
+        IngredientOut: {
+            /** Raw Name */
+            raw_name: string;
+            /** Name */
+            name: string | null;
+            /** May Contain */
+            may_contain: boolean;
+        };
+        /** IngredientSourceOut */
+        IngredientSourceOut: {
+            /** Label */
+            label: string;
+            /** Sample */
+            sample: boolean;
+            /** Url */
+            url: string | null;
+            /** License */
+            license: string | null;
+            /** License Url */
+            license_url: string | null;
+            /** Fetched On */
+            fetched_on: string | null;
         };
         /**
          * JobStatus
@@ -1170,6 +1308,11 @@ export interface components {
         MySkinType: {
             skin_type: components["schemas"]["SkinType"] | null;
         };
+        /**
+         * Op
+         * @enum {string}
+         */
+        Op: "include" | "exclude" | "forget" | "category" | "skin_type" | "reset";
         /**
          * OrderOut
          * @description 판매자 한 곳의 주문.
@@ -1410,6 +1553,15 @@ export interface components {
             /** Attributes */
             attributes: ("color" | "fit" | "pattern" | "length" | "material" | "mood" | "style")[];
         };
+        /** Recommended */
+        Recommended: {
+            product: components["schemas"]["ProductOut"];
+            /** Reasons */
+            reasons: string[];
+            /** Ingredients */
+            ingredients: components["schemas"]["IngredientOut"][];
+            source: components["schemas"]["IngredientSourceOut"];
+        };
         /** Remembered */
         Remembered: {
             /** Source */
@@ -1463,7 +1615,9 @@ export interface components {
         };
         /**
          * SkinType
-         * @description 직접 고른 피부 타입. 화장품 순서를 정할 때만 쓴다.
+         * @description 직접 고른 피부 타입. 화장품 순서를 정할 때만 쓰고 상품을 빼지 않는다.
+         *
+         *     상품의 속성은 아니고, 회원 정보(shop)와 화장품 추천(cosmetics)이 함께 쓴다.
          * @enum {string}
          */
         SkinType: "dry" | "oily" | "combination" | "sensitive";
@@ -1557,6 +1711,18 @@ export interface components {
             /** Value */
             value: string;
         };
+        /**
+         * TermOut
+         * @description 조건에 넣을 수 있는 성분이나 묶음.
+         */
+        TermOut: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Ingredients */
+            ingredients: string[];
+        };
         /** TrendGraph */
         TrendGraph: {
             /** Keyword */
@@ -1619,6 +1785,45 @@ export interface components {
             total: number;
             /** Available Total */
             available_total: number;
+        };
+        /** Turn */
+        Turn: {
+            /**
+             * @default {
+             *       "include": [],
+             *       "exclude": []
+             *     }
+             */
+            conditions: components["schemas"]["Conditions"];
+            /**
+             * Changes
+             * @default []
+             */
+            changes: components["schemas"]["Change"][];
+            /**
+             * Said
+             * @default
+             */
+            said: string;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+        };
+        /** TurnOut */
+        TurnOut: {
+            conditions: components["schemas"]["Conditions"];
+            /** Terms */
+            terms: components["schemas"]["TermOut"][];
+            /** Items */
+            items: components["schemas"]["Recommended"][];
+            /** Total */
+            total: number;
+            /** Unverified */
+            unverified: number;
+            /** Unknown */
+            unknown: string[];
         };
         /** ValidationError */
         ValidationError: {
@@ -2859,6 +3064,50 @@ export interface operations {
             };
         };
     };
+    compose_outfits_api_outfits_compose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Compose"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComposedOut"][];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_outfit_api_outfits__outfit_id__get: {
         parameters: {
             query?: never;
@@ -4081,6 +4330,70 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    find_ingredients_api_cosmetics_ingredients_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TermOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recommend_cosmetics_api_cosmetics_recommendations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Turn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurnOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
