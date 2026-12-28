@@ -235,15 +235,52 @@ test("주문을 취소하면 취소됨으로 바뀌고 가진 상품에서 빠�
     status = "canceled";
     return Response.json({ ...order, status });
   };
-  vi.stubGlobal("confirm", () => true);
   open("/orders");
 
   expect(await screen.findByText("가진 상품 1개")).toBeTruthy();
   fireEvent.click(await screen.findByRole("button", { name: "주문 취소" }));
+  expect(sent).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "60,000원 취소하기" }));
 
   expect(await screen.findByText("취소됨")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "주문 취소" })).toBeNull();
   await vi.waitFor(() =>
     expect(screen.queryByText("가진 상품 1개")).toBeNull(),
   );
+});
+
+test("품절 상품은 빼기로 골라야 결제로 넘어가고, 비슷한 상품도 볼 수 있다", async () => {
+  const [group] = cart.groups;
+  const soldOut = {
+    ...group!.items[0]!,
+    size: "L",
+    name: "치마",
+    status: "sold_out" as const,
+  };
+  answers["GET /api/me/cart"] = () =>
+    Response.json({
+      ...cart,
+      groups: [{ ...group, items: [...group!.items, soldOut] }],
+    });
+  answers[`GET /api/products/${soldOut.product_id}`] = () =>
+    Response.json({ attributes: { category: "bottom", color: null } });
+  open("/checkout");
+
+  expect(await screen.findByText("치마 상품이 품절됐어요")).toBeTruthy();
+  const similar = screen.getByRole("link", { name: /비슷한 상품 보기/ });
+  await vi.waitFor(() =>
+    expect(similar.getAttribute("href")).toBe(
+      "/products?category=bottom&in_stock=true",
+    ),
+  );
+  const next = screen.getByRole("button", { name: "다음" });
+  await vi.waitFor(() =>
+    expect((next as HTMLButtonElement).disabled).toBe(false),
+  );
+  fireEvent.click(next);
+  expect(screen.getByRole("alert").textContent).toContain("먼저 골라 주세요");
+
+  fireEvent.click(screen.getByRole("button", { name: /빼고 1개만 살게요/ }));
+  fireEvent.click(next);
+  expect(screen.getByRole("checkbox")).toBeTruthy();
 });
