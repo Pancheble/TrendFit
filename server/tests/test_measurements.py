@@ -112,3 +112,30 @@ def test_둘레만_지우면_키와_몸무게와_신발은_남고_지운_값은_
 
     assert a.delete(URL).status_code == 204
     assert a.get("/api/me/tryon-setup").json()["body"] is None
+
+
+def test_피부_타입은_동의를_받고_저장하고_따로_지운다(session: Session) -> None:
+    url = "/api/me/skin-type"
+    a, b = member("a@example.com"), member("b@example.com")
+    assert a.get(url).json() == {"skin_type": None}
+    assert a.put(url, json={"skin_type": "dry"}).status_code == 403
+    agree(a)
+
+    assert a.put(url, json={"skin_type": "very dry"}).status_code == 422
+    assert a.put(url, json={"skin_type": "dry"}).status_code == 200
+    assert a.put(URL, json={"chest": 96}).status_code == 200
+    assert a.get(url).json() == {"skin_type": "dry"}
+    assert b.get(url).json() == {"skin_type": None}
+
+    # 치수와 피부 타입은 서로 지우지 않는다
+    assert a.delete(URL).status_code == 204
+    assert a.get(url).json() == {"skin_type": "dry"}
+    assert a.put(URL, json={"chest": 96}).status_code == 200
+    assert a.delete(url).status_code == 204
+    assert a.get(url).json() == {"skin_type": None}
+    assert a.get(URL).json()["chest"] == 96
+
+    stranger = TestClient(app, base_url="https://testserver")
+    assert stranger.get(url).status_code == 401
+    assert stranger.put(url, json={"skin_type": "dry"}).status_code == 401
+    assert stranger.delete(url).status_code == 401
