@@ -46,7 +46,7 @@ def has(names: Sequence[str], *, surely: bool) -> ColumnElement[bool]:
     """이 성분 중 하나가 전성분에 있다. surely면 "들어 있을 수 있음"은 세지 않는다.
 
     상품마다 EXISTS로 물으면, PostgreSQL이 화장품 수를 적게 어림해 성분을 거듭 훑는 때가
-    있다(화장품 9,242개에서 2초 넘게). 맞는 상품을 한 번에 모아 견준다.
+    있다(흉내 낸 화장품 9,242개에서 2초 넘게). 맞는 상품을 한 번에 모아 견준다.
     """
     found = select(ProductIngredient.product_id).where(
         ProductIngredient.ingredient.in_(names)
