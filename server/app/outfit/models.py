@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, UniqueConstraint, func
+from sqlalchemy import DateTime, ForeignKey, Index, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.catalog.models import Product
@@ -25,12 +25,25 @@ class OutfitItem(Base):
 
 
 class Outfit(Base):
-    """사람이 미리 묶은 코디(MVP). 조합 알고리즘은 4단계에서 만든다."""
+    """사람이 미리 묶은 코디(MVP)와, 회원이 그것을 말로 고쳐 저장한 코디."""
 
     __tablename__ = "outfits"
+    # 고친 코디는 회원마다 같은 이름을 쓴다
+    __table_args__ = (
+        Index(
+            "uq_outfits_shared_name",
+            "name",
+            unique=True,
+            postgresql_where=text("user_id IS NULL"),
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(unique=True)
+    # 고쳐서 저장한 회원. 그 사람에게만 보인다. 미리 묶은 코디는 null이다
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str]
     position: Mapped[int]  # 목록에서 보이는 순서
     items: Mapped[list[OutfitItem]] = relationship(
         order_by=OutfitItem.position, cascade="all, delete-orphan"
