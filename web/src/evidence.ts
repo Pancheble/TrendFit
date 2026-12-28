@@ -58,6 +58,8 @@ export function evidenceText({
       return before
         ? `${name(before)} 대신 ${object} 골랐어요`
         : `${object} 골랐어요`;
+    case "jacket":
+      return `저장한 ${after}에 맞춰 골랐어요`;
   }
 }
 

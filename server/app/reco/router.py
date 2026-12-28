@@ -17,6 +17,8 @@ from app.catalog.router import ORDER, ProductOut, Sort
 from app.contract import ProductKind
 from app.db import SessionDep
 from app.reco.home import TABS, Tab, excluded, owned
+from app.reco.jacket import KIND as JACKET
+from app.reco.jacket import candidates, jackets
 from app.reco.log import Slot
 from app.reco.models import (
     ActionKind,
@@ -41,6 +43,7 @@ EvidenceKind = Literal[
     ActionKind.CART_ADD,
     ActionKind.PURCHASE,
     ActionKind.SWAP,
+    "jacket",  # 저장한 재킷에 맞췄다(jacket.py). 행동 하나가 아니다
 ]
 # preference.features의 속성과 헤어의 style
 Attribute = Literal["color", "fit", "pattern", "length", "material", "mood", "style"]
@@ -116,7 +119,10 @@ def names_of(session: Session, ids: Iterable[str]) -> dict[str, str]:
 
 
 def picks(session: Session, user_id: UUID) -> dict[str, list[Pick]]:
-    """배치가 만들어 둔 추천을 탭마다 묶는다."""
+    """배치가 만들어 둔 추천을 탭마다 묶는다.
+
+    맞춘 재킷이 배치 뒤에 지워졌으면 그 추천도 뺀다. 남겨 두면 까닭 없이 맨 앞에 있다.
+    """
     rows = session.scalars(
         select(HomeItem)
         .where(HomeItem.user_id == user_id)
@@ -127,6 +133,11 @@ def picks(session: Session, user_id: UUID) -> dict[str, list[Pick]]:
     names = names_of(
         session, {r[k] for r in reasons for k in ("after", "before") if r[k]}
     )
+    rows = [
+        row
+        for row in rows
+        if all(r["kind"] != JACKET or r["after"] in names for r in row.reasons)
+    ]
     return {
         tab: [
             Pick(
@@ -135,7 +146,9 @@ def picks(session: Session, user_id: UUID) -> dict[str, list[Pick]]:
                     Reason.model_validate(
                         reason
                         | {
-                            "slot": row.product.attributes.category,
+                            "slot": Slot.OUTER
+                            if reason["kind"] == JACKET
+                            else row.product.attributes.category,
                             "after": names[reason["after"]],
                             "before": names.get(reason["before"]),
                         }
@@ -202,6 +215,7 @@ class Remembered(EvidenceOut):
     at: datetime  # 그 행동을 한 때
     chosen: list[Taste]
     dropped: list[Taste]  # 칸 바꾸기에서 버린 쪽
+    # 재킷(jacket)은 취향이 아니라 맞출 기준이라 둘 다 비어 있다
 
 
 class Owned(BaseModel):
@@ -240,9 +254,11 @@ def remembered(session: Session, user_id: UUID) -> list[Remembered]:
                 Taste.model_validate({"attribute": attribute, "value": value})
                 for value in sorted(values)
             ]
+    bases = jackets(session, [user_id], owned(session, [user_id])).get(user_id, [])
     names = names_of(
         session,
-        {
+        {str(jacket.id) for jacket in bases}
+        | {
             value
             for source, (slot, *_) in found.items()
             if slot != Slot.HAIR
@@ -250,7 +266,7 @@ def remembered(session: Session, user_id: UUID) -> list[Remembered]:
             if value
         },
     )
-    return [
+    tastes_of = [
         Remembered.model_validate(
             {
                 "source": source.key,
@@ -264,10 +280,25 @@ def remembered(session: Session, user_id: UUID) -> list[Remembered]:
                 "dropped": dropped,
             }
         )
-        for source, (slot, chosen, dropped) in sorted(
-            found.items(), key=lambda pair: (pair[0].at, pair[0].key), reverse=True
-        )
+        for source, (slot, chosen, dropped) in found.items()
     ]
+    fitting = [
+        Remembered(
+            source=jacket.key,
+            kind=JACKET,
+            slot=Slot.OUTER,
+            after=names[str(jacket.id)],
+            before=None,
+            at=jacket.at,
+            chosen=[],
+            dropped=[],
+        )
+        for jacket in bases
+        if str(jacket.id) in names  # 그사이 지워졌다
+    ]
+    return sorted(
+        [*tastes_of, *fitting], key=lambda item: (item.at, item.source), reverse=True
+    )
 
 
 @router.get("/me/memory", responses=errors(401))
@@ -283,6 +314,9 @@ def check_source(session: Session, user_id: UUID, source: str) -> None:
     today = datetime.now(UTC).date()
     found = evidence(session, today, users=[user_id], with_forgotten=True)
     if any(item.source.key == source for *_, item in found):
+        return
+    saved = candidates(session, [user_id], forgotten={}).get(user_id, [])
+    if any(jacket.key == source for jacket in saved):
         return
     bought = owned(session, [user_id], with_forgotten=True).get(user_id, {})
     if source not in {f"owned:{product_id}" for product_id in bought}:

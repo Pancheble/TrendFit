@@ -17,6 +17,7 @@ from app.outfit.compose import PARTS, CannotCompose, recommend
 from app.outfit.edit import Option, edit, products_of, save
 from app.outfit.listen import Heard, Want, understand
 from app.outfit.models import Outfit, OutfitItem, OutfitSave
+from app.reco.router import remake_home
 from app.shop.auth import CurrentUser, OptionalUser
 from app.shop.models import User
 from app.shop.router import errors
@@ -258,9 +259,11 @@ def save_outfit(outfit_id: UUID, user: CurrentUser, session: SessionDep) -> None
 
 @router.delete("/me/outfits/{outfit_id}", status_code=204, responses=errors(401))
 def unsave_outfit(outfit_id: UUID, user: CurrentUser, session: SessionDep) -> None:
-    session.execute(
-        delete(OutfitSave).where(
-            OutfitSave.user_id == user.id, OutfitSave.outfit_id == outfit_id
-        )
+    gone = session.scalar(
+        delete(OutfitSave)
+        .where(OutfitSave.user_id == user.id, OutfitSave.outfit_id == outfit_id)
+        .returning(OutfitSave.outfit_id)
     )
+    if gone:  # 그 코디의 재킷에 맞춘 추천이 다음 배치에서 빠지게 한다
+        remake_home(session, user.id)
     session.commit()
