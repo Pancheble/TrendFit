@@ -29,7 +29,7 @@ import {
   swatches,
 } from "./ProductList";
 
-const LONGEST = 200; // 서버가 받는 글자 수(server/app/search/reader.py)
+export const LONGEST = 200; // 서버가 받는 글자 수(server/app/search/reader.py)
 
 const sortLabels = {
   relevance: "잘 맞는 순",
@@ -40,7 +40,7 @@ const sortLabels = {
 } satisfies Record<NonNullable<SearchQuery["sort"]>, string>;
 
 /** 값을 여럿 고를 수 있는 조건. 앞의 셋은 꼭 지키고 나머지는 순서에만 쓴다 */
-const choices = {
+export const choices = {
   categories: ["카테고리", categoryLabels],
   kinds: ["종류", typeLabels],
   colors: ["색", colorLabels],
@@ -52,7 +52,7 @@ const choices = {
 } satisfies Partial<Record<keyof Conditions, [string, Record<string, string>]>>;
 
 type Choice = keyof typeof choices;
-const choiceNames = Object.keys(choices) as Choice[];
+export const choiceNames = Object.keys(choices) as Choice[];
 
 /** 주소에 적힌 조건. 모르는 값은 버린다 */
 function fromUrl(params: URLSearchParams): Conditions {
@@ -72,7 +72,24 @@ function fromUrl(params: URLSearchParams): Conditions {
   };
 }
 
-const nothing = fromUrl(new URLSearchParams());
+export const nothing = fromUrl(new URLSearchParams());
+
+/** 조건을 고친다. 한쪽만 고쳐서 가격 범위가 뒤집히면 고친 쪽을 믿는다 */
+export function settle(
+  before: Conditions,
+  change: Partial<Conditions>,
+): Conditions {
+  const next = { ...before, ...change };
+  if (
+    next.min_price !== null &&
+    next.max_price !== null &&
+    next.min_price > next.max_price
+  ) {
+    if ("max_price" in change) next.min_price = null;
+    else next.max_price = null;
+  }
+  return next;
+}
 
 /** 비어 있는 조건은 보내지 않는다 */
 function filled(conditions: Conditions): Partial<SearchQuery> {
@@ -196,16 +213,7 @@ export function Search() {
     change: Partial<Conditions>,
     others: Record<string, null> = {},
   ) {
-    const next = { ...(conditions ?? nothing), ...change };
-    // 한쪽만 고쳐서 범위가 뒤집히면 고친 쪽을 믿는다
-    if (
-      next.min_price !== null &&
-      next.max_price !== null &&
-      next.min_price > next.max_price
-    ) {
-      if ("max_price" in change) next.min_price = null;
-      else next.max_price = null;
-    }
+    const next = settle(conditions ?? nothing, change);
     const url = new URLSearchParams({ q, edited: "1" });
     for (const key of ["brand", "in_stock", "sort"]) {
       const value = params.get(key);
@@ -470,7 +478,7 @@ export function Search() {
   );
 }
 
-function ConditionChips({
+export function ConditionChips({
   conditions,
   edit,
 }: {

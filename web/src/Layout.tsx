@@ -17,6 +17,7 @@ const tabs: [string, string][] = [
   ]),
   ["/trends", "트렌드"],
   ["/outfits", "코디"],
+  ["/chat", "AI 추천"],
 ];
 
 const iconLink =
