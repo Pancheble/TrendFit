@@ -57,6 +57,8 @@
 | `server/` | `uv sync` | `uv run ruff format . && uv run ruff check --fix .` | `uv run ruff format --check . && uv run ruff check .` | `uv run mypy` | `uv run pytest` |
 | `web/` | `npm ci` | `npm run format` | `npm run format:check` | `npm run typecheck` | `npm test` |
 
+- **브라우저 시험**: `web/`에서 `npm run e2e`(처음 한 번 `npx playwright install chromium`). Docker로 전체를 띄워 시연 흐름을 돌린다. CI의 `e2e` job이 같은 것을 돌린다. 화면은 역할과 이름으로 찾고, 정해 둔 시간만큼 기다리지 않는다.
+
 - **계약**: 서버의 요청·응답 형식을 바꾸면 `web/`에서 `npm run api:gen`을 돌려 `src/api/schema.d.ts`를 함께 커밋한다. 어긋났는지는 `npm run api:check`로 본다. 이 파일은 손으로 고치지 않는다.
 - **공통 속성**: `server/app/contract.py`에만 정의한다. 다른 모듈은 여기서 가져다 쓴다.
 - **DB 변경**: 모델을 고친 뒤 `server/`에서 `DATABASE_URL=postgresql+psycopg://trendfit:trendfit@localhost/trendfit uv run alembic revision --autogenerate -m "설명"`으로 마이그레이션을 만들고 내용을 확인한다. 둘이 어긋나면 테스트가 실패한다.
@@ -105,9 +107,9 @@
 | 라벨 | `type:*`(접두사마다), `ready-for-agent`. `size:s`·`size:m`·`size:l`(하위 세션의 모델을 정한다. 없으면 `size:l`). `size:x`는 지금 쓰지 않는다. `area:*`(구성 요소, 범위 이름과 같음). `stage:1`~`stage:5`(단계, 마일스톤과 같음) |
 | ready-for-agent | 사람 없이 에이전트가 바로 할 수 있는 이슈에만 붙인다 |
 | 프로젝트 보드 | TrendFit: Todo, In Progress, In Review, Done |
-| 브랜치 규칙 | `dev`: 삭제·강제 push 금지, PR 필수(승인 0), 한 줄 기록, `pr-title`·`server`·`web`·`contract` 통과. `main`: 삭제·강제 push 금지, 한 줄 기록 |
+| 브랜치 규칙 | `dev`: 삭제·강제 push 금지, PR 필수(승인 0), 한 줄 기록, `pr-title`·`server`·`web`·`contract`·`e2e` 통과. `main`: 삭제·강제 push 금지, 한 줄 기록 |
 
-- `server`, `web`, `contract`는 `.github/workflows/ci.yml`의 job 이름이다. job을 더하거나 이름을 바꾸면 `dev` 브랜치 규칙의 필수 검사도 함께 고친다.
+- `server`, `web`, `contract`, `e2e`는 `.github/workflows/ci.yml`의 job 이름이다. job을 더하거나 이름을 바꾸면 `dev` 브랜치 규칙의 필수 검사도 함께 고친다.
 
 ## 버전 규칙
 

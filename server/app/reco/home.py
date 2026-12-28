@@ -32,7 +32,7 @@ from types import MappingProxyType
 from typing import Any, NamedTuple
 from uuid import UUID
 
-from sqlalchemy import delete, select, text, union, update
+from sqlalchemy import delete, func, select, text, union, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.catalog.models import Product
@@ -462,7 +462,9 @@ def rebuild(session: Session, as_of: datetime | None = None) -> int:
     """달라질 사람의 홈만 다시 만들고 그 수를 돌려준다."""
     # 손으로 돌린 것과 주기 실행이 겹치면 줄을 선다. 읽기는 막지 않는다
     session.execute(text("LOCK TABLE homes IN EXCLUSIVE MODE"))
-    now = as_of or datetime.now(UTC)
+    # 행동의 시각과 견주니 앱이 아니라 DB의 시계로 적는다. now()는 이 트랜잭션이 시작한
+    # 때라서, 배치가 도는 동안 시작한 행동은 늘 이보다 뒤다
+    now = as_of or session.scalars(select(func.now())).one()
     users = due(session)
     waiting: list[Shortlist] = []
     if users:

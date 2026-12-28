@@ -15,3 +15,6 @@ dist/
 /server/data/
 # 데이터랩에서 온 그래프. 공개해도 되는지 답을 받기 전에는 커밋하지 않는다
 server/experiments/trend_backtest_out/
+# 브라우저 시험의 결과
+test-results/
+playwright-report/

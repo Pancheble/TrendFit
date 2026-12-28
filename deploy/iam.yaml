@@ -1,0 +1,169 @@
+# 권한을 여는 사람(@a01030704572-bit)이 한 번 만든다. 순서는 docs/tech/deploy.md에 있다.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: TrendFit roles and budget alert
+
+Parameters:
+  CreateGitHubProvider:
+    Description: "이 계정에 token.actions.githubusercontent.com 공급자가 이미 있으면 no"
+    Type: String
+    AllowedValues: ["yes", "no"]
+    Default: "yes"
+  BudgetEmail:
+    Description: "예산 알림을 받을 메일"
+    Type: String
+    NoEcho: true
+  MonthlyBudget:
+    Description: "한 달 예산(USD). 크레딧을 빼기 전 금액으로 센다"
+    Type: Number
+    Default: 150
+
+Conditions:
+  NewProvider: !Equals [!Ref CreateGitHubProvider, "yes"]
+
+Resources:
+  GitHubProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: NewProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  # GitHub Actions가 쓴다. 이 저장소의 dev 브랜치에서 돌 때만 받을 수 있다
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: trendfit-deploy
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                # 뒤의 숫자는 GitHub의 계정 번호와 저장소 번호다(비밀이 아니다). 2026년에 만든 저장소는 이 형식이다
+                # 확인: gh api repos/Pancheble/TrendFit/actions/oidc/customization/sub
+                token.actions.githubusercontent.com:sub: repo:Pancheble@150431566/TrendFit@1502937930:ref:refs/heads/dev
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: !Sub arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/trendfit
+              # 아무 명령이나 보내지 못한다. aws.yaml의 trendfit-deploy 문서만 부른다
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/trendfit-deploy
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*
+                Condition:
+                  StringEquals: { "ssm:resourceTag/Name": trendfit }
+              - Effect: Allow
+                Action: ssm:ListCommandInvocations
+                Resource: "*"
+
+  # EC2 서버가 쓴다
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: trendfit-server
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: server
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action: [ecr:BatchCheckLayerAvailability, ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+                Resource: !Sub arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/trendfit
+              - Effect: Allow
+                Action: ssm:GetParametersByPath
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/trendfit
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/trendfit/*
+              - Effect: Allow
+                Action: [s3:PutObject, s3:GetObject]
+                Resource: !Sub arn:${AWS::Partition}:s3:::trendfit-backup-${AWS::AccountId}/*
+
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: trendfit-server
+      Roles: [!Ref ServerRole]
+
+  # aws.yaml을 만들고 고치는 사람(@Pancheble)에게 붙인다
+  OperatorPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: trendfit-operator
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: Regional
+            Effect: Allow
+            Action: ["ec2:*", "ecr:*", "ssm:*", "cloudformation:*", "cloudwatch:*", "logs:*"]
+            Resource: "*"
+            Condition:
+              StringEquals: { "aws:RequestedRegion": !Ref AWS::Region }
+          - Sid: Global
+            Effect: Allow
+            Action: ["cloudfront:*", "cloudshell:*"]
+            Resource: "*"
+          - Sid: Backup
+            Effect: Allow
+            Action: "s3:*"
+            Resource:
+              - !Sub arn:${AWS::Partition}:s3:::trendfit-backup-${AWS::AccountId}
+              - !Sub arn:${AWS::Partition}:s3:::trendfit-backup-${AWS::AccountId}/*
+          - Sid: PassServerRole
+            Effect: Allow
+            Action: iam:PassRole
+            Resource: !GetAtt ServerRole.Arn
+            Condition:
+              StringEquals: { "iam:PassedToService": ec2.amazonaws.com }
+          - Sid: ReadServerProfile
+            Effect: Allow
+            Action: iam:GetInstanceProfile
+            Resource: !GetAtt ServerProfile.Arn
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: trendfit-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref MonthlyBudget, Unit: USD }
+        CostTypes: { IncludeCredit: false, IncludeRefund: false }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref BudgetEmail }]
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref BudgetEmail }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref BudgetEmail }]

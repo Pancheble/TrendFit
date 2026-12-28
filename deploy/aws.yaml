@@ -1,0 +1,229 @@
+# 서버 한 대와 CloudFront. iam.yaml과 Parameter Store의 값이 먼저 있어야 한다.
+# 순서는 docs/tech/deploy.md에 있다.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: TrendFit single EC2 server behind CloudFront
+
+Parameters:
+  VpcId: { Type: "AWS::EC2::VPC::Id" }
+  SubnetId:
+    Description: "인터넷에 바로 나가는 서브넷. 만든 뒤에는 바꾸지 않는다(디스크가 같은 가용 영역에 있다)"
+    Type: AWS::EC2::Subnet::Id
+  AvailabilityZone:
+    Description: "SubnetId의 가용 영역"
+    Type: AWS::EC2::AvailabilityZone::Name
+  ImageId:
+    Description: "Amazon Linux 2023 x86_64. 바꾸면 서버가 새로 만들어지니 ServerOn=no를 거친다"
+    Type: AWS::EC2::Image::Id
+  CloudFrontPrefixList:
+    Description: "com.amazonaws.global.cloudfront.origin-facing의 번호(pl-)"
+    Type: String
+  InstanceType: { Type: String, Default: t3.large }
+  ServerOn:
+    Description: "no면 서버만 지운다. 디스크, 주소, 백업은 남는다"
+    Type: String
+    AllowedValues: ["yes", "no"]
+    Default: "yes"
+
+Conditions:
+  HasServer: !Equals [!Ref ServerOn, "yes"]
+
+Resources:
+  Repository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: trendfit
+      EmptyOnDelete: true
+      LifecyclePolicy:
+        # 배포 한 번에 셋씩 올린다. 열 번 치쯤 남는다
+        LifecyclePolicyText: |
+          {"rules": [{"rulePriority": 1, "action": {"type": "expire"},
+            "selection": {"tagStatus": "any", "countType": "imageCountMoreThan", "countNumber": 30}}]}
+
+  Backup:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub trendfit-backup-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          # 사용자가 지운 사진이 백업에 오래 남지 않게 짧게 둔다
+          - { Status: Enabled, ExpirationInDays: 7 }
+
+  # DB, 사진, Docker 이미지. 서버를 지워도 남는다
+  Data:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      AvailabilityZone: !Ref AvailabilityZone
+      VolumeType: gp3
+      Size: 40
+      Encrypted: true
+      Tags: [{ Key: Name, Value: trendfit-data }]
+
+  Firewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: HTTP from CloudFront only
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, SourcePrefixListId: !Ref CloudFrontPrefixList }
+
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags: [{ Key: Name, Value: trendfit }]
+
+  Server:
+    Type: AWS::EC2::Instance
+    Condition: HasServer
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: trendfit-server
+      Tags: [{ Key: Name, Value: trendfit }] # 배포가 이 태그로 서버를 찾는다
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !Ref SubnetId
+          AssociatePublicIpAddress: true
+          GroupSet: [!Ref Firewall]
+      # 컨테이너 안에서는 서버의 권한을 얻지 못한다. Bedrock을 붙일 때 다시 정한다
+      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1 }
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeType: gp3, VolumeSize: 10, Encrypted: true }
+      # 처음 켤 때 한 번만 돈다. 기록은 /var/log/cloud-init-output.log
+      UserData:
+        Fn::Base64: !Sub
+          - |
+            #!/bin/bash
+            set -euxo pipefail
+            dnf install -y docker git
+            plugins=/usr/local/lib/docker/cli-plugins
+            mkdir -p $plugins
+            curl -fsSLo $plugins/docker-compose https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-x86_64
+            echo "cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359  $plugins/docker-compose" | sha256sum -c
+            chmod +x $plugins/docker-compose
+
+            # 디스크는 서버가 켜진 뒤에 붙는다. 이미 자료가 있으면 포맷하지 않는다
+            disk=""
+            until [ -n "$disk" ]; do
+              sleep 2
+              disk=$(lsblk -dnpo NAME,SERIAL | awk '$2 == "${Serial}" {print $1}')
+            done
+            if [ -z "$(blkid -p -s TYPE -o value $disk)" ]; then mkfs.xfs -L trendfit $disk; fi
+            mkdir -p /data
+            echo "LABEL=trendfit /data xfs defaults,nofail 0 2" >> /etc/fstab
+            mount /data
+
+            # 메모리가 잠깐 넘칠 때 DB가 죽지 않게 한다
+            dd if=/dev/zero of=/swapfile bs=1M count=2048
+            chmod 600 /swapfile
+            mkswap /swapfile
+            echo "/swapfile none swap sw 0 0" >> /etc/fstab
+            swapon -a
+
+            # systemd와 Systems Manager로 돌면 HOME이 비어 있다
+            cat > /etc/trendfit.env <<ENV
+            HOME=/root
+            IMAGE=${Repository.RepositoryUri}
+            BACKUP_BUCKET=${Backup}
+            BACKUP_DIR=/data/backups
+            PARAM_PATH=/trendfit
+            AWS_DEFAULT_REGION=${AWS::Region}
+            ENV
+            git clone https://github.com/Pancheble/TrendFit.git /opt/trendfit
+
+            # 볼륨까지 /data에 둔다. 디스크가 붙지 않았으면 Docker를 켜지 않는다
+            mkdir -p /etc/docker /etc/systemd/system/docker.service.d
+            echo '{"data-root": "/data/docker"}' > /etc/docker/daemon.json
+            printf '[Unit]\nRequiresMountsFor=/data\nAssertPathIsMountPoint=/data\n' > /etc/systemd/system/docker.service.d/data.conf
+            printf '[Service]\nType=oneshot\nExecStart=/opt/trendfit/deploy/backup.sh\n' > /etc/systemd/system/trendfit-backup.service
+            printf '[Timer]\nOnCalendar=19:00 UTC\nPersistent=true\n[Install]\nWantedBy=timers.target\n' > /etc/systemd/system/trendfit-backup.timer
+            systemctl daemon-reload
+            systemctl enable --now docker trendfit-backup.timer
+            touch /etc/trendfit.ready
+          - Serial: !Join ["", !Split ["-", !Ref Data]]
+
+  DataAttachment:
+    Type: AWS::EC2::VolumeAttachment
+    Condition: HasServer
+    Properties: { InstanceId: !Ref Server, VolumeId: !Ref Data, Device: /dev/sdf }
+
+  AddressAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Condition: HasServer
+    Properties: { InstanceId: !Ref Server, AllocationId: !GetAtt Address.AllocationId }
+
+  # GitHub Actions는 이 문서만 부를 수 있다
+  DeployCommand:
+    Type: AWS::SSM::Document
+    Properties:
+      Name: trendfit-deploy
+      DocumentType: Command
+      TargetType: /AWS::EC2::Instance
+      UpdateMethod: NewVersion
+      Content:
+        schemaVersion: "2.2"
+        description: Deploy one commit of TrendFit
+        parameters:
+          Version: { type: String, allowedPattern: "^[0-9a-f]{40}$" }
+          Mode: { type: String, allowedValues: [deploy, rollback] }
+        mainSteps:
+          - action: aws:runShellScript
+            name: deploy
+            inputs:
+              timeoutSeconds: "1500"
+              runCommand:
+                - set -eu
+                - test -f /etc/trendfit.ready || { echo "서버 준비가 끝나지 않았어요"; exit 1; }
+                - cd /opt/trendfit
+                - git fetch -q origin dev
+                - git merge-base --is-ancestor {{ Version }} origin/dev || { echo "dev에 없는 커밋이에요"; exit 1; }
+                - git checkout -q --force {{ Version }}
+                - deploy/deploy.sh {{ Mode }}
+
+  Cdn:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: TrendFit
+        HttpVersion: http2and3
+        PriceClass: PriceClass_200 # 한국이 들어가는 가장 싼 묶음
+        Origins:
+          - Id: server
+            DomainName: !Sub
+              - ec2-${Ip}.${AWS::Region}.compute.amazonaws.com
+              - Ip: !Join ["-", !Split [".", !Ref Address]]
+            CustomOriginConfig: { OriginProtocolPolicy: http-only, OriginReadTimeout: 60 }
+            OriginCustomHeaders:
+              - { HeaderName: X-Origin-Key, HeaderValue: "{{resolve:ssm:/trendfit/ORIGIN_KEY}}" }
+        # 기본은 캐시하지 않고 쿠키와 헤더를 모두 넘긴다(CachingDisabled, AllViewer, SecurityHeadersPolicy)
+        DefaultCacheBehavior:
+          TargetOriginId: server
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+        CacheBehaviors:
+          # 이름이 빌드마다 바뀌는 화면 파일만 캐시한다(CachingOptimized)
+          - PathPattern: /assets/*
+            TargetOriginId: server
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+
+Outputs:
+  Url:
+    Description: "GitHub 저장소 변수 DEPLOY_URL에 넣는다"
+    Value: !Sub https://${Cdn.DomainName}

@@ -1,5 +1,5 @@
 # 포맷, 타입, 테스트 검사. 로컬에서 돌리는 명령은 AGENTS.md의 "검사와 테스트"에 있다.
-# job 이름 server, web, contract는 dev 브랜치 규칙의 필수 검사 이름이다.
+# job 이름 server, web, contract, e2e는 dev 브랜치 규칙의 필수 검사 이름이다.
 # 필수 검사라서 paths로 거르지 않는다. 건너뛴 검사는 끝나지 않아 머지가 막힌다.
 name: ci
 
@@ -65,3 +65,27 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run api:check
+
+  # 전체를 Docker로 띄우고 시연 흐름을 진짜 브라우저로 돌린다(web/e2e)
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-results
+          path: web/test-results/
+          retention-days: 7
