@@ -2,8 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { fetchMe } from "./Account";
-import { api, type Cart, type Payment } from "./api/client";
-import { won } from "./LookCart";
+import { api, type Cart, type CartLine, type Payment } from "./api/client";
+import { similar, SoldOutBox, soldOutOption, won } from "./LookCart";
 import { openWidgets, type Widgets } from "./toss";
 
 export const demoNotice = "데모용 테스트 결제예요. 실제 돈은 나가지 않아요";
@@ -79,6 +79,7 @@ export function Checkout() {
             </Notice>
           ) : cart.data.count === 0 ? (
             <Notice title="주문할 상품이 없어요">
+              <SoldOut lines={unavailable(cart.data)} />
               <Link to="/cart" className={secondary}>
                 장바구니로
               </Link>
@@ -112,6 +113,12 @@ function Form({
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState("");
   const total = cart.total;
+  // 살 수 없는 줄이 있으면 빼고 살지 먼저 고른다. 품절이 더 생기면 다시 고른다
+  const out = unavailable(cart);
+  const outKey = out.map(lineKey).join();
+  const [dropped, setDropped] = useState("");
+  const undecided = out.length > 0 && dropped !== outKey;
+  const askFirst = () => setError("품절 상품을 뺄지 먼저 골라 주세요");
 
   useEffect(() => {
     let alive = true;
@@ -137,6 +144,7 @@ function Form({
   }, [clientKey]);
 
   async function pay() {
+    if (undecided) return askFirst();
     if (!agreed) return setError("주문 내용을 확인하고 동의해 주세요");
     setError("");
     setPaying(true);
@@ -174,6 +182,17 @@ function Form({
     <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_380px] md:gap-7">
       <Items cart={cart} />
       <div className="flex min-w-0 flex-col gap-6 md:col-start-1 md:row-start-1">
+        <SoldOut
+          lines={out}
+          drop={{
+            count: cart.count,
+            on: !undecided,
+            toggle: () => {
+              setDropped(undecided ? outKey : "");
+              setError("");
+            },
+          }}
+        />
         <Step no={1} title="결제 수단" on>
           <div id="payment-methods" />
           <div id="payment-agreement" />
@@ -186,7 +205,11 @@ function Form({
               type="button"
               className={primary}
               disabled={!ready}
-              onClick={() => setConfirming(true)}
+              onClick={() => {
+                if (undecided) return askFirst();
+                setError("");
+                setConfirming(true);
+              }}
             >
               다음
             </button>
@@ -291,10 +314,95 @@ function Amount({
   );
 }
 
+const lineKey = (line: CartLine) => `${line.product_id}-${line.size}`;
+
+const picked = (cart: Cart) =>
+  cart.groups.flatMap((group) => group.items).filter((line) => line.selected);
+const unavailable = (cart: Cart) =>
+  picked(cart).filter((line) => line.status !== "ok");
+
+const statusBadge = {
+  sold_out: "품절",
+  no_price: "가격 정보 없음",
+  short: "재고 부족",
+  ok: "",
+} satisfies Record<CartLine["status"], string>;
+
+function SoldOut({
+  lines,
+  drop,
+}: {
+  lines: CartLine[];
+  drop?: { count: number; on: boolean; toggle: () => void };
+}) {
+  if (lines.length === 0) return null;
+  const soldOut = lines.every((line) => line.status === "sold_out");
+  const what = soldOut ? "품절" : "살 수 없는";
+  return (
+    <SoldOutBox
+      label={`${what} 상품 처리`}
+      title={
+        soldOut && lines.length === 1
+          ? `${lines[0]!.name} 상품이 품절됐어요`
+          : `${what} 상품이 ${lines.length}개 있어요`
+      }
+    >
+      {drop && (
+        <button
+          type="button"
+          aria-pressed={drop.on}
+          className={soldOutOption}
+          onClick={drop.toggle}
+        >
+          <span
+            aria-hidden="true"
+            className={`size-5 flex-none rounded-full ${drop.on ? "border-6 border-neutral-900" : "border-2 border-neutral-400"}`}
+          />
+          <span className="flex flex-col gap-0.5">
+            빼고 {drop.count}개만 살게요
+            <span className="text-sm font-normal text-neutral-600">
+              나머지는 그대로예요
+            </span>
+          </span>
+        </button>
+      )}
+      {lines.map((line) => (
+        <SimilarLink key={lineKey(line)} line={line} />
+      ))}
+      {lines.some((line) => line.status === "short") && (
+        <Link to="/cart" className={soldOutOption}>
+          장바구니에서 수량 줄이기
+        </Link>
+      )}
+    </SoldOutBox>
+  );
+}
+
+function SimilarLink({ line }: { line: CartLine }) {
+  // 장바구니 줄에는 속성이 없어 상품을 받아 온다. 못 받으면 전체 목록으로 간다
+  const product = useQuery({
+    queryKey: ["similar", line.product_id],
+    queryFn: async () => {
+      const { data } = await api.GET("/api/products/{product_id}", {
+        params: { path: { product_id: line.product_id } },
+      });
+      if (!data) throw new Error();
+      return data;
+    },
+  });
+  return (
+    <Link
+      to={product.data ? similar(product.data) : "/products"}
+      className={soldOutOption}
+    >
+      <Thumb url={line.image_url} />
+      {line.name} 대신 비슷한 상품 보기
+    </Link>
+  );
+}
+
 function Items({ cart }: { cart: Cart }) {
-  const lines = cart.groups
-    .flatMap((group) => group.items)
-    .filter((line) => line.selected && line.status === "ok");
+  const lines = picked(cart);
   return (
     <aside className="flex min-w-0 flex-col gap-4 rounded-[10px] bg-neutral-100 p-5 md:sticky md:top-4 md:col-start-2 md:p-7">
       <h2 className="flex justify-between gap-3 text-lg font-bold">
@@ -307,16 +415,24 @@ function Items({ cart }: { cart: Cart }) {
             key={`${line.product_id}-${line.size}`}
             className="flex items-center gap-3.5"
           >
-            <Thumb url={line.image_url} />
+            <span className={line.status === "ok" ? "" : "opacity-40"}>
+              <Thumb url={line.image_url} />
+            </span>
             <span className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="truncate text-[15px]">{line.name}</span>
               <span className="text-sm text-neutral-600">
                 사이즈 {line.size} · 수량 {line.quantity}개
               </span>
             </span>
-            <strong className="flex-none text-[15px] tabular-nums">
-              {won(line.amount)}
-            </strong>
+            {line.status === "ok" ? (
+              <strong className="flex-none text-[15px] tabular-nums">
+                {won(line.amount)}
+              </strong>
+            ) : (
+              <span className="flex-none rounded-md bg-neutral-900 px-2.5 py-1.5 text-[13px] font-bold text-white">
+                {statusBadge[line.status]}
+              </span>
+            )}
           </li>
         ))}
       </ul>
