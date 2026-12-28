@@ -119,19 +119,23 @@ async def upload(request: Request, user: CurrentUser) -> bytes:
     return bytes(data)
 
 
+def received(session: Session, user: User, raw: bytes) -> bytes:
+    """올린 사진을 쓸 수 있는 JPEG로. 동의가 없거나 사진이 아니면 받지 않는다."""
+    require_consent(session, user.id, ConsentKind.PHOTO)
+    try:
+        return storage.clean(raw)
+    except (ValueError, OSError):
+        raise HTTPException(
+            415, "JPG, PNG, WEBP 사진만 올릴 수 있어요. 너무 큰 사진도 안 돼요"
+        ) from None
+
+
 @router.put("/photo", status_code=204, responses=errors(401, 403, 413, 415))
 def put_photo(
     raw: Annotated[bytes, Depends(upload)], user: CurrentUser, session: SessionDep
 ) -> None:
     """사진은 한 장이다. 새로 올리면 앞의 사진과 그 결과는 지운다."""
-    require_consent(session, user.id, ConsentKind.PHOTO)
-    try:
-        jpeg = storage.clean(raw)
-    except (ValueError, OSError):
-        raise HTTPException(
-            415, "JPG, PNG, WEBP 사진만 올릴 수 있어요. 너무 큰 사진도 안 돼요"
-        ) from None
-    sealed = storage.seal(jpeg)
+    sealed = storage.seal(received(session, user, raw))
     # 동시에 두 번 올려도 차례로 처리한다
     session.execute(select(User.id).where(User.id == user.id).with_for_update())
     storage.delete_photo(session, user.id)
