@@ -11,7 +11,7 @@
 import re
 from collections.abc import Sequence
 
-from app.cosmetics.conditions import SkinType
+from app.contract import SkinType
 from app.cosmetics.names import Term, shown
 
 SKIN_NAMES = {

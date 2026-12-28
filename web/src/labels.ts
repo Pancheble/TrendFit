@@ -1,8 +1,11 @@
 import type {
   Attributes,
+  Home,
   Person,
   Product,
+  Reason,
   SkinType,
+  Trend,
   Tryon,
 } from "./api/client";
 
@@ -25,6 +28,7 @@ export const categoryLabels: Labels<Attributes["category"]> = {
   dress: "원피스",
   shoes: "신발",
   bag: "가방",
+  hat: "모자",
   lip: "립",
   skincare: "스킨케어",
   haircare: "헤어케어",
@@ -121,6 +125,31 @@ export const faceLabels: Labels<Exclude<Person, "photo">> = {
   face_round: "둥근 얼굴",
   face_long: "긴 얼굴",
   face_square: "각진 얼굴",
+};
+
+// none은 화면에 오지 않는다. 서버가 빼고 준다
+export const trendLabels: Labels<Trend["type"]> = {
+  steady: "꾸준히 유행",
+  flash: "반짝 유행",
+  season: "시즌",
+  none: "유행 아님",
+};
+
+/** 홈의 "나를 위한 추천" 탭 */
+export const homeTabLabels: Labels<Home["tabs"][number]["tab"]> = {
+  clothes: "옷",
+  makeup: "메이크업",
+};
+
+/** 취향을 배우는 속성 */
+export const attributeLabels: Labels<Reason["attributes"][number]> = {
+  color: "색",
+  fit: "핏",
+  pattern: "패턴",
+  length: "기장",
+  material: "소재",
+  mood: "분위기",
+  style: "스타일",
 };
 
 export const skinTypeLabels: Labels<SkinType> = {

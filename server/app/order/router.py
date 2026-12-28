@@ -28,6 +28,7 @@ class CartStatus(StrEnum):
     OK = "ok"
     SOLD_OUT = "sold_out"
     SHORT = "short"  # 담은 수량보다 재고가 적다
+    NO_PRICE = "no_price"  # 가격 정보가 없다
 
 
 class CartLine(BaseModel):
@@ -38,7 +39,7 @@ class CartLine(BaseModel):
     name: str
     brand: str | None
     image_url: str | None
-    price: int
+    price: int | None
     stock: int  # 이 사이즈의 재고
     status: CartStatus
     amount: int  # 지금 가격 x 수량
@@ -100,7 +101,9 @@ def read_cart(session: Session, user_id: UUID) -> Cart:
     groups: dict[str | None, CartGroup] = {}
     count = list_total = total = 0
     for item, product, stock, seller_name in rows:
-        if stock == 0:
+        if product.price is None:
+            status = CartStatus.NO_PRICE
+        elif stock == 0:
             status = CartStatus.SOLD_OUT
         elif stock < item.quantity:
             status = CartStatus.SHORT
@@ -117,7 +120,7 @@ def read_cart(session: Session, user_id: UUID) -> Cart:
             price=product.price,
             stock=stock,
             status=status,
-            amount=product.price * item.quantity,
+            amount=(product.price or 0) * item.quantity,
         )
         group = groups.setdefault(
             seller_name, CartGroup(seller_name=seller_name, items=[], total=0)
@@ -127,7 +130,7 @@ def read_cart(session: Session, user_id: UUID) -> Cart:
             count += 1
             total += line.amount
             group.total += line.amount
-            list_total += (product.list_price or product.price) * item.quantity
+            list_total += (product.list_price or product.price or 0) * item.quantity
     return Cart(
         groups=list(groups.values()),
         count=count,
@@ -138,6 +141,10 @@ def read_cart(session: Session, user_id: UUID) -> Cart:
 
 
 def stock_of(session: Session, product_id: UUID, size: str) -> int:
+    """담을 수 있는 상품의 재고. 가격이 없는 상품은 사이즈와 상관없이 거절한다."""
+    product = session.get(Product, product_id)
+    if product and product.kind != ProductKind.SYNTHETIC and product.price is None:
+        raise HTTPException(409, "가격 정보가 없어서 담을 수 없는 상품이에요")
     stock = session.scalar(
         select(ProductSize.stock)
         .join(Product, Product.id == ProductSize.product_id)
@@ -199,11 +206,19 @@ def put_look_in_cart(
     session: Session, user_id: UUID, products: list[Product], body: AddLook
 ) -> Cart:
     """상품마다 하나씩 담는다. 하나라도 담을 수 없으면 아무것도 담지 않는다."""
-    available = [p for p in products if p.stock > 0]
+    available = [p for p in products if p.buyable]
+    # 가격 정보가 없는 상품이 섞이면 품절이라고만 말할 수 없다
+    priced = all(p.price is not None for p in products)
     if len(available) < len(products) and not body.skip_sold_out:
-        raise HTTPException(409, "품절 상품이 있어요. 어떻게 할지 골라 주세요")
+        raise HTTPException(
+            409,
+            ("품절" if priced else "살 수 없는")
+            + " 상품이 있어요. 어떻게 할지 골라 주세요",
+        )
     if not available:
-        raise HTTPException(409, "모든 상품이 품절이에요")
+        raise HTTPException(
+            409, "모든 상품이 품절이에요" if priced else "살 수 있는 상품이 없어요"
+        )
     # 잠그는 순서를 같게 해서 동시에 담아도 교착하지 않는다
     for product in sorted(available, key=lambda p: p.id):
         size = body.sizes.get(product.id)

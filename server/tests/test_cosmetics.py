@@ -10,12 +10,13 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
+from test_measurements import agree, member
 from test_preference import attributes
 from test_products import product
 
-from app.contract import ProductKind
+from app.contract import ProductKind, SkinType
 from app.cosmetics import store
-from app.cosmetics.conditions import Change, Conditions, Op, SkinType, apply
+from app.cosmetics.conditions import Change, Conditions, Op, apply
 from app.cosmetics.count import report
 from app.cosmetics.dictionary import GROUPS
 from app.cosmetics.listen import understand
@@ -491,6 +492,21 @@ def test_피부_타입은_순서에만_쓰고_상품을_빼지_않는다(
     combination = ask(client, ("skin_type", "combination"))["items"]
     assert [i["product"]["name"] for i in combination] == names
     assert all(item["reasons"] == [] for item in combination)
+
+
+def test_내_정보의_피부_타입을_화장품_추천에_그대로_쓴다(shelf: None) -> None:
+    me = member("a@example.com")
+    agree(me)
+    for skin_type in SkinType:
+        saved = me.put("/api/me/skin-type", json={"skin_type": skin_type}).json()
+        assert ask(me, **saved)["conditions"]["skin_type"] == skin_type
+    # 두 모듈이 따로 정의하면 이름이 갈라져 화면의 타입이 깨진다
+    names = me.get("/openapi.json").json()["components"]["schemas"]
+    assert {name for name in names if name.endswith("SkinType")} == {
+        "SkinType",
+        "MySkinType",
+        "PickSkinType",
+    }
 
 
 def test_앞에_두는_것은_스킨케어에만_쓴다(client: TestClient, session: Session) -> None:

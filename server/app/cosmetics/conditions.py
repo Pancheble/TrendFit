@@ -9,18 +9,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.contract import Category
+from app.contract import Category, SkinType
 from app.cosmetics.names import find_term
-
-
-class SkinType(StrEnum):
-    """직접 고른 피부 타입. 순서에만 쓰고 상품을 빼지 않는다."""
-
-    DRY = "dry"
-    OILY = "oily"
-    COMBINATION = "combination"
-    SENSITIVE = "sensitive"
-
 
 Kind = Literal[Category.SKINCARE, Category.LIP, Category.HAIRCARE]
 COSMETICS: tuple[Kind, ...] = (Category.SKINCARE, Category.LIP, Category.HAIRCARE)

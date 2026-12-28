@@ -13,8 +13,8 @@
 import re
 from typing import NamedTuple
 
-from app.contract import Category
-from app.cosmetics.conditions import Change, Op, SkinType
+from app.contract import Category, SkinType
+from app.cosmetics.conditions import Change, Op
 from app.cosmetics.names import find_term
 
 RESET = re.compile(

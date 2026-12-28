@@ -10,7 +10,7 @@ import {
   type Tryon,
 } from "./api/client";
 import { hairLabels, slotLabels } from "./labels";
-import { AddLook, SizeSelect, useLookCart, won } from "./LookCart";
+import { AddLook, SizeSelect, unpriced, useLookCart, won } from "./LookCart";
 import { BodyForm, consentOf, PersonPicker, useSetup } from "./TryOnPerson";
 import { HeartButton } from "./wish";
 
@@ -380,7 +380,8 @@ function Room({ tryon, queryKey }: { tryon: Tryon; queryKey: unknown[] }) {
         <div className="flex flex-col gap-3 pt-3">
           <p className="text-[15px] text-neutral-600 tabular-nums">
             총액 <strong>{won(tryon.total)}</strong>
-            {cart.soldOut.length > 0 &&
+            {unpriced(cart.items)}
+            {cart.soldOut.some((p) => p.stock === 0 && p.price !== null) &&
               ` · 품절 빼고 ${won(tryon.available_total)}`}
           </p>
           {candidate && (
@@ -524,7 +525,8 @@ function Options({
         params: { query: { category: slot, in_stock: true } },
       });
       if (!data) throw new Error("고를 상품을 불러오지 못했어요");
-      return data.items;
+      // 사진이 없으면 입혀 볼 수 없다
+      return data.items.filter((p) => p.image_url);
     },
   });
 
@@ -571,9 +573,7 @@ function Options({
               {product.name}
             </span>
             <span className="text-[13px] font-bold tabular-nums">
-              {current === product.id
-                ? "지금 입은 것"
-                : `${product.price.toLocaleString("ko-KR")}원`}
+              {current === product.id ? "지금 입은 것" : won(product.price)}
             </span>
           </button>
         </li>

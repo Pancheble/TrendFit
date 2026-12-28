@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { fetchMe } from "./Account";
 import {
   api,
@@ -24,6 +24,7 @@ import {
   moodLabels,
   patternLabels,
 } from "./labels";
+import { won } from "./LookCart";
 import { agree, Consent, consentOf, useSetup } from "./TryOnPerson";
 import { HeartButton } from "./wish";
 
@@ -41,7 +42,6 @@ const columns: [keyof Measurements, string][] = [
   ["rise", "밑위"],
 ];
 
-const won = (price: number) => `${price.toLocaleString("ko-KR")}원`;
 const boxStyle =
   "h-13 w-full rounded-lg border border-neutral-300 bg-white px-3.5 font-normal";
 const buttonStyle =
@@ -84,10 +84,9 @@ export function ProductDetail() {
   );
 }
 
-function Goods({ product }: { product: Detail }) {
+/** 내 치수(cm)를 읽고 저장한다. 스타일 프로필도 함께 쓴다 */
+export function useMeasurements(userId: string | undefined) {
   const client = useQueryClient();
-  const me = useQuery({ queryKey: ["me"], queryFn: fetchMe });
-  const userId = me.data?.id;
   const saved = useQuery({
     queryKey: ["measurements", userId],
     enabled: userId !== undefined,
@@ -99,10 +98,6 @@ function Goods({ product }: { product: Detail }) {
   });
   // 치수를 저장하기 전에 받을 동의
   const setup = useSetup(userId);
-  // 로그인하지 않고 넣은 값. 이 화면에만 두고 어디에도 보내지 않는다
-  const [unsaved, setUnsaved] = useState<MyMeasurements | null>(null);
-  const body = userId ? saved.data : unsaved;
-
   const save = useMutation({
     mutationFn: async (values: MyMeasurements | null) => {
       if (values) await agree(setup.data!, "body");
@@ -121,6 +116,18 @@ function Goods({ product }: { product: Detail }) {
     onSettled: () =>
       client.invalidateQueries({ queryKey: ["tryon-setup", userId] }),
   });
+  return { saved, setup, save };
+}
+
+function Goods({ product }: { product: Detail }) {
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const me = useQuery({ queryKey: ["me"], queryFn: fetchMe });
+  const userId = me.data?.id;
+  const { saved, setup, save } = useMeasurements(userId);
+  // 로그인하지 않고 넣은 값. 이 화면에만 두고 어디에도 보내지 않는다
+  const [unsaved, setUnsaved] = useState<MyMeasurements | null>(null);
+  const body = userId ? saved.data : unsaved;
 
   const only = product.sizes.length === 1 ? product.sizes[0] : undefined;
   const [picked, setPicked] = useState(only && only.stock > 0 ? only.size : "");
@@ -128,6 +135,7 @@ function Goods({ product }: { product: Detail }) {
   const [wanted, setWanted] = useState(1);
   const quantity = Math.min(wanted, size?.stock ?? 1);
   const soldOut = product.sizes.every((s) => s.stock === 0);
+  const unsold = product.price === null; // 가격 정보가 없어 살 수 없다
   const [message, setMessage] = useState("");
   const [tab, setTab] = useState<"info" | "size">("info");
 
@@ -152,19 +160,13 @@ function Goods({ product }: { product: Detail }) {
       client.invalidateQueries({ queryKey: ["product", product.id] }),
   });
 
-  function add() {
+  function add(then?: () => void) {
     addToCart.reset();
     if (!size) return setMessage("사이즈를 먼저 골라 주세요");
     if (me.data === null)
       return setMessage("로그인하면 담을 수 있어요. 위의 로그인을 눌러 주세요");
     setMessage("");
-    addToCart.mutate({ size: size.size, quantity });
-  }
-
-  // ponytail: 바로 구매는 #44가 잇는다
-  function buy() {
-    addToCart.reset();
-    setMessage("구매는 아직 준비 중이에요. 장바구니에는 담을 수 있어요");
+    addToCart.mutate({ size: size.size, quantity }, { onSuccess: then });
   }
 
   return (
@@ -190,13 +192,13 @@ function Goods({ product }: { product: Detail }) {
             {product.name}
           </h1>
           <p className="flex items-baseline gap-2 text-[26px] font-extrabold tabular-nums">
-            {list_price != null && list_price > price && (
+            {list_price !== null && price !== null && list_price > price && (
               <span className="text-[#c81e5b]">
                 {Math.round((1 - price / list_price) * 100)}%
               </span>
             )}
             <span>{won(price)}</span>
-            {list_price != null && list_price > price && (
+            {list_price !== null && price !== null && list_price > price && (
               <s className="text-[15px] font-normal text-neutral-500">
                 {won(list_price)}
               </s>
@@ -210,31 +212,41 @@ function Goods({ product }: { product: Detail }) {
               </select>
             </label>
           )}
-          <label className="flex flex-col gap-2 text-sm font-semibold">
-            사이즈
-            <select
-              className={boxStyle}
-              value={size?.size ?? ""}
-              disabled={soldOut}
-              onChange={(event) => {
-                setPicked(event.target.value);
-                setWanted(1);
-                setMessage("");
-                addToCart.reset();
-              }}
-            >
-              <option value="">
-                {soldOut ? "모든 사이즈가 품절이에요" : "사이즈를 골라 주세요"}
-              </option>
-              {product.sizes.map((s) => (
-                <option key={s.size} value={s.size} disabled={s.stock === 0}>
-                  {s.size} · {s.stock === 0 ? "품절" : `재고 ${s.stock}개`}
+          {unsold && (
+            <p className="rounded-lg bg-neutral-100 px-4 py-3.5 text-sm">
+              공급처에 가격이 없는 상품이에요. 둘러보고 찜할 수 있지만 여기서 살
+              수는 없어요. 지금 파는 상품인지도 확인하지 못했어요.
+            </p>
+          )}
+          {!unsold && (
+            <label className="flex flex-col gap-2 text-sm font-semibold">
+              사이즈
+              <select
+                className={boxStyle}
+                value={size?.size ?? ""}
+                disabled={soldOut}
+                onChange={(event) => {
+                  setPicked(event.target.value);
+                  setWanted(1);
+                  setMessage("");
+                  addToCart.reset();
+                }}
+              >
+                <option value="">
+                  {soldOut
+                    ? "모든 사이즈가 품절이에요"
+                    : "사이즈를 골라 주세요"}
                 </option>
-              ))}
-            </select>
-          </label>
+                {product.sizes.map((s) => (
+                  <option key={s.size} value={s.size} disabled={s.stock === 0}>
+                    {s.size} · {s.stock === 0 ? "품절" : `재고 ${s.stock}개`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
-          {wearable && (
+          {wearable && !unsold && (
             <div className="rounded-lg bg-neutral-100 px-4 py-3.5 text-sm">
               {diffs.length > 0 ? (
                 <>
@@ -278,7 +290,7 @@ function Goods({ product }: { product: Detail }) {
               <div className="text-sm">
                 <p>{[color, size.size].filter(Boolean).join(" / ")}</p>
                 <strong className="text-lg tabular-nums">
-                  {won(price * quantity)}
+                  {won(price === null ? null : price * quantity)}
                 </strong>
               </div>
               <div className="flex items-center rounded-lg border border-neutral-200 bg-white">
@@ -313,22 +325,35 @@ function Goods({ product }: { product: Detail }) {
                 name={product.name}
                 className="h-14 rounded-lg border border-neutral-300"
               />
-              <button
-                type="button"
-                className={buttonStyle}
-                disabled={soldOut || addToCart.isPending}
-                onClick={add}
-              >
-                장바구니
-              </button>
-              <button
-                type="button"
-                className={`${buttonStyle} bg-neutral-900 text-white`}
-                disabled={soldOut}
-                onClick={buy}
-              >
-                {soldOut ? "품절" : "구매하기"}
-              </button>
+              {unsold ? (
+                <button
+                  type="button"
+                  className={`${buttonStyle} col-span-2`}
+                  disabled
+                >
+                  가격 정보가 없어 살 수 없어요
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className={buttonStyle}
+                    disabled={soldOut || addToCart.isPending}
+                    onClick={() => add()}
+                  >
+                    장바구니
+                  </button>
+                  <button
+                    type="button"
+                    className={`${buttonStyle} bg-neutral-900 text-white`}
+                    disabled={soldOut || addToCart.isPending}
+                    // 함께 담아 둔 상품이 있을 수 있어 장바구니에서 확인하고 주문한다
+                    onClick={() => add(() => navigate("/cart"))}
+                  >
+                    {soldOut ? "품절" : "구매하기"}
+                  </button>
+                </>
+              )}
             </div>
             <p role="status" className="mt-2 min-h-5 text-sm text-[#c81e5b]">
               {message || addToCart.error?.message}
@@ -347,6 +372,7 @@ function Goods({ product }: { product: Detail }) {
               판매자 {product.seller_name}
             </p>
           )}
+          {product.source && <SourceNote source={product.source} />}
         </div>
       </div>
 
@@ -399,6 +425,32 @@ function Goods({ product }: { product: Detail }) {
   );
 }
 
+/** 라이선스가 상품 화면에 보이라고 한 것: 출처, 라이선스, 고친 것 */
+function SourceNote({ source }: { source: NonNullable<Detail["source"]> }) {
+  const link = { target: "_blank", rel: "noreferrer", className: "underline" };
+  return (
+    <div className="flex flex-col gap-1 border-t border-neutral-200 pt-4 text-[13px] break-keep text-neutral-600">
+      <p>
+        상품 정보와 사진: {source.label},{" "}
+        <a href={source.license_url} {...link}>
+          {source.license}
+        </a>
+      </p>
+      <p>{source.changes}</p>
+      <p>
+        {source.fetched_on}에 받았어요.{" "}
+        <a href={source.url} {...link}>
+          원본 상품
+        </a>{" "}
+        (지금은 없는 페이지일 수 있어요) ·{" "}
+        <Link to="/sources" className="underline">
+          출처 안내
+        </Link>
+      </p>
+    </div>
+  );
+}
+
 function Info({ product }: { product: Detail }) {
   const { category, color, fit, pattern, length, materials, moods } =
     product.attributes;
@@ -431,17 +483,19 @@ function Info({ product }: { product: Detail }) {
   );
 }
 
-function MyForm({
+export function MyForm({
   body,
   signedIn,
   setup,
   pending,
+  submitLabel = signedIn ? "저장하고 비교하기" : "비교하기",
   onSave,
 }: {
   body: MyMeasurements | null | undefined;
   signedIn: boolean;
   setup: TryonSetup | undefined;
   pending: boolean;
+  submitLabel?: string;
   onSave: (values: MyMeasurements | null) => void;
 }) {
   // 로그인하지 않으면 저장하지 않으니 동의도 받지 않는다
@@ -503,7 +557,7 @@ function MyForm({
           className={`${buttonStyle} flex-1 bg-neutral-900 text-white`}
           disabled={pending || (ask && !ok)}
         >
-          {signedIn ? "저장하고 비교하기" : "비교하기"}
+          {submitLabel}
         </button>
         {filled && (
           <button

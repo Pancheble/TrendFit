@@ -191,3 +191,37 @@ def test_남의_찜과_장바구니는_보거나_고칠_수_없다(shirt: Produc
 
     assert len(owner.get("/api/me/wishlist").json()) == 1
     assert lines(owner.get("/api/me/cart").json()) == [(str(SHIRT), "M", 2, "ok")]
+
+
+def test_가격_없는_상품은_찜은_되고_담기는_거절된다(
+    session: Session, shirt: Product
+) -> None:
+    real = UUID(int=1)
+    sizes = [ProductSize(size="M", position=0, stock=5)]
+    session.add(product(id=real, name="실제", price=None, sizes=sizes))
+    session.commit()
+    me = member("a@example.com")
+
+    assert me.put(f"/api/me/wishlist/{real}").status_code == 204
+    assert me.get("/api/me/wishlist").json()[0]["price"] is None
+    for size in ("M", "없는 사이즈"):
+        response = add(me, real, size)
+        assert response.status_code == 409
+        assert "가격 정보가 없어서" in response.json()["detail"]
+    assert me.get("/api/me/cart").json()["groups"] == []
+
+
+def test_담은_뒤에_가격이_없어지면_합계와_주문에서_빠진다(
+    session: Session, shirt: Product
+) -> None:
+    me = member("a@example.com")
+    add(me)
+    add(me, COAT)
+    session.get_one(Product, COAT).price = None
+    session.commit()
+
+    cart = me.get("/api/me/cart").json()
+    assert (str(COAT), "M", 1, "no_price") in lines(cart)
+    assert (cart["count"], cart["total"], cart["list_total"]) == (1, 30_000, 40_000)
+    changed = me.patch(f"/api/me/cart/{COAT}?size=M", json={"quantity": 2})
+    assert changed.status_code == 409

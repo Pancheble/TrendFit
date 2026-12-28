@@ -40,7 +40,7 @@ class IngredientOut(BaseModel):
     may_contain: bool
 
 
-class SourceOut(BaseModel):
+class IngredientSourceOut(BaseModel):
     label: str
     sample: bool  # 지어낸 전성분이다
     url: str | None
@@ -53,7 +53,7 @@ class Recommended(BaseModel):
     product: ProductOut
     reasons: list[str]
     ingredients: list[IngredientOut]
-    source: SourceOut
+    source: IngredientSourceOut
 
 
 class Recommendation(BaseModel):
@@ -126,7 +126,7 @@ def answer(session: Session, conditions: Conditions, offset: int) -> Recommendat
                     )
                     for row in found.ingredients
                 ],
-                source=SourceOut(
+                source=IngredientSourceOut(
                     label=source.label,
                     sample=found.list.source == SAMPLE,
                     url=found.list.source_url,

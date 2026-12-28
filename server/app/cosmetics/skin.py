@@ -18,7 +18,7 @@
 
 from typing import NamedTuple
 
-from app.cosmetics.conditions import SkinType
+from app.contract import SkinType
 
 
 class Rule(NamedTuple):
