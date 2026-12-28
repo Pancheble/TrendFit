@@ -38,13 +38,39 @@ docker compose up
 
 ### 시연용 계정
 
-A·B 계정(`demo-a@trendfit.example`, `demo-b@trendfit.example`)은 띄운 상태에서 만든다. 비밀번호를 물어본다(8자 이상). 환경 변수 `DEMO_A_PASSWORD`, `DEMO_B_PASSWORD`를 `exec -e`로 넘겨도 된다. 비밀번호는 레포에 적지 않는다.
+A·B 계정(`demo-a@trendfit.example`, `demo-b@trendfit.example`)과 발표에서 쓸 상태는 띄운 상태에서 명령 하나로 만든다. 비밀번호를 물어본다(8자 이상). 환경 변수 `DEMO_A_PASSWORD`, `DEMO_B_PASSWORD`를 `exec -e`로 넘겨도 된다. 비밀번호는 레포에 적지 않는다.
 
 ```bash
 docker compose exec server uv run python -m app.demo_accounts
 ```
 
+두 사람은 같은 가죽 재킷 코디를 저장했다. A는 재킷을 남기고 하의를 바꿔 봤고, B는 립을 세 번 바꿨다. 명령은 이 행동만 넣고 랭킹·취향·홈 배치를 돌리므로 홈은 진짜 배치가 만든다. 새 DB에서 이것만 돌려도 A와 B의 홈이 다르고 위쪽 인기 상품이 채워진다.
+
+시연이나 연습이 끝나면 처음 상태로 되돌린다. 비밀번호는 그대로이고 로그인은 풀린다.
+
+```bash
+docker compose exec server uv run python -m app.demo_accounts reset
+```
+
+A·B의 행동, 찜, 저장한 코디, 입어 보기, 장바구니, 주문, 사진, 치수를 지우고 처음 행동을 다시 넣는다. 주문이 잡은 재고는 돌려놓는다(테스트 결제라 결제대행사의 결제는 취소하지 않는다). 다른 회원, 상품, 주문은 건드리지 않는다.
+
 배포에서는 HTTPS를 쓰고 `COOKIE_SECURE`를 넣지 않는다.
+
+### 브라우저 시험
+
+시연 흐름(로그인 → 말로 찾기 → 입어 보기 → 찜·결제 → 배치 → 달라진 홈)을 진짜 브라우저로 돌린다. Docker와 Node 24가 필요하고 `web/`에서 돌린다. 처음 한 번 브라우저를 받는다.
+
+```bash
+cd web && npm ci && npx playwright install chromium
+```
+
+```bash
+cd web && npm run e2e
+```
+
+- `compose.yaml`에 `web/e2e/compose.yaml`을 덧씌워 `trendfit-e2e`라는 다른 프로젝트로 띄우고, 끝나면 컨테이너와 볼륨까지 지운다. 개발용 `trendfit`은 건드리지 않는다. 포트는 5273, 8273, 5473이고 `WEB_PORT`, `SERVER_PORT`, `DB_PORT`로 바꾼다.
+- 검색 해석과 입어 보기 그림은 지금의 예시를 그대로 쓰고, 결제만 가짜다. 가짜 결제는 시험용 서버(`server/tests/e2e_server.py`)를 띄울 때만 켜지고, 결제창은 시험이 브라우저에서 바꿔 끼운다. 외부로 나가는 요청이 있으면 실패한다.
+- 실패하면 `web/test-results/`에 화면 녹화, trace, 컨테이너 로그가 남는다. CI에서는 `e2e-results` 파일로 받는다.
 
 ### 랭킹
 
