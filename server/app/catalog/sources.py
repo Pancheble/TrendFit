@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from app.catalog.models import AboItem, ItemData, ObfItem
+from app.catalog.photos import OBF_BUCKET
 from app.contract import Category, ColorName, Material
 
 # 공급처 이름. DB와 폴더 이름에도 쓴다
@@ -210,7 +211,6 @@ ABO_URL = "https://amazon-berkeley-objects.s3.amazonaws.com"
 
 # --- Open Beauty Facts
 
-OBF_PHOTOS = "https://openfoodfacts-images.s3.eu-west-3.amazonaws.com/data"
 # 브랜드 칸에 함께 적힌 회사 이름
 COMPANIES = {
     "unilever",
@@ -378,7 +378,7 @@ def obf_item(row: dict[str, Any]) -> Found:
             ingredients=str(row["ingredients_text"]).replace("\0", "").strip(),
             photo=number and f"{OBF}/{code}-{number}.jpg",
             photo_url=number
-            and f"{OBF_PHOTOS}/{full[:3]}/{full[3:6]}/{full[6:9]}/{full[9:]}"
+            and f"{OBF_BUCKET}{full[:3]}/{full[3:6]}/{full[6:9]}/{full[9:]}"
             f"/{number}.400.jpg",
         ),
         None,
