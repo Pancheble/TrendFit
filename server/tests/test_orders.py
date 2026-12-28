@@ -5,14 +5,14 @@ import threading
 from base64 import b64decode
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from test_cart import add, member
 from test_products import product
@@ -141,7 +141,7 @@ def confirm(me: TestClient, payment: dict[str, Any], sent: dict[str, Any]) -> An
 
 def later(session: Session) -> None:
     """시간이 한참 지난 것으로 하고 정리 작업을 돌린다."""
-    past = datetime.now(UTC) - timedelta(hours=1)
+    past = func.now() - timedelta(hours=1)  # 서버가 견주는 DB의 시계다
     session.execute(update(Payment).values(expires_at=past, asked_at=past))
     session.execute(update(Order).values(asked_at=past))
     session.commit()
@@ -309,7 +309,7 @@ def test_정리_작업이_돌기_전이라도_늦은_결제는_승인하지_않�
     me = member("a@example.com")
     add(me, COAT)
     payment = start(me).json()
-    shop.execute(update(Payment).values(expires_at=datetime.now(UTC)))
+    shop.execute(update(Payment).values(expires_at=func.now()))
     shop.commit()
 
     assert confirm(me, payment, bank.pay(payment)).status_code == 409
@@ -439,7 +439,7 @@ def test_화면이_다시_물으면_정리_작업을_기다리지_않는다(
     sent = bank.pay(payment)
     bank.trouble = ["lost answer"]
     confirm(me, payment, sent)
-    past = datetime.now(UTC) - timedelta(minutes=1)
+    past = func.now() - timedelta(minutes=1)
     shop.execute(update(Payment).values(asked_at=past))
     shop.commit()
 

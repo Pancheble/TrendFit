@@ -1,13 +1,13 @@
 """입어 보기. 작업을 넣고 워커를 돌린 뒤 API로 결과를 본다."""
 
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from test_cart import lines, member
 from test_products import product
@@ -370,7 +370,7 @@ def test_워커가_죽은_작업은_시간이_지나면_남은_횟수만큼_다�
             .values(
                 status="running",
                 attempts=attempts,
-                lease_until=datetime.now(UTC) + until,
+                lease_until=func.now() + until,
             )
         )
         session.commit()
