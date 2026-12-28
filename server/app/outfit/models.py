@@ -4,6 +4,7 @@ from uuid import UUID
 from sqlalchemy import DateTime, ForeignKey, Index, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+import app.shop.models  # noqa: F401  users 표를 알아야 app.seed가 혼자서도 코디를 넣는다
 from app.catalog.models import Product
 from app.db import Base
 
