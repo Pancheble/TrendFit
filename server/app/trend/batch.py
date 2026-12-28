@@ -9,7 +9,7 @@ import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import delete
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -17,7 +17,7 @@ from app.db import get_engine
 from app.trend import datalab
 from app.trend.judge import judge
 from app.trend.keywords import Keyword, load
-from app.trend.models import DatalabCalls, Trend
+from app.trend.models import DatalabCalls, Trend, TrendType
 
 logger = logging.getLogger(__name__)
 
@@ -82,8 +82,20 @@ def run(session: Session, keywords: Sequence[Keyword]) -> int:
     return judged
 
 
+def summary(session: Session, candidates: int, judged: int) -> str:
+    """후보가 몇 개까지 걸러졌는지. 올라간 수에는 지난 판정이 남은 것도 든다."""
+    shown = session.scalar(
+        select(func.count()).select_from(Trend).where(Trend.type != TrendType.NONE)
+    )
+    return (
+        f"트렌드 판정: 후보 {candidates}개 → 이번에 검색량으로 판정 {judged}개"
+        f" → 트렌드에 올라간 키워드 {shown}개"
+    )
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     with Session(get_engine()) as session:
         listed = load()
-        print(f"트렌드 판정: 키워드 {len(listed)}개 중 {run(session, listed)}개")
+        judged = run(session, listed)
+        print(summary(session, len(listed), judged))
