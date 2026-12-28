@@ -62,7 +62,7 @@ class Reason(EvidenceOut):
 
 class Pick(BaseModel):
     product: ProductOut
-    reasons: list[Reason]  # 순위를 많이 올린 것부터. 없으면 인기 덕분에 나왔다
+    reasons: list[Reason]  # LLM이나 점수가 고른 순서. 없으면 인기 덕분에 나왔다
 
 
 class HomeTab(BaseModel):

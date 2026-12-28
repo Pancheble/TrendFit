@@ -1,10 +1,13 @@
 """개인화 홈과 기억한 취향. 행동을 쌓고, 배치를 돌리고, API로 홈과 기억을 본다."""
 
+import json
 import subprocess
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from threading import Event
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -12,17 +15,19 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
-from test_measurements import member
+from test_measurements import agree, member
 from test_preference import attributes, change
 from test_products import product
 from test_ranking import people
 
 from app.catalog.models import Product, ProductSize
+from app.db import get_engine
 from app.outfit.models import Outfit, OutfitSave
-from app.reco import home, ranking
+from app.reco import home, llm, ranking
 from app.reco.log import Slot, record, record_purchase
-from app.reco.models import Action, ActionKind, Home
+from app.reco.models import Action, ActionKind, Home, HomeOrder
 from app.shop.models import User
+from experiments import llm_order
 
 BLACK, NAVY, TWIN, KHAKI, COAT, ROSE, PINK, RED, CREAM, GONE = (
     UUID(int=n) for n in range(201, 211)
@@ -590,3 +595,411 @@ def test_명령_하나가_취향과_홈을_차례로_만든다(
     assert done.returncode == 0, done.stderr
     assert "취향 갱신" in done.stdout and "홈 갱신" in done.stdout
     assert tab(a[0])["personal"]
+
+
+# 아래는 LLM이 순서와 이유를 정하는 부분이다. 진짜 모델 자리(llm.ask)만 바꿔 끼운다
+Given = dict[str, Any]
+Say = Callable[[Given], Any]
+
+
+@pytest.fixture
+def llm_says(monkeypatch: pytest.MonkeyPatch) -> Callable[[Say], list[Given]]:
+    """받은 것을 보고 답하는 LLM으로 바꾼다. 물어본 내용이 돌려준 목록에 쌓인다.
+
+    답이 글이 아니면 순서로 보고 JSON으로 만든다.
+    """
+
+    def use(say: Say) -> list[Given]:
+        asked: list[Given] = []
+
+        def ask(instructions: str, data: str, meter: llm.Meter) -> llm.Reply:
+            given = json.loads(data)
+            asked.append(given)
+            meter.input_tokens, meter.output_tokens = 900, 120
+            meter.cost_usd = Decimal("0.0012")
+            said = say(given)
+            text = said if isinstance(said, str) else json.dumps({"order": said})
+            return llm.Reply(text, sample=False)
+
+        monkeypatch.setattr(llm, "ask", ask)
+        return asked
+
+    return use
+
+
+def color(candidate: Given) -> str:
+    found: str = candidate["attributes"]["color"][0]
+    return found
+
+
+def khaki_first(given: Given) -> list[Given]:
+    """점수와 다른 순서. 카키, 검정, 남색이고 근거는 고르지 않는다."""
+    order = ["khaki", "black", "navy", "red", "pink"]
+    ranked = sorted(given["candidates"], key=lambda c: order.index(color(c)))
+    return [{"candidate": c["number"]} for c in ranked]
+
+
+def orders(session: Session, user: UUID, name: str = "clothes") -> list[HomeOrder]:
+    session.rollback()  # 다른 연결이 쓴 것을 본다
+    return list(
+        session.scalars(
+            select(HomeOrder)
+            .where(HomeOrder.user_id == user, HomeOrder.tab == name)
+            .order_by(HomeOrder.id)
+        )
+    )
+
+
+def test_LLM이_정한_순서로_나오고_점수_순서와_시간과_비용이_남는다(
+    session: Session, a: tuple[TestClient, UUID], llm_says: Callable[[Say], list[Given]]
+) -> None:
+    record(session, a[1], WISH, NAVY)
+    batch(session)
+    by_score = names(tab(a[0])["items"])
+    llm_says(khaki_first)
+    record(session, a[1], WISH, NAVY)
+    batch(session)
+
+    by_llm = names(tab(a[0])["items"])
+    assert by_llm[0] == "카키 바지" != by_score[0]
+    assert set(by_llm) == set(by_score)
+
+    said = {str(p.id): p.name for p in session.scalars(select(Product))}
+    before, after = orders(session, a[1])
+    # 예시의 답은 기록만 하고 화면에는 점수 순서를 쓴다
+    assert (before.model, before.shown, before.cost_usd) == (
+        "sample-1",
+        False,
+        Decimal(0),
+    )
+    assert before.llm_order is not None
+    assert after.shown and after.error is None and after.llm_order is not None
+    assert [said[i] for i in after.score_order] == by_score
+    assert [said[i] for i in after.llm_order] == by_llm
+    assert (after.input_tokens, after.output_tokens) == (900, 120)
+    assert after.cost_usd == Decimal("0.0012")
+    assert after.duration_ms >= 0
+
+
+def test_후보에_없거나_빠지거나_겹친_답이_와도_후보만_한_번씩_나온다(
+    session: Session, a: tuple[TestClient, UUID], llm_says: Callable[[Say], list[Given]]
+) -> None:
+    record(session, a[1], WISH, NAVY)
+    batch(session)
+    by_score = names(tab(a[0])["items"])
+
+    def say(given: Given) -> list[Given]:
+        found = {color(c): c["number"] for c in given["candidates"]}
+        last = found.get("khaki") or found["red"]
+        numbers = [999, 0, -1, last, last, len(given["candidates"]) + 1]
+        return [{"candidate": n, "evidence": [1, 999, 0, -1]} for n in numbers]
+
+    llm_says(say)
+    record(session, a[1], WISH, NAVY)
+    batch(session)
+
+    # 답에 있던 카키 바지가 앞에 오고, 빠진 상품은 점수 순서로 채운다
+    rest = [name for name in by_score if name != "카키 바지"]
+    assert names(tab(a[0])["items"]) == ["카키 바지", *rest]
+    assert "품절 바지" not in rest
+    assert orders(session, a[1])[-1].shown
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "",
+        "\x00",
+        "남색 바지를 추천해요",
+        "null",
+        "[1, 2]",
+        '{"order": [{"candidate": 1}',
+        '{"order": []}',
+        '{"order": [{"candidate": 999}]}',
+        '{"order": [{"candidate": "남색 바지"}]}',
+        '{"order": [{"candidate": 1, "evidence": "찜"}]}',
+    ],
+)
+def test_답의_형식이_틀리면_점수_순서가_나온다(
+    session: Session,
+    a: tuple[TestClient, UUID],
+    llm_says: Callable[[Say], list[Given]],
+    answer: str,
+) -> None:
+    now = datetime.now(UTC)
+    record(session, a[1], WISH, NAVY)
+    batch(session, now)
+    by_score = tab(a[0])
+
+    llm_says(lambda given: answer)
+    record(session, a[1], WISH, NAVY)
+    batch(session, now)
+
+    assert tab(a[0]) == by_score
+    run = orders(session, a[1])[-1]
+    assert run.error and run.llm_order is None and not run.shown
+    assert run.cost_usd == Decimal("0.0012")  # 실패해도 쓴 돈은 남는다
+
+
+def test_늦거나_실패하면_점수_순서가_나오고_다른_사람은_그대로_만든다(
+    session: Session,
+    a: tuple[TestClient, UUID],
+    b: tuple[TestClient, UUID],
+    llm_says: Callable[[Say], list[Given]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = datetime.now(UTC)
+    late, broken = a, b
+    fine = join(session, "c")
+    for person, liked in (late, NAVY), (broken, COAT), (fine, KHAKI):
+        record(session, person[1], WISH, liked)
+    batch(session, now)
+    by_score = [tab(person[0]) for person in (late, broken)]
+    release = Event()
+
+    def say(given: Given) -> list[Given]:
+        liked = {c for e in given["evidence"] for c in e["chosen"]["color"]}
+        slots = {e["slot"] for e in given["evidence"]}
+        if slots == {"outer"}:
+            raise ConnectionError("연결이 끊김")
+        if liked == {"navy"}:
+            release.wait(20)
+        return khaki_first(given)
+
+    llm_says(say)
+    monkeypatch.setattr(llm, "TIMEOUT", 0.3)
+    for person, liked in (late, NAVY), (broken, COAT), (fine, KHAKI):
+        record(session, person[1], WISH, liked)
+    batch(session, now)
+    release.set()
+
+    assert [tab(person[0]) for person in (late, broken)] == by_score
+    assert "TimeoutError" in (orders(session, late[1])[-1].error or "")
+    assert "ConnectionError" in (orders(session, broken[1])[-1].error or "")
+    assert orders(session, fine[1])[-1].shown
+    assert names(tab(fine[0])["items"])[:2] == ["카키 바지", "검은 바지"]
+
+
+def test_이유는_그_상품의_점수를_올린_행동에서만_고른다(
+    session: Session, a: tuple[TestClient, UUID], llm_says: Callable[[Say], list[Given]]
+) -> None:
+    record(session, a[1], ActionKind.CART_ADD, COAT, size="F", quantity=1)
+    record(session, a[1], WISH, NAVY)
+    record(session, a[1], VIEW, TWIN)
+
+    def say(given: Given) -> list[Given]:
+        number = {e["action"]: e["number"] for e in given["evidence"]}
+        # 남색 바지에는 약한 조회를 고르고, 나머지에는 코트를 담은 것을 댄다
+        return [
+            {
+                "candidate": c["number"],
+                "evidence": [number["view"], number["view"]]
+                if c["slot"] == "bottom" and color(c) == "navy"
+                else [number["cart_add"]],
+                "reason": "연예인이 입었어요",
+            }
+            for c in given["candidates"]
+            if c["slot"] == "outer" or color(c) != "black"
+        ]
+
+    llm_says(say)
+    batch(session)
+
+    clothes = tab(a[0])
+    assert orders(session, a[1])[-1].shown
+    # 점수대로면 찜이 먼저지만 LLM이 고른 조회만 나온다. 두 번 골라도 하나다
+    assert [r["kind"] for r in reasons(clothes, "남색 바지 2")] == ["view"]
+    assert reasons(clothes, "남색 바지 2")[0]["attributes"] == ["color", "fit"]
+    assert reasons(clothes, "카키 바지") == reasons(clothes, "검은 바지") == []
+    assert [r["after"] for r in reasons(clothes, "남색 코트")] == ["남색 코트"]
+    assert "연예인" not in a[0].get("/api/home").text
+
+
+def test_이유를_고르지_않으면_점수를_가장_많이_올린_행동이다(
+    session: Session, a: tuple[TestClient, UUID], llm_says: Callable[[Say], list[Given]]
+) -> None:
+    record(session, a[1], WISH, NAVY)
+    llm_says(khaki_first)
+    batch(session)
+
+    assert orders(session, a[1])[-1].shown
+    assert [r["kind"] for r in reasons(tab(a[0]), "남색 바지 2")] == ["wish"]
+
+
+def test_이름과_이메일과_치수와_회원_ID를_LLM에_보내지_않는다(
+    session: Session, a: tuple[TestClient, UUID], llm_says: Callable[[Say], list[Given]]
+) -> None:
+    agree(a[0])
+    sizes = {"chest": 96.4, "waist": 78.6}
+    assert a[0].put("/api/me/measurements", json=sizes).status_code == 200
+    change(session, a[1], BLACK, NAVY)
+    record(session, a[1], WISH, ROSE)
+    buy(session, a[1], KHAKI)
+    asked = llm_says(khaki_first)
+    batch(session)
+
+    assert len(asked) >= 2
+    # 보내는 칸을 모두 적어 둔다. 새로 더하면 이 시험이 먼저 떨어진다
+    for given in asked:
+        assert set(given) == {"evidence", "candidates"}
+        for clue in given["evidence"]:
+            assert set(clue) == {
+                "number",
+                "action",
+                "slot",
+                "strength",
+                "chosen",
+                "dropped",
+            }
+        for candidate in given["candidates"]:
+            assert set(candidate) == {
+                "number",
+                "slot",
+                "attributes",
+                "popular",
+                "like_owned",
+            }
+    sent = json.dumps(asked, ensure_ascii=False)
+    private = ["a@example.com", "@", str(a[1]), "96.4", "78.6", "바지", str(NAVY)]
+    assert [word for word in private if word in sent] == []
+
+
+def test_후보를_섞어_넣고_흔들리는_정도를_잰다(
+    session: Session, llm_says: Callable[[Say], list[Given]]
+) -> None:
+    for table in (Action, Product, User):
+        session.execute(delete(table))
+    given = llm_order.shortlists(session, 2)
+
+    # 받은 순서를 그대로 답하는 LLM은 섞는 만큼 흔들린다
+    asked = llm_says(lambda g: [{"candidate": c["number"]} for c in g["candidates"]])
+    fixed = llm_order.measure(given, shuffle=False, repeats=3)
+    mixed = llm_order.measure(given, shuffle=True, repeats=3)
+    assert len(asked) == 2 * 3 * len(given)
+    assert (set(fixed.top), set(fixed.pairs)) == ({1.0}, {1.0})
+    assert max(mixed.pairs) < 0.8 and min(mixed.top) < 1
+    assert mixed.cost_usd == Decimal("0.0012") * mixed.asked
+
+    # 넣은 순서를 보지 않는 LLM은 섞어도 그대로다
+    llm_says(
+        lambda g: [
+            {"candidate": c["number"]}
+            for c in sorted(
+                g["candidates"], key=lambda c: json.dumps({**c, "number": 0})
+            )
+        ]
+    )
+    steady = llm_order.measure(given, shuffle=True, repeats=3)
+    assert min(steady.pairs) > 0.95  # 속성이 모두 같은 상품끼리만 바뀐다
+
+    llm_says(lambda g: "")
+    broken = llm_order.measure(given, shuffle=True, repeats=2)
+    assert broken.failed == broken.asked and broken.pairs == []
+
+
+def test_배치도_매번_섞어_넣는다(
+    session: Session, a: tuple[TestClient, UUID], llm_says: Callable[[Say], list[Given]]
+) -> None:
+    asked = llm_says(khaki_first)
+    for _ in range(12):
+        record(session, a[1], WISH, NAVY)
+        batch(session)
+
+    mine = [g for g in asked if any(e["action"] == "wish" for e in g["evidence"])]
+    shown = {tuple(map(color, given["candidates"])) for given in mine}
+    assert len(mine) == 12 and len(shown) > 1
+
+
+def test_산_것과_찜한_것과_지운_근거는_LLM에도_가지_않는다(
+    session: Session, a: tuple[TestClient, UUID], llm_says: Callable[[Say], list[Given]]
+) -> None:
+    asked = llm_says(khaki_first)
+    change(session, a[1], BLACK, TWIN)
+    wish(a[0], NAVY)
+    buy(session, a[1], KHAKI)
+    batch(session)
+
+    def mine() -> Given:
+        """남색 바지 2를 고른 사람은 a뿐이다."""
+        return next(
+            g for g in reversed(asked) if "swap" in {e["action"] for e in g["evidence"]}
+        )
+
+    assert {"navy", "black"} == {color(c) for c in mine()["candidates"]}
+    assert len(mine()["candidates"]) == 3  # 검은 바지, 남색 바지 2, 남색 코트
+    assert names(tab(a[0])["items"])[0] == "검은 바지"  # LLM의 순서다
+    assert not {"남색 바지", "카키 바지"} & set(names(tab(a[0])["items"]))
+    assert {e["action"] for e in mine()["evidence"]} == {"swap", "wish", "purchase"}
+
+    assert a[0].delete(f"/api/me/memory/product:{NAVY}").status_code == 204
+    batch(session)
+    assert {e["action"] for e in mine()["evidence"]} == {"swap", "purchase"}
+    sources = [r["source"] for i in tab(a[0])["items"] for r in i["reasons"]]
+    assert sources and f"product:{NAVY}" not in sources
+
+
+def test_묻는_동안_근거를_지울_수_있고_그_답은_쓰지_않는다(
+    session: Session, a: tuple[TestClient, UUID], llm_says: Callable[[Say], list[Given]]
+) -> None:
+    now = datetime.now(UTC) + timedelta(hours=1)
+    batch(session, now)  # 팬들의 홈을 먼저 만들어 둔다
+    codes = []
+
+    def say(given: Given) -> list[Given]:
+        # 배치가 표를 잠근 채 묻는다면 이 요청이 끝나지 않아 시간을 넘긴다
+        response = a[0].delete(f"/api/me/memory/product:{NAVY}")
+        codes.append(response.status_code)
+        return khaki_first(given)
+
+    llm_says(say)
+    record(session, a[1], WISH, NAVY)
+    record(session, a[1], WISH, COAT)
+    batch(session, now)
+
+    assert codes == [204]
+    [run] = orders(session, a[1])
+    assert run.error is None and not run.shown
+    assert names(tab(a[0])["items"])[0] != "카키 바지"
+    assert batch(session, now) == 1  # 지운 것은 다음 배치가 반영한다
+
+
+def test_묻는_동안_상품이_지워지거나_탈퇴해도_배치는_끝난다(
+    session: Session,
+    a: tuple[TestClient, UUID],
+    b: tuple[TestClient, UUID],
+    llm_says: Callable[[Say], list[Given]],
+) -> None:
+    now = datetime.now(UTC) + timedelta(hours=1)
+    batch(session, now)
+
+    def say(given: Given) -> list[Given]:
+        gone = (
+            delete(User).where(User.id == b[1])
+            if given["evidence"][0]["slot"] == "outer"
+            else delete(Product).where(Product.id == TWIN)
+        )
+        with Session(get_engine()) as other:
+            other.execute(gone)
+            other.commit()
+        return khaki_first(given)
+
+    llm_says(say)
+    record(session, a[1], WISH, NAVY)
+    record(session, b[1], WISH, COAT)
+    batch(session, now)
+
+    assert bottoms(tab(a[0])) == ["카키 바지", "검은 바지", "남색 바지"]
+    assert orders(session, a[1])[0].shown
+    assert orders(session, b[1]) == []
+
+
+def test_그_탭에서_한_행동이_없으면_묻지_않는다(
+    session: Session, a: tuple[TestClient, UUID], llm_says: Callable[[Say], list[Given]]
+) -> None:
+    llm_says(khaki_first)
+    record(session, a[1], WISH, NAVY)
+    batch(session)
+
+    assert len(orders(session, a[1])) == 1
+    assert orders(session, a[1], "makeup") == []
+    assert names(tab(a[0], "makeup")["items"])[0] == "빨간 립"
