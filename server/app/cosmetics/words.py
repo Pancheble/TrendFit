@@ -5,7 +5,10 @@
 등록된 전성분에서 찾지 못했다고만 한다. 문장은 여기서만 만들고 `forbidden`으로 시험한다.
 
 `forbidden`은 식약처 「화장품 표시·광고 관리 지침」(2026-11-30)의 예를 옮긴 것이다. 걸리지
-않았다고 써도 된다는 뜻은 아니다. LLM이 쓴 문장(#66, #69)은 내보내기 전에 꼭 거른다.
+않았다고 써도 된다는 뜻은 아니다. LLM이 쓴 문장(#66)은 내보내기 전에 꼭 거른다.
+
+논문은 papers.py의 것만 보여 준다. 그 문장도 `forbidden`으로 시험하고, 논문 제목만 원문
+그대로 둔다.
 """
 
 import re
@@ -13,6 +16,7 @@ from collections.abc import Sequence
 
 from app.contract import SkinType
 from app.cosmetics.names import Term, shown
+from app.cosmetics.papers import Outcome
 
 SKIN_NAMES = {
     SkinType.DRY: "건성",
@@ -20,6 +24,17 @@ SKIN_NAMES = {
     SkinType.COMBINATION: "복합성",
     SkinType.SENSITIVE: "민감성",
 }
+
+
+OUTCOMES = {
+    Outcome.NONE: "차이를 찾지 못했어요",
+    Outcome.MIXED: "결과가 엇갈렸어요",
+    Outcome.DIFFERENCE: "차이가 있었어요",
+    Outcome.RATE: "반응한 비율을 셌어요",
+}
+OTHER_PRODUCT = (
+    "이 상품으로 한 연구가 아니에요. 연구에 쓴 농도나 제형은 이 상품과 다를 수 있어요."
+)
 
 
 def with_particle(word: str, after_consonant: str, after_vowel: str) -> str:
@@ -46,6 +61,16 @@ def ordered(skin_type: SkinType, terms: Sequence[Term], place: str) -> str:
     names = ", ".join(term.name for term in terms)
     skin = with_particle(SKIN_NAMES[skin_type], "을", "를")
     return f"{skin} 골라 {place}에 뒀어요: {names}"
+
+
+def no_research(term: Term) -> str:
+    return f"확인해 둔 논문 가운데 {term.name} 연구가 없어요"
+
+
+def other_ingredient(tested: Sequence[str], listed: Sequence[str]) -> str:
+    """같은 묶음이지만 연구에 쓴 성분과 상품에 든 성분이 다를 때."""
+    used, has = (", ".join(map(shown, names)) for names in (tested, listed))
+    return f"연구에 쓴 성분: {used}. 이 상품에 적힌 성분: {has}"
 
 
 # 빈칸은 띄어 써도, 붙여 써도 걸린다. 빈칸이 없는 말은 붙여 쓴 것만 걸려서, "조건 선택"의

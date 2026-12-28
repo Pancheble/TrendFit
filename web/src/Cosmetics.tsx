@@ -13,6 +13,7 @@ const kinds = ["skincare", "lip", "haircare"] as const;
 const skinTypes = Object.keys(
   skinTypeLabels,
 ) as (keyof typeof skinTypeLabels)[];
+const unstated = "초록에 없음";
 const note = "text-sm break-keep text-neutral-600";
 
 /** 바뀐 조건을 보내거나, 같은 조건의 다음 상품을 부른다 */
@@ -333,6 +334,9 @@ function Results({ data }: { data: Recommendation }) {
                 ))}
               </ul>
             )}
+            {item.research.map((research) => (
+              <Research key={research.name} research={research} />
+            ))}
             <details className="text-[13px] text-neutral-600">
               <summary className="cursor-pointer py-3 font-semibold">
                 전성분 {item.ingredients.length}가지
@@ -379,5 +383,61 @@ function Results({ data }: { data: Recommendation }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+type Research = Recommendation["items"][number]["research"][number];
+
+/** 추천 이유에 나온 성분의 연구. 차이가 없었던 연구가 있으면 접어 둔 채로도 보인다 */
+function Research({ research }: { research: Research }) {
+  const { name, note, studies } = research;
+  if (!studies.length) {
+    return <p className="text-[13px] break-keep text-neutral-600">{note}</p>;
+  }
+  const none = studies.filter((s) => s.outcome === "none").length;
+  const mixed = studies.filter((s) => s.outcome === "mixed").length;
+  const against = [
+    none > 0 && `차이를 찾지 못한 연구 ${none}편`,
+    mixed > 0 && `결과가 엇갈린 연구 ${mixed}편`,
+  ].filter(Boolean);
+  return (
+    <details className="text-[13px] text-neutral-600">
+      <summary className="cursor-pointer py-3 font-semibold break-keep">
+        {name} 연구 {studies.length}편
+        {against.length > 0 && ` · ${against.join(", ")}`}
+      </summary>
+      <p className="rounded-lg bg-neutral-100 px-3 py-2 break-keep">{note}</p>
+      <ul
+        aria-label={`${name} 연구`}
+        className="mt-3 flex flex-col gap-4 leading-relaxed"
+      >
+        {studies.map((study) => (
+          <li key={study.url} className="flex flex-col gap-1 break-keep">
+            <b className="text-neutral-900">{study.outcome_name}</b>
+            <a
+              href={study.url}
+              target="_blank"
+              rel="noopener"
+              lang="en"
+              className="break-words underline"
+            >
+              {study.title}
+            </a>
+            <span>
+              {study.authors}, {study.journal} {study.year}
+            </span>
+            <p className="text-neutral-900">{study.finding}</p>
+            <p>
+              농도: {study.amount ?? unstated} · 제형: {study.form ?? unstated}{" "}
+              · 대상: {study.who}({study.people ?? "사람 수는 초록에 없음"}) ·
+              견준 것: {study.control ?? unstated}
+            </p>
+            {study.cautions.map((caution) => (
+              <p key={caution}>{caution}</p>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
