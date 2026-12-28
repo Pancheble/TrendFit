@@ -6,7 +6,16 @@ from sqlalchemy.orm import Session
 from app.catalog.models import Product, Seller
 from app.reco.models import Action
 from app.shop.models import User
-from experiments.virtual_users import FIXES, KINDS, METHODS, SETTINGS, simulate
+from experiments.virtual_users import (
+    FIXES,
+    KINDS,
+    KNOWN_FIXES,
+    METHODS,
+    NEW,
+    NOW,
+    SETTINGS,
+    simulate,
+)
 
 
 def test_작게_돌리면_모든_방법이_나오고_두_번_돌려도_같다(session: Session) -> None:
@@ -28,3 +37,22 @@ def test_작게_돌리면_모든_방법이_나오고_두_번_돌려도_같다(se
     for by_kind in once.values():
         assert set(by_kind) == set(KINDS)
         assert all(0 <= rate <= 1 for rates in by_kind.values() for rate in rates)
+
+
+def test_기록_없는_상품을_섞어도_행동이_없으면_인기순과_같다(session: Session) -> None:
+    fixes = [NOW, *KNOWN_FIXES]
+    hits = simulate(
+        session,
+        1,
+        {"ours": SETTINGS["ours"]},
+        baselines=False,
+        fixes=fixes,
+        people=1,
+        checkpoints=(0, 5),
+        cold=20,
+    )
+
+    for kind in KINDS:
+        for what in ("", NEW):
+            baseline = hits["popular" + what][kind][0]
+            assert all(hits[f"ours+{f}{what}"][kind][0] == baseline for f in fixes)
