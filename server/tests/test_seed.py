@@ -1,5 +1,7 @@
 """가상 입점사 상품 등록: 넣은 뒤 DB와 API로 확인한다."""
 
+import subprocess
+import sys
 from collections import Counter
 
 import pytest
@@ -12,6 +14,7 @@ from app.catalog.virtual import build
 from app.contract import Category, ProductKind
 from app.cosmetics.models import IngredientList, ProductIngredient
 from app.cosmetics.sources import SAMPLE
+from app.outfit.seed import OUTFITS
 from app.seed import seed
 
 CLOTHES = {Category.OUTER, Category.TOP, Category.BOTTOM}
@@ -113,3 +116,18 @@ def test_화장품에는_견본이라고_적은_전성분이_들어간다(sessio
         .distinct()
     ).all()
     assert unknown == ["견본전용추출물"]
+
+
+def test_상품을_넣는_명령이_혼자_돌아도_코디까지_들어간다(
+    session: Session, client: TestClient
+) -> None:
+    # 앱을 불러오지 않은 새 프로세스라야 빠진 import가 드러난다
+    done = subprocess.run(
+        [sys.executable, "-m", "app.seed"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert [o["name"] for o in client.get("/api/outfits").json()] == list(OUTFITS)

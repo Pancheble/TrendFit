@@ -116,6 +116,31 @@ function useOutfits() {
   });
 }
 
+/** 코디 하나. 말로 고쳐 저장한 코디는 목록에 없어 따로 받는다 */
+export function useOutfit(id: string) {
+  const outfits = useOutfits();
+  const shared = outfits.data?.find((o) => o.id === id);
+  const mine = useQuery({
+    queryKey: ["outfits", id],
+    enabled: outfits.isSuccess && !shared,
+    queryFn: async () => {
+      const { data, response } = await api.GET("/api/outfits/{outfit_id}", {
+        params: { path: { outfit_id: id } },
+      });
+      if (!data && response.status !== 404)
+        throw new Error("코디를 불러오지 못했어요");
+      return data ?? null;
+    },
+  });
+  return {
+    outfits,
+    outfit: shared ?? mine.data,
+    isPending:
+      outfits.isPending || (outfits.isSuccess && !shared && mine.isPending),
+    isError: outfits.isError || mine.isError,
+  };
+}
+
 export function OutfitList() {
   const outfits = useOutfits();
   return (
@@ -150,17 +175,16 @@ export function SavedOutfits() {
 
 export function OutfitDetail() {
   const { id = "" } = useParams();
-  const outfits = useOutfits();
-  const outfit = outfits.data?.find((o) => o.id === id);
+  const { outfits, outfit, isPending, isError } = useOutfit(id);
   const others = outfits.data?.filter((o) => o.id !== id) ?? [];
   return (
     <main className="mx-auto flex max-w-[1080px] flex-col gap-6 px-4 py-5 md:py-8">
       <Link to="/outfits" className="self-start py-2 text-[15px] font-bold">
         ‹ 목록으로
       </Link>
-      {outfits.isPending && <p role="status">불러오는 중이에요</p>}
-      {outfits.isError && <p role="alert">코디를 불러오지 못했어요.</p>}
-      {outfits.data && !outfit && <p>없는 코디예요.</p>}
+      {isPending && <p role="status">불러오는 중이에요</p>}
+      {isError && <p role="alert">코디를 불러오지 못했어요.</p>}
+      {!isPending && !isError && !outfit && <p>없는 코디예요.</p>}
       {/* 코디가 바뀌면 담기 결과를 버린다 */}
       {outfit && <Look key={outfit.id} outfit={outfit} />}
       {outfit && (
@@ -256,6 +280,12 @@ function Look({ outfit }: { outfit: Outfit }) {
             </li>
           ))}
         </ol>
+        <Link
+          to={`/outfits/${outfit.id}/talk`}
+          className="flex min-h-11 items-center self-start text-sm underline"
+        >
+          말로 고치기
+        </Link>
 
         <AddLook
           cart={cart}
