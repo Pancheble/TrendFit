@@ -38,7 +38,12 @@ function renderAt(url: string, respond: () => Response) {
 }
 
 const list = (items: Product[]) => () =>
-  Response.json({ items, total: items.length, brands: ["테스터랩"] });
+  Response.json({
+    items,
+    total: items.length,
+    real_total: items.filter((p) => p.kind === "real").length,
+    brands: ["테스터랩"],
+  });
 
 // 계약이 바뀌면 이 상품도 타입 검사에서 걸린다
 const lip: Product = {
@@ -60,6 +65,23 @@ const lip: Product = {
   },
   stock: 3,
 };
+
+test("가격 없는 실제 상품은 품절이 아니라 가격 정보 없음이고 수도 따로 센다", async () => {
+  const real: Product = {
+    ...lip,
+    id: "00000000-0000-4000-8000-000000000003",
+    kind: "real",
+    name: "실제 립밤",
+    price: null,
+    list_price: null,
+    stock: 0,
+  };
+  renderAt("/products", list([lip, real]));
+
+  expect(await screen.findByText("가격 정보 없음")).toBeTruthy();
+  expect(screen.queryByText("품절")).toBeNull();
+  expect(screen.getByText("가상 입점사 상품 1개 · 실제 상품 1개")).toBeTruthy();
+});
 
 test("상품의 이름, 가격, 할인율, 남은 수량이 보이고 상세로 간다", async () => {
   renderAt("/products", list([lip]));
@@ -89,7 +111,7 @@ test("주소의 조건으로 부르고, 고른 조건은 주소에 남는다", a
     sale: "false",
     offset: "0",
   });
-  fireEvent.click(screen.getByRole("button", { name: "품절 빼기" }));
+  fireEvent.click(screen.getByRole("button", { name: "살 수 있는 상품만" }));
   expect(at.url).toContain("in_stock=true");
   fireEvent.change(screen.getByRole("combobox"), {
     target: { value: "price_asc" },
@@ -111,7 +133,7 @@ test("맞는 상품이 없으면 필터를 풀 수 있다. 정렬은 남는다",
 
 test("주소의 모르는 값은 버린다", async () => {
   const { requests } = renderAt(
-    "/products?category=hat&sort=x&max_price=abc",
+    "/products?category=sock&sort=x&max_price=abc",
     list([lip]),
   );
   await screen.findByRole("heading", { name: "벨벳 립" });

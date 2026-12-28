@@ -246,3 +246,19 @@ def test_한_번에_담으면_줄마다_행동이_남고_실패하면_남지_않
         for kind, quantity in ((ActionKind.CART_ADD, 1), (ActionKind.CART_CHANGE, 2))
         for product_id in (JACKET, SKIRT, LIP)
     ]
+
+
+def test_가격_없는_상품은_총액에서_빠지고_빼고_담을_수_있다(
+    client: TestClient, session: Session, look: list[Product]
+) -> None:
+    look[1].list_price = look[1].price = None
+    session.commit()
+    outfit = client.get(f"/api/outfits/{OUTFIT}").json()
+    assert (outfit["total"], outfit["available_total"]) == (110_000, 110_000)
+
+    me = member("a@example.com")
+    refused = add(me, ALL)
+    assert refused.status_code == 409
+    assert "살 수 없는 상품" in refused.json()["detail"]
+    cart = add(me, ALL, skip_sold_out=True).json()
+    assert {line[0] for line in lines(cart)} == {str(JACKET), str(LIP)}

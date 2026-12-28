@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/open-data/open-beauty-facts.jsonl": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open Beauty Facts */
+        get: operations["open_beauty_facts_api_open_data_open_beauty_facts_jsonl_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/signup": {
         parameters: {
             query?: never;
@@ -121,8 +138,29 @@ export interface paths {
         /**
          * Delete Measurements
          * @description keep_body면 상품 화면의 치수(cm)만 지운다. 키, 몸무게, 신발은 남긴다.
+         *
+         *     피부 타입은 치수가 아니라서 어느 쪽이든 남긴다. DELETE /me/skin-type이 지운다.
          */
         delete: operations["delete_measurements_api_me_measurements_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/skin-type": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Skin Type */
+        get: operations["get_skin_type_api_me_skin_type_get"];
+        /** Put Skin Type */
+        put: operations["put_skin_type_api_me_skin_type_put"];
+        post?: never;
+        /** Delete Skin Type */
+        delete: operations["delete_skin_type_api_me_skin_type_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -200,6 +238,144 @@ export interface paths {
         head?: never;
         /** Change Line */
         patch: operations["change_line_api_me_cart__product_id__patch"];
+        trace?: never;
+    };
+    "/api/payments/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payment Config */
+        get: operations["payment_config_api_payments_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Payment
+         * @description 장바구니에서 고른 상품의 재고를 잡는다. 결제창은 이 뒤에 연다.
+         */
+        post: operations["start_payment_api_me_payments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/payments/{payment_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Payment
+         * @description 결제창에서 돌아온 뒤 승인한다. 같은 요청을 여러 번 보내도 된다.
+         *
+         *     `confirming`이면 결과를 아직 모르는 것이니 잠시 뒤 같은 요청을 다시 보낸다.
+         */
+        post: operations["confirm_payment_api_me_payments__payment_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/payments/{payment_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release Payment
+         * @description 결제창을 닫거나 실패했을 때 잡아 둔 재고를 바로 돌려놓는다.
+         *
+         *     이미 승인을 요청했거나 끝난 결제, 남의 결제는 건드리지 않는다.
+         */
+        post: operations["release_payment_api_me_payments__payment_id__release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Orders */
+        get: operations["list_orders_api_me_orders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/orders/{order_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Order
+         * @description 판매자 한 곳의 주문을 취소한다. `canceling`이면 결과를 확인하는 중이다.
+         */
+        post: operations["cancel_order_api_me_orders__order_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/owned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Owned
+         * @description 산 상품이 곧 가진 상품이다. 따로 저장하지 않아 주문과 어긋날 수 없다.
+         */
+        get: operations["list_owned_api_me_owned_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/outfits": {
@@ -286,6 +462,61 @@ export interface paths {
         post?: never;
         /** Unsave Outfit */
         delete: operations["unsave_outfit_api_me_outfits__outfit_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Home
+         * @description 품절된 상품도 랭킹처럼 그대로 보인다. 지워진 상품은 저절로 빠진다.
+         */
+        get: operations["get_home_api_home_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Memory */
+        get: operations["get_memory_api_me_memory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/memory/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Restore */
+        put: operations["restore_api_me_memory__source__put"];
+        post?: never;
+        /** Forget */
+        delete: operations["forget_api_me_memory__source__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -690,7 +921,7 @@ export interface components {
             /** Image Url */
             image_url: string | null;
             /** Price */
-            price: number;
+            price: number | null;
             /** Stock */
             stock: number;
             status: components["schemas"]["CartStatus"];
@@ -701,12 +932,12 @@ export interface components {
          * CartStatus
          * @enum {string}
          */
-        CartStatus: "ok" | "sold_out" | "short";
+        CartStatus: "ok" | "sold_out" | "short" | "no_price";
         /**
          * Category
          * @enum {string}
          */
-        Category: "outer" | "top" | "bottom" | "dress" | "shoes" | "bag" | "lip" | "skincare" | "haircare";
+        Category: "outer" | "top" | "bottom" | "dress" | "shoes" | "bag" | "hat" | "lip" | "skincare" | "haircare";
         /** ChangeLine */
         ChangeLine: {
             /** Quantity */
@@ -738,6 +969,13 @@ export interface components {
          * @enum {string}
          */
         ColorName: "black" | "white" | "gray" | "beige" | "brown" | "khaki" | "navy" | "blue" | "green" | "yellow" | "orange" | "red" | "pink" | "purple";
+        /** ConfirmPayment */
+        ConfirmPayment: {
+            /** Payment Key */
+            payment_key: string;
+            /** Amount */
+            amount: number;
+        };
         /**
          * ConsentKind
          * @enum {string}
@@ -788,6 +1026,22 @@ export interface components {
          * @enum {string}
          */
         HairStyle: "long_straight" | "long_wave" | "medium" | "bob";
+        /** HomeOut */
+        HomeOut: {
+            popular: components["schemas"]["Popular"];
+            /** Tabs */
+            tabs: components["schemas"]["HomeTab"][];
+        };
+        /** HomeTab */
+        HomeTab: {
+            tab: components["schemas"]["Tab"];
+            /** Items */
+            items: components["schemas"]["Pick"][];
+            /** Personal */
+            personal: boolean;
+            /** Computed At */
+            computed_at: string | null;
+        };
         /** Image */
         Image: {
             /** Url */
@@ -805,6 +1059,26 @@ export interface components {
          * @enum {string}
          */
         Length: "short" | "regular" | "long";
+        /** LineOut */
+        LineOut: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Size */
+            size: string;
+            /** Quantity */
+            quantity: number;
+            /** Price */
+            price: number;
+            /** Name */
+            name: string;
+            /** Brand */
+            brand: string | null;
+            /** Image Url */
+            image_url: string | null;
+        };
         /** Locks */
         Locks: {
             /** Slots */
@@ -860,6 +1134,16 @@ export interface components {
             rise?: number | null;
         };
         /**
+         * Memory
+         * @description 둘 다 최근 것부터. 지운 것은 없다.
+         */
+        Memory: {
+            /** Remembered */
+            remembered: components["schemas"]["Remembered"][];
+            /** Owned */
+            owned: components["schemas"]["Owned"][];
+        };
+        /**
          * Mood
          * @enum {string}
          */
@@ -880,6 +1164,38 @@ export interface components {
             /** Thigh */
             thigh?: number | null;
         };
+        /** MySkinType */
+        MySkinType: {
+            skin_type: components["schemas"]["SkinType"] | null;
+        };
+        /**
+         * OrderOut
+         * @description 판매자 한 곳의 주문.
+         */
+        OrderOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Seller Name */
+            seller_name: string | null;
+            status: components["schemas"]["OrderStatus"];
+            /** Total */
+            total: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Lines */
+            lines: components["schemas"]["LineOut"][];
+        };
+        /**
+         * OrderStatus
+         * @enum {string}
+         */
+        OrderStatus: "paid" | "canceling" | "canceled";
         /** OutfitOut */
         OutfitOut: {
             /**
@@ -907,7 +1223,7 @@ export interface components {
             /** Name */
             name: string;
             /** Price */
-            price: number;
+            price: number | null;
             /** List Price */
             list_price: number | null;
             /** Brand */
@@ -920,11 +1236,61 @@ export interface components {
             /** Sizes */
             sizes: components["schemas"]["SizeOut"][];
         };
+        /** Owned */
+        Owned: {
+            /** Source */
+            source: string;
+            product: components["schemas"]["ProductOut"];
+        };
+        /**
+         * OwnedItem
+         * @description 산 상품. 취소한 주문의 상품은 들어 있지 않다.
+         */
+        OwnedItem: {
+            /**
+             * Product Id
+             * Format: uuid
+             */
+            product_id: string;
+            /** Size */
+            size: string;
+            /** Name */
+            name: string;
+            /** Brand */
+            brand: string | null;
+            /** Image Url */
+            image_url: string | null;
+        };
         /**
          * Pattern
          * @enum {string}
          */
         Pattern: "solid" | "stripe" | "check" | "dot" | "floral" | "graphic";
+        /** PaymentConfig */
+        PaymentConfig: {
+            /** Client Key */
+            client_key: string | null;
+        };
+        /** PaymentOut */
+        PaymentOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Amount */
+            amount: number;
+            status: components["schemas"]["PaymentStatus"];
+            /** Orders */
+            orders: components["schemas"]["OrderOut"][];
+        };
+        /**
+         * PaymentStatus
+         * @enum {string}
+         */
+        PaymentStatus: "pending" | "confirming" | "paid" | "failed";
         /**
          * Person
          * @description 입어 보기에 쓰는 모습. 내 사진이거나 직접 그린 가상 얼굴(faces/)이다.
@@ -934,6 +1300,26 @@ export interface components {
         /** PersonIn */
         PersonIn: {
             person: components["schemas"]["Person"];
+        };
+        /** Pick */
+        Pick: {
+            product: components["schemas"]["ProductOut"];
+            /** Reasons */
+            reasons: components["schemas"]["Reason"][];
+        };
+        /** PickSkinType */
+        PickSkinType: {
+            skin_type: components["schemas"]["SkinType"];
+        };
+        /**
+         * Popular
+         * @description 모두에게 같은 구역. 랭킹 화면의 앞쪽과 같다.
+         */
+        Popular: {
+            /** Items */
+            items: components["schemas"]["ProductOut"][];
+            /** Ranked At */
+            ranked_at: string | null;
         };
         /** ProductDetail */
         ProductDetail: {
@@ -946,7 +1332,7 @@ export interface components {
             /** Name */
             name: string;
             /** Price */
-            price: number;
+            price: number | null;
             /** List Price */
             list_price: number | null;
             /** Brand */
@@ -958,6 +1344,7 @@ export interface components {
             stock: number;
             /** Description */
             description: string;
+            source: components["schemas"]["SourceOut"] | null;
             /** Seller Name */
             seller_name: string | null;
             /** Sizes */
@@ -975,6 +1362,8 @@ export interface components {
             items: components["schemas"]["ProductOut"][];
             /** Total */
             total: number;
+            /** Real Total */
+            real_total: number;
             /** Brands */
             brands: string[];
             /** Ranked At */
@@ -991,7 +1380,7 @@ export interface components {
             /** Name */
             name: string;
             /** Price */
-            price: number;
+            price: number | null;
             /** List Price */
             list_price: number | null;
             /** Brand */
@@ -1001,6 +1390,47 @@ export interface components {
             attributes: components["schemas"]["Attributes"];
             /** Stock */
             stock: number;
+        };
+        /** Reason */
+        Reason: {
+            /** Source */
+            source: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "view" | "wish" | "cart_add" | "purchase" | "swap";
+            slot: components["schemas"]["Slot"];
+            /** After */
+            after: string;
+            /** Before */
+            before: string | null;
+            /** Attributes */
+            attributes: ("color" | "fit" | "pattern" | "length" | "material" | "mood" | "style")[];
+        };
+        /** Remembered */
+        Remembered: {
+            /** Source */
+            source: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "view" | "wish" | "cart_add" | "purchase" | "swap";
+            slot: components["schemas"]["Slot"];
+            /** After */
+            after: string;
+            /** Before */
+            before: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Chosen */
+            chosen: components["schemas"]["Taste"][];
+            /** Dropped */
+            dropped: components["schemas"]["Taste"][];
         };
         /** Setup */
         Setup: {
@@ -1030,6 +1460,12 @@ export interface components {
             measurements: components["schemas"]["Measurements"] | null;
         };
         /**
+         * SkinType
+         * @description 직접 고른 피부 타입. 화장품 순서를 정할 때만 쓴다.
+         * @enum {string}
+         */
+        SkinType: "dry" | "oily" | "combination" | "sensitive";
+        /**
          * Slot
          * @description 입어 보기의 칸.
          * @enum {string}
@@ -1048,6 +1484,27 @@ export interface components {
          * @enum {string}
          */
         Sort: "popular" | "new" | "price_asc" | "discount";
+        /**
+         * SourceOut
+         * @description 공급처에서 온 상품의 출처 표시. 라이선스가 화면에 보이라고 한 것이다.
+         */
+        SourceOut: {
+            /** Label */
+            label: string;
+            /** License */
+            license: string;
+            /** License Url */
+            license_url: string;
+            /** Url */
+            url: string;
+            /**
+             * Fetched On
+             * Format: date
+             */
+            fetched_on: string;
+            /** Changes */
+            changes: string;
+        };
         /** Start */
         Start: {
             /**
@@ -1055,6 +1512,11 @@ export interface components {
              * Format: uuid
              */
             outfit_id: string;
+        };
+        /** StartPayment */
+        StartPayment: {
+            /** Amount */
+            amount: number;
         };
         /**
          * SwapIn
@@ -1071,6 +1533,25 @@ export interface components {
              * @enum {string}
              */
             slot: "bottom" | "hair" | "lip";
+            /** Value */
+            value: string;
+        };
+        /**
+         * Tab
+         * @description 홈의 개인화 구역. 헤어는 추천하지 않는다.
+         * @enum {string}
+         */
+        Tab: "clothes" | "makeup";
+        /**
+         * Taste
+         * @description 취향 하나. 색이 남색, 소재가 울.
+         */
+        Taste: {
+            /**
+             * Attribute
+             * @enum {string}
+             */
+            attribute: "color" | "fit" | "pattern" | "length" | "material" | "mood" | "style";
             /** Value */
             value: string;
         };
@@ -1233,6 +1714,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_beauty_facts_api_open_data_open_beauty_facts_jsonl_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": unknown;
                 };
             };
         };
@@ -1501,6 +2002,137 @@ export interface operations {
             query?: {
                 keep_body?: boolean;
             };
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_skin_type_api_me_skin_type_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySkinType"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_skin_type_api_me_skin_type_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickSkinType"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySkinType"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_skin_type_api_me_skin_type_delete: {
+        parameters: {
+            query?: never;
             header?: never;
             path?: never;
             cookie?: {
@@ -1877,6 +2509,332 @@ export interface operations {
             };
         };
     };
+    payment_config_api_payments_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentConfig"];
+                };
+            };
+        };
+    };
+    start_payment_api_me_payments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartPayment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    confirm_payment_api_me_payments__payment_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmPayment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_payment_api_me_payments__payment_id__release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_orders_api_me_orders_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderOut"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_order_api_me_orders__order_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_owned_api_me_owned_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnedItem"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_outfits_api_outfits_get: {
         parameters: {
             query?: never;
@@ -2112,6 +3070,175 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_home_api_home_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_memory_api_me_memory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_api_me_memory__source__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_api_me_memory__source__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -70,6 +70,7 @@ def test_상품의_이름과_가격과_속성이_나온다(
             }
         ],
         "total": 1,
+        "real_total": 1,
         "brands": ["연습옷장"],
         "ranked_at": None,
     }
@@ -176,10 +177,11 @@ def test_전체_수와_브랜드_목록을_준다(client: TestClient, session: S
         {"attributes": {"category": "top", "fit": "아주 큼"}},
         {"kind": None},
         {"price": 0},
+        {"price": None, "kind": ProductKind.VIRTUAL_SELLER},
         {"list_price": 20_000},
         {"sizes": [ProductSize(size="M", position=0, stock=-1)]},
     ],
-    ids=["속성", "출처", "가격", "정가", "재고"],
+    ids=["속성", "출처", "가격", "가상 입점사는 가격 필수", "정가", "재고"],
 )
 def test_잘못된_상품은_저장되지_않는다(
     client: TestClient, session: Session, wrong: dict[str, Any]

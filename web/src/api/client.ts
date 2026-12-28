@@ -17,9 +17,16 @@ export type ListQuery = NonNullable<
 >;
 export type Cart = components["schemas"]["Cart"];
 export type CartLine = components["schemas"]["CartLine"];
+export type Payment = components["schemas"]["PaymentOut"];
+export type Order = components["schemas"]["OrderOut"];
 export type Outfit = components["schemas"]["OutfitOut"];
 export type Tryon = components["schemas"]["TryonOut"];
 export type SwapIn = components["schemas"]["SwapIn"];
 export type Choice = components["schemas"]["Choice"];
 export type TryonSetup = components["schemas"]["Setup"];
 export type Person = components["schemas"]["Person"];
+export type Home = components["schemas"]["HomeOut"];
+export type Reason = components["schemas"]["Reason"];
+export type Memory = components["schemas"]["Memory"];
+export type Remembered = components["schemas"]["Remembered"];
+export type SkinType = components["schemas"]["SkinType"];

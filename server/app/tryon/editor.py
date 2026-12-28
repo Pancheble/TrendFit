@@ -12,13 +12,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.catalog.models import Product
+from app.catalog.photos import file_of
 from app.catalog.virtual import RGB
 from app.contract import ProductKind
 from app.reco.log import Slot
 from app.tryon.models import HairStyle, Person, Photo
 from app.tryon.storage import unseal
 
-PRODUCT_IMAGES = Path(__file__).parent.parent / "catalog" / "images"
 FACES = Path(__file__).parent / "faces"
 
 
@@ -106,12 +106,13 @@ def edit(look: Look) -> Edited:
         product = look.products.get(slot)
         if product is None or not product.image_url:
             continue
-        file = PRODUCT_IMAGES / Path(product.image_url).name
+        file = file_of(product.image_url)
         if file.is_file():
             data = b64encode(file.read_bytes()).decode()
+            media_type = "image/png" if file.suffix == ".png" else "image/jpeg"
             parts.append(
                 f'<image x="{x}" y="{y}" width="{width}" height="{width * 5 // 4}" '
-                f'href="data:image/png;base64,{data}"/>'
+                f'href="data:{media_type};base64,{data}"/>'
             )
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 640">'

@@ -2,11 +2,13 @@
 
 from collections import Counter
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.catalog.models import Product, ProductSize, Seller
+from app.catalog.virtual import build
 from app.contract import Category, ProductKind
 from app.seed import seed
 
@@ -74,3 +76,17 @@ def test_두_번_넣어도_늘지_않고_팔린_재고는_그대로다(
     items = client.get("/api/products").json()["items"]
     assert len(items) == 48
     assert {item["kind"] for item in items} == {"virtual_seller"}
+
+
+def test_가격_없는_가상_입점사_상품은_이유와_함께_빠진다(
+    session: Session, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    sellers, products = build()
+    broken = next(p for p in products if p.attributes.category is Category.HAIRCARE)
+    broken.price = broken.list_price = None
+    monkeypatch.setattr("app.seed.build", lambda: (sellers, products))
+
+    seed(session)
+
+    assert session.scalar(select(func.count()).select_from(Product)) == 299
+    assert f"뺀 상품: {broken.name} (가격 없음)" in caplog.text
