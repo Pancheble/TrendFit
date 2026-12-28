@@ -147,7 +147,25 @@ cd server && uv run python -m experiments.chat
 
 ### 실제 상품 넣기
 
-공개 라이선스 상품(신발·가방·모자, 화장품) 약 1만 7천 개를 넣는다. 띄울 때 저절로 하지 않고, 안 해도 가상 입점사 상품 300개로 다 돌아간다. 원본과 사진은 `server/data/`에 두고 커밋하지 않는다(모두 합쳐 약 500MB).
+가상 입점사 상품 300개로 시작한다. 무신사·에이블리 상품은 로컬 브라우저에서 수집하고, 공개 라이선스 상품은 공급처의 파일에서 가져온다. [검증 결과](docs/validation/catalog-import.md)
+
+#### 무신사·에이블리 상품
+
+로컬에서 `server/`로 이동해 마이그레이션이 적용된 DB의 `DATABASE_URL`을 설정한다. 개발용 의존성과 Chromium을 설치한 뒤 분류와 상품 상세 주소를 지정한다. 예시는 아우터 두 개를 수집한다.
+
+```bash
+uv sync --locked
+uv run playwright install chromium
+mkdir -p data
+uv run python -m app.catalog.marketplace outer https://www.musinsa.com/products/2516036 https://m.a-bly.com/goods/12663630/install
+uv run python -m app.catalog.marketplace --export data/marketplace.json
+```
+
+파일에는 제목, 대표 이미지 주소, 판매가, 상세 이미지 주소 목록과 등록에 필요한 원본 URL·분류·수집일이 담긴다. 네 항목이 모두 있는 상품만 내보낸다. 동일한 상품을 다시 가져오면 기존 상품의 정보가 갱신된다. [배포용 가져오기](docs/tech/deploy.md)
+
+#### 공개 라이선스 상품
+
+신발·가방·모자와 화장품 약 1만 7천 개를 넣는다. 띄울 때 저절로 하지 않고, 안 해도 가상 입점사 상품 300개로 다 돌아간다. 원본과 사진은 `server/data/`에 두고 커밋하지 않는다(모두 합쳐 약 500MB).
 
 원본부터 받는다.
 
@@ -178,7 +196,7 @@ docker compose exec server uv run python -m app.catalog.ingest run open_beauty_f
 - 애매한 짝 보기: `pairs`. 같으면 `same <공급처> <번호> <번호>`, 다르면 `different …`로 정하고 `run <공급처> --from register`로 반영한다
 - 그 출처의 상품과 사진을 모두 내리기: `remove <공급처>`
 
-실제 상품은 가격이 없어서 찜까지만 되고 살 수는 없다. 센 수와 중복 기준은 [docs/validation/catalog-import.md](docs/validation/catalog-import.md)에 있다.
+공개 라이선스 상품은 가격 정보가 없어 찜까지만 된다. 무신사·에이블리 상품은 원본 판매 페이지로 연결한다. 센 수와 중복 기준은 [docs/validation/catalog-import.md](docs/validation/catalog-import.md)에 있다.
 
 ### 가상 사용자 실험
 

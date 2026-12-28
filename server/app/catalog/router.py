@@ -9,6 +9,7 @@ from sqlalchemy import ColumnElement, func, select, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import selectinload
 
+from app.catalog.marketplace import LABELS
 from app.catalog.models import Measurements, Product, ProductSize, Seller
 from app.catalog.sources import SOURCES
 from app.contract import Attributes, Category, ColorName, ProductKind
@@ -86,6 +87,7 @@ class SourceOut(BaseModel):
 
 class ProductDetail(ProductOut):
     description: str
+    detail_image_urls: list[str] = []
     source: SourceOut | None
     seller_name: str | None
     sizes: list[SizeOut]
@@ -176,10 +178,12 @@ def get_product(
     if product is None or product.kind == ProductKind.SYNTHETIC:
         raise HTTPException(404, "없는 상품이에요")
     seller = product.seller_id and session.get(Seller, product.seller_id)
-    source = SOURCES[product.source] if product.source else None
+    source = SOURCES.get(product.source) if product.source else None
+    marketplace = LABELS.get(product.source) if product.source else None
     detail = ProductDetail(
         **ProductOut.model_validate(product).model_dump(),
         description=product.description,
+        detail_image_urls=product.detail_image_urls,
         source=SourceOut(
             label=source.label,
             license=product.license or source.license,
@@ -193,6 +197,15 @@ def get_product(
         seller_name=seller.name if seller else None,
         sizes=[SizeOut.model_validate(s) for s in product.sizes],
     )
+    if marketplace and product.source_url:
+        detail.source = SourceOut(
+            label=marketplace,
+            license="",
+            license_url="",
+            url=product.source_url,
+            fetched_on=product.fetched_on or product.created_at.date(),
+            changes="상품 상세 페이지에서 상품 정보와 대표 이미지 주소를 가져왔어요.",
+        )
     # 누구인지 모르는 조회는 남기지 않는다
     if user:
         record_view(session, user.id, product_id, viewed_from, position)

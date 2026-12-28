@@ -11,6 +11,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError, StatementError
 from sqlalchemy.orm import Session
 
+from app.catalog.marketplace import product as market_product
+from app.catalog.marketplace import register
 from app.catalog.models import Product, ProductSize
 from app.contract import Attributes, Category, ProductKind
 
@@ -195,3 +197,32 @@ def test_잘못된_상품은_저장되지_않는다(
 
 def test_모델과_마이그레이션이_같다(alembic_config: Config) -> None:
     command.check(alembic_config)
+
+
+def test_쇼핑몰_상품은_판매가와_상세_사진을_저장하고_재등록해도_한_건이다(
+    client: TestClient, session: Session
+) -> None:
+    meta = {
+        "og:title": "니트",
+        "og:image": "https://example.org/cover.jpg",
+        "product:brand": "브랜드",
+        "product:price:normal_price": "15000",
+    }
+    image = "https://example.org/detail.jpg"
+    for url in (
+        "https://m.a-bly.com/goods/123/install",
+        "https://mobile.a-bly.com/goods/123",
+    ):
+        item = market_product(
+            url,
+            Category.TOP,
+            meta,
+            "니트\n15,000원\n30%\n10,500원\n추천 상품 3,000원",
+            [meta["og:image"], image],
+        )
+        product_id = register(session, item)
+    assert client.get("/api/products").json()["total"] == 1
+    detail = client.get(f"/api/products/{product_id}").json()
+    assert detail["price"] == 10500
+    assert detail["brand"] is None and detail["list_price"] is None
+    assert detail["detail_image_urls"] == [image]

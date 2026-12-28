@@ -162,7 +162,9 @@ def tag(target: Target) -> TagRun:
 
 def load_image(url: str | None) -> bytes | None:
     """주소가 있는데 못 읽으면 실패다."""
-    return file_of(url).read_bytes() if url else None
+    if not url or url.startswith("https://"):
+        return None
+    return file_of(url).read_bytes()
 
 
 def save(

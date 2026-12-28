@@ -119,7 +119,11 @@ def edit(look: Look) -> Edited:
     for slot, (x, y, width) in PLACES.items():
         product = look.products.get(slot)
         image, media_type = look.photos.get(slot), "image/jpeg"
-        if product and product.image_url:
+        if (
+            product
+            and product.image_url
+            and not product.image_url.startswith("https://")
+        ):
             file = file_of(product.image_url)
             if file.is_file():
                 image = file.read_bytes()

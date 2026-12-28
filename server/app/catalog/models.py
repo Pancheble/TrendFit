@@ -114,6 +114,9 @@ class Product(Base):
     brand: Mapped[str | None]
     description: Mapped[str] = mapped_column(server_default="")
     image_url: Mapped[str | None]
+    detail_image_urls: Mapped[list[str]] = mapped_column(
+        ARRAY(String), server_default="{}"
+    )
     attributes: Mapped[Attributes] = mapped_column(AttributesJSON)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
