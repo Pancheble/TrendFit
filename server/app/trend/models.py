@@ -2,6 +2,7 @@ from datetime import date, datetime
 from enum import StrEnum
 
 from sqlalchemy import DateTime, String
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -42,3 +43,24 @@ class DatalabCalls(Base):
 
     day: Mapped[date] = mapped_column(primary_key=True)
     count: Mapped[int]
+
+
+class CollectedPost(Base):
+    """매체에서 모은 글. 본문, 해시태그, 게시 시각, 출처만 둔다(쓴 사람은 두지 않는다)."""
+
+    __tablename__ = "collected_posts"
+
+    digest: Mapped[str] = mapped_column(primary_key=True)  # 같은 글을 거르는 값
+    source: Mapped[str]
+    body: Mapped[str]
+    hashtags: Mapped[list[str]] = mapped_column(JSONB)
+    posted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class FoundKeyword(Base):
+    """모은 글에서 찾았고 검색량으로 유행이 확인된 키워드. keywords.json의 말과 함께 판정한다."""
+
+    __tablename__ = "found_keywords"
+
+    name: Mapped[str] = mapped_column(primary_key=True)
+    found_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

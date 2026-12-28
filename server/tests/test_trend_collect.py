@@ -1,0 +1,177 @@
+"""RSS 수집, 후보 뽑기, 검색량 확인. 매체와 데이터랩만 가짜로 바꾼다."""
+
+import json
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from test_trends import FakeDatalab, fake, flat, listed, risen
+
+from app.trend import batch, collect, router
+from app.trend.collect import Source, Sources
+from app.trend.extract import candidates
+from app.trend.models import CollectedPost, FoundKeyword
+
+__all__ = ["fake"]  # test_trends의 가짜 데이터랩을 그대로 쓴다
+
+SOURCE = Source(name="시험 매체", url="https://media.test/feed")
+
+
+def feed(*items: tuple[str, str], days: int = 1) -> bytes:
+    at = format_datetime(datetime.now(UTC) - timedelta(days=days))
+    body = "".join(
+        f"<item><title>{title}</title><description>{text}</description>"
+        f"<author>writer@media.test</author><pubDate>{at}</pubDate>"
+        "<category>FASHION</category><category>겨울아우터</category></item>"
+        for title, text in items
+    )
+    return f"<rss><channel>{body}</channel></rss>".encode()
+
+
+def serve(
+    monkeypatch: pytest.MonkeyPatch, data: bytes, status: int = 200, robots: str = ""
+) -> list[str]:
+    asked: list[str] = []
+
+    def send(url: str) -> tuple[int, bytes]:
+        asked.append(url)
+        if url.endswith("robots.txt"):
+            return 200, robots.encode()
+        return status, data
+
+    monkeypatch.setattr(collect, "send", send)
+    return asked
+
+
+def gather(session: Session) -> tuple[int, int]:
+    listed = Sources(note="", bluesky=[], sources=[SOURCE])
+    return collect.run(session, listed, datetime.now(UTC))
+
+
+def test_중복과_광고를_거르고_쓴_사람은_저장하지_않는다(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    serve(
+        monkeypatch,
+        feed(
+            ("퍼 재킷의 계절", "[매체 홍길동 기자] 올겨울 #퍼재킷 @writer_1"),
+            ("퍼 재킷의  계절!", "같은 보도자료"),
+            ("[광고] 립 신상", "원고료를 받았습니다"),
+        ),
+    )
+
+    assert gather(session) == (3, 1)
+    assert gather(session) == (3, 0)
+
+    [post] = session.scalars(select(CollectedPost)).all()
+    assert post.hashtags == ["겨울아우터", "퍼재킷"]
+    for name in ("홍길동", "writer"):
+        assert name not in post.body
+    assert {c.name for c in CollectedPost.__table__.columns} == {
+        "digest",
+        "source",
+        "body",
+        "hashtags",
+        "posted_at",
+    }
+
+
+def test_오래된_글은_모으지_않는다(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    serve(monkeypatch, feed(("퍼 재킷", "지난 글"), days=40))
+
+    assert gather(session) == (1, 0)
+
+
+def test_막히면_다시_부르지_않는다(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = serve(monkeypatch, b"", status=429)
+
+    assert gather(session) == (0, 0)
+    assert len(asked) == 2  # robots.txt 한 번, 피드 한 번
+
+
+def test_robots가_막으면_읽지_않는다(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = serve(monkeypatch, b"", robots="User-agent: *\nDisallow: /")
+
+    assert gather(session) == (0, 0)
+    assert asked == ["https://media.test/robots.txt"]
+
+
+def test_두_글_이상에_나온_꾸민_이름이_후보다() -> None:
+    posts: list[tuple[str, list[str]]] = [
+        ("올겨울 퍼 재킷을 입는다. 다양한 코트", []),
+        ("퍼재킷, 그리고 발마칸 코트", []),
+        ("발마칸 코트의 귀환", []),
+    ]
+
+    assert candidates(posts, []) == ["발마칸 코트", "퍼 재킷"]
+    assert candidates(posts, ["발마칸코트"]) == ["퍼 재킷"]
+
+
+def test_검색량으로_확인된_후보만_트렌드에_올라간다(
+    session: Session,
+    client: TestClient,
+    fake: FakeDatalab,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    serve(
+        monkeypatch,
+        feed(
+            ("발마칸 코트 유행", "퍼 재킷도"),
+            ("다시 발마칸 코트", "그리고 퍼 재킷"),
+        ),
+    )
+    gather(session)
+    monkeypatch.setattr(router, "load", list)
+    fake.answers = {"발마칸 코트": risen(), "퍼 재킷": flat()}
+
+    assert batch.discover(session, []) == (["발마칸 코트", "퍼 재킷"], 1)
+
+    assert set(listed(client)) == {"발마칸 코트"}
+    assert session.scalars(select(FoundKeyword.name)).all() == ["발마칸 코트"]
+    assert client.get("/api/trends/발마칸 코트/graph").status_code == 200
+
+
+def sns(*texts: str) -> bytes:
+    at = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+    posts = [
+        {
+            "uri": "at://did:plc:someone/post/1",
+            "author": {"handle": "someone.bsky.social"},
+            "record": {"text": text, "createdAt": at},
+        }
+        for text in texts
+    ]
+    return json.dumps({"posts": posts}).encode()
+
+
+def test_SNS_글도_쓴_사람_없이_모은다(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    serve(monkeypatch, sns("@some-one.bsky.social 발마칸 코트 샀다 #겨울코디"))
+    listed = Sources(note="", bluesky=["코트", "코디"], sources=[])
+
+    assert collect.run(session, listed, datetime.now(UTC)) == (2, 1)
+
+    [post] = session.scalars(select(CollectedPost)).all()
+    assert post.source == "Bluesky"
+    assert post.body == "발마칸 코트 샀다 #겨울코디"
+    assert post.hashtags == ["겨울코디"]
+
+
+def test_SNS가_막히면_남은_검색어를_묻지_않는다(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = serve(monkeypatch, b"", status=429)
+    listed = Sources(note="", bluesky=["코트", "코디"], sources=[])
+
+    assert collect.run(session, listed, datetime.now(UTC)) == (0, 0)
+    assert len(asked) == 2  # robots.txt 한 번, 검색 한 번

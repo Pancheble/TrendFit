@@ -247,7 +247,7 @@ docker compose exec server uv run python -m app.trend.batch
 
 - 레포 맨 위의 `.env`(커밋되지 않는다)나 셸에 `DATALAB_CLIENT_ID`와 `DATALAB_CLIENT_SECRET`을 넣는다. 없으면 판정을 쉬고 마지막 판정을 그대로 둔다.
 - 후보 키워드는 `server/app/trend/keywords.json`에 적는다. 지금 든 것은 예시다.
-- 팀이 정한 후보는 이 파일에 넣는 것이 지금의 길이다. SNS에서 새 키워드를 찾는 것은 Threads 승인 뒤에 붙인다([조사 결과](docs/tech/sns-sources.md)). 돌리고 나면 `후보 → 검색량으로 판정 → 트렌드에 올라간` 키워드 수를 알려 준다.
+- `.env`에 `TREND_COLLECT=1`을 넣으면 Bluesky 글과 패션·뷰티 매체의 RSS를 모아 새 키워드 후보를 찾고, 검색량으로 확인된 것만 트렌드에 올린다([트렌드 알고리즘](docs/tech/trend.md)). 기본은 꺼져 있고 배포에서는 켠다. 돌리고 나면 `모은 글 → 거른 뒤 → 후보 → 확인` 수를 알려 준다.
 - 검색량은 저장하지 않는다. 저장해도 되는 기간을 아직 확인하지 못했다([이용 조건](docs/tech/data-sources.md)).
 
 과거로 돌아가 판정이 맞았을지 재는 백테스트는 명령 하나다. 재는 말은 `server/experiments/trend_cases.json`에 적는다. 기준과 재는 방법은 [docs/validation/trend-backtest.md](docs/validation/trend-backtest.md)에 있다.

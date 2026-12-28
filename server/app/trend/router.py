@@ -12,6 +12,7 @@ from app.reco.router import by_rank
 from app.shop.router import errors
 from app.trend import datalab
 from app.trend.batch import count_call
+from app.trend.found import found
 from app.trend.judge import YEAR, without_season
 from app.trend.keywords import load
 from app.trend.models import Trend, TrendType
@@ -66,7 +67,7 @@ def list_trends(session: SessionDep) -> TrendList:
         .where(Trend.type != TrendType.NONE)
         .order_by(Trend.score.desc(), Trend.keyword.collate("C"))
     ).all()
-    listed = load()
+    listed = load() + found(session)
     return TrendList(
         items=[
             TrendItem(
@@ -84,12 +85,13 @@ def list_trends(session: SessionDep) -> TrendList:
 @router.get("/{keyword}/graph", responses=errors(404, 503))
 def get_graph(keyword: str, session: SessionDep) -> TrendGraph:
     """검색량을 저장하지 않아서 볼 때마다 다시 받아 계산하고 버린다."""
-    found = next((k for k in load() if k.name == keyword), None)
-    if found is None:
+    listed = load() + found(session)
+    asked = next((k for k in listed if k.name == keyword), None)
+    if asked is None:
         raise HTTPException(404, "없는 키워드예요")
     try:
         series = datalab.weekly(
-            found.words,
+            asked.words,
             datalab.today() - datalab.DAY,
             count=lambda: count_call(session, GRAPH_LIMIT),
         )
