@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from app.catalog.models import Product, ProductSize, Seller
 from app.catalog.virtual import build
 from app.contract import Category, ProductKind
+from app.cosmetics.models import IngredientList, ProductIngredient
+from app.cosmetics.sources import SAMPLE
 from app.seed import seed
 
 CLOTHES = {Category.OUTER, Category.TOP, Category.BOTTOM}
@@ -18,7 +20,7 @@ CLOTHES = {Category.OUTER, Category.TOP, Category.BOTTOM}
 def counts(session: Session) -> list[int | None]:
     return [
         session.scalar(select(func.count()).select_from(table))
-        for table in (Seller, Product, ProductSize)
+        for table in (Seller, Product, ProductSize, ProductIngredient)
     ]
 
 
@@ -90,3 +92,24 @@ def test_가격_없는_가상_입점사_상품은_이유와_함께_빠진다(
 
     assert session.scalar(select(func.count()).select_from(Product)) == 299
     assert f"뺀 상품: {broken.name} (가격 없음)" in caplog.text
+
+
+def test_화장품에는_견본이라고_적은_전성분이_들어간다(session: Session) -> None:
+    seed(session)
+    lists = session.scalars(select(IngredientList)).all()
+    cosmetics = {
+        product.id
+        for product in session.scalars(select(Product))
+        if product.attributes.category
+        in (Category.LIP, Category.SKINCARE, Category.HAIRCARE)
+    }
+
+    assert {row.source for row in lists} == {SAMPLE}
+    assert {row.product_id for row in lists} < cosmetics  # 전성분이 없는 상품도 있다
+    assert 0 < sum(not row.complete for row in lists) < len(lists) / 2
+    unknown = session.scalars(
+        select(ProductIngredient.raw_name)
+        .where(ProductIngredient.ingredient.is_(None))
+        .distinct()
+    ).all()
+    assert unknown == ["견본전용추출물"]

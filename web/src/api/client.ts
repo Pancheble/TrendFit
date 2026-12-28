@@ -31,4 +31,7 @@ export type Home = components["schemas"]["HomeOut"];
 export type Reason = components["schemas"]["Reason"];
 export type Memory = components["schemas"]["Memory"];
 export type Remembered = components["schemas"]["Remembered"];
+export type Recommendation = components["schemas"]["TurnOut"];
+export type CosmeticConditions = components["schemas"]["Conditions"];
+export type CosmeticChange = components["schemas"]["Change"];
 export type SkinType = components["schemas"]["SkinType"];

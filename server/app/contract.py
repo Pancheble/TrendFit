@@ -92,6 +92,18 @@ class Mood(StrEnum):
     VINTAGE = "vintage"
 
 
+class SkinType(StrEnum):
+    """직접 고른 피부 타입. 화장품 순서를 정할 때만 쓰고 상품을 빼지 않는다.
+
+    상품의 속성은 아니고, 회원 정보(shop)와 화장품 추천(cosmetics)이 함께 쓴다.
+    """
+
+    DRY = "dry"
+    OILY = "oily"
+    COMBINATION = "combination"
+    SENSITIVE = "sensitive"
+
+
 class ContractModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 

@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import DateTime, ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.contract import SkinType
 from app.db import Base
 
 
@@ -42,15 +43,6 @@ class LoginAttempt(Base):
     email: Mapped[str] = mapped_column(primary_key=True)
     attempts: Mapped[int]
     since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-class SkinType(StrEnum):
-    """직접 고른 피부 타입. 화장품 순서를 정할 때만 쓴다."""
-
-    DRY = "dry"
-    OILY = "oily"
-    COMBINATION = "combination"
-    SENSITIVE = "sensitive"
 
 
 class BodyMeasurements(Base):
