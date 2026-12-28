@@ -11,10 +11,10 @@ from uuid import UUID
 
 from cryptography.fernet import Fernet
 from PIL import Image, ImageOps
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.orm import Session
 
-from app.tryon.models import Photo
+from app.tryon.models import Clothing, Photo, TryonJob
 
 LIFETIME = timedelta(days=30)  # 올린 날부터. 동의 문구의 기간과 같아야 한다
 MAX_UPLOAD = 10 * 1024 * 1024
@@ -58,13 +58,13 @@ def clean(raw: bytes) -> bytes:
     return out.getvalue()
 
 
+def fresh(table: type[Photo] | type[Clothing]) -> ColumnElement[bool]:
+    return table.created_at > func.now() - LIFETIME
+
+
 def current_photo(session: Session, user_id: UUID) -> Photo | None:
     """기간이 지난 것은 아직 안 지워졌어도 없는 것으로 본다."""
-    return session.scalar(
-        select(Photo).where(
-            Photo.user_id == user_id, Photo.created_at > func.now() - LIFETIME
-        )
-    )
+    return session.scalar(select(Photo).where(Photo.user_id == user_id, fresh(Photo)))
 
 
 def delete_photo(session: Session, user_id: UUID) -> None:
@@ -75,10 +75,27 @@ def delete_photo(session: Session, user_id: UUID) -> None:
     session.execute(delete(Photo).where(Photo.user_id == user_id))
 
 
+def delete_clothes(session: Session, *where: ColumnElement[bool]) -> int:
+    """내 옷을 지우면 그 옷을 입혀 만든 작업과 결과도 지운다. 지운 옷의 수를 돌려준다.
+
+    옷을 먼저 지운다. 그 옷을 칸에 넣던 요청이 있으면 끝나기를 기다렸다가(router.py가
+    옷을 잠근다) 그 작업까지 지운다.
+    """
+    gone = session.scalars(delete(Clothing).where(*where).returning(Clothing.id)).all()
+    if gone:
+        # ponytail: 작업 표를 다 훑는다. 느려지면 작업과 옷을 잇는 표를 둔다
+        worn = func.jsonb_each_text(TryonJob.slots).table_valued("key", "value")
+        session.execute(
+            delete(TryonJob).where(
+                select(worn.c.value)
+                .where(worn.c.value.in_([str(i) for i in gone]))
+                .exists()
+            ),
+            execution_options={"synchronize_session": False},
+        )
+    return len(gone)
+
+
 def delete_expired(session: Session) -> int:
-    rows = session.execute(
-        delete(Photo)
-        .where(Photo.created_at <= func.now() - LIFETIME)
-        .returning(Photo.id)
-    )
-    return len(rows.all())
+    rows = session.execute(delete(Photo).where(~fresh(Photo)).returning(Photo.id))
+    return len(rows.all()) + delete_clothes(session, ~fresh(Clothing))

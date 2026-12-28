@@ -73,9 +73,11 @@ def process(job_id: UUID) -> None:
         with Session(get_engine()) as session:
             look = editor.load_look(session, slots)
             look.model = editor.load_model(session, photo_id, face)
+            look.photos = editor.load_photos(look)
         edited = editor.edit(look)
-        # 사진으로 만든 결과에는 얼굴과 몸이 담긴다
-        image = storage.seal(edited.image) if photo_id else edited.image
+        # 사진으로 만든 결과에는 얼굴과 몸, 내 옷이 담긴다
+        sealed = bool(photo_id or look.photos)
+        image = storage.seal(edited.image) if sealed else edited.image
     except Exception:
         logger.exception("이미지 작업 실패: %s (%d번째)", job_id, attempt)
         # ponytail: 쉬지 않고 다시 한다. 외부 API를 붙이면(#51) 간격을 둔다
@@ -87,6 +89,7 @@ def process(job_id: UUID) -> None:
             attempt,
             status=JobStatus.DONE,
             image=image,
+            sealed=sealed,
             media_type=edited.media_type,
             sample=edited.sample,
         )
