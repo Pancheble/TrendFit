@@ -4,7 +4,7 @@
     python -m app.demo_accounts reset    # 비밀번호는 두고 처음 상태로 되돌리기
 
 A·B 계정의 것만 지우고 다시 쌓는다. 다른 회원, 상품, 주문은 건드리지 않는다.
-넣는 것은 행동뿐이고 홈의 추천은 평소와 같은 배치가 만든다.
+시연용 치수와 가상 얼굴을 준비하고, 홈의 추천은 평소와 같은 배치가 만든다.
 
 비밀번호는 환경 변수 DEMO_A_PASSWORD, DEMO_B_PASSWORD로 받고, 없으면 물어본다.
 """
@@ -29,8 +29,17 @@ from app.reco.log import Slot, Swap, record, record_swap
 from app.reco.models import ActionKind
 from app.seed import seed
 from app.shop.auth import hasher
-from app.shop.models import LoginAttempt, User, WishlistItem
+from app.shop.consent import CONSENTS
+from app.shop.models import (
+    BodyMeasurements,
+    Consent,
+    ConsentKind,
+    LoginAttempt,
+    User,
+    WishlistItem,
+)
 from app.shop.router import Signup
+from app.tryon.models import Person
 
 EMAILS = {"A": "demo-a@trendfit.example", "B": "demo-b@trendfit.example"}
 
@@ -151,10 +160,24 @@ def restore(session: Session, hashes: dict[str, str]) -> None:
     wipe(session)
     users = {name: uuid4() for name in EMAILS}
     session.add_all(
-        User(id=users[name], email=email, password_hash=hashes[name])
+        User(
+            id=users[name],
+            email=email,
+            password_hash=hashes[name],
+            tryon_person=Person.FACE_ROUND,
+        )
         for name, email in EMAILS.items()
     )
     session.flush()
+    # 시연용 가상 치수에만 현재 신체 정보 동의 문구를 기록한다
+    version, text = CONSENTS[ConsentKind.BODY]
+    for user_id in users.values():
+        session.add(
+            Consent(user_id=user_id, kind=ConsentKind.BODY, version=version, text=text)
+        )
+        session.add(
+            BodyMeasurements(user_id=user_id, height_cm=170, weight_kg=60, shoe_mm=250)
+        )
     behave(session, users["A"], users["B"])
     session.commit()
     ranking.rebuild(session)

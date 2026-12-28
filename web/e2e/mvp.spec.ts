@@ -110,6 +110,23 @@ test("시연 계정 A와 B는 인기 상품은 같고 추천이 다르다", asyn
       process.env[`DEMO_${who}_PASSWORD`]!,
     );
     found.push(await home(page));
+
+    // 시연 계정은 치수 입력과 얼굴 선택을 거치지 않고 바로 코디를 입는다
+    await page.goto("/outfits");
+    await page
+      .getByRole("link", { name: /^가죽 재킷 코디/ })
+      .first()
+      .click();
+    await page.getByRole("button", { name: "입어 보기" }).click();
+    const worn = section(page, "지금 칸에 든 것");
+    for (const name of [
+      "레더 블랙 블루종",
+      "울 화이트 니트",
+      "데님 블랙 미니 스커트",
+      "14호 핑크 글로우 틴트",
+    ]) {
+      await expect(worn.getByRole("link", { name })).toBeVisible();
+    }
     await context.close();
   }
   const [a, b] = found;
