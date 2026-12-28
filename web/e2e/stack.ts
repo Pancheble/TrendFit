@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 process.env.WEB_PORT ??= "5273";
 process.env.SERVER_PORT ??= "8273";
@@ -10,7 +11,7 @@ process.env.DB_PORT ??= "5473";
 
 export const baseURL = `http://localhost:${process.env.WEB_PORT}`;
 
-const root = new URL("../..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../..", import.meta.url));
 
 export function compose(...args: string[]) {
   return execFileSync(
