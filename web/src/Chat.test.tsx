@@ -2,7 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
-import type { Chat as Answer, Conditions, Product } from "./api/client";
+import type {
+  Chat as Answer,
+  ComposedOutfit,
+  Conditions,
+  Product,
+} from "./api/client";
 import { Chat } from "./Chat";
 import { nothing } from "./Search";
 
@@ -37,6 +42,8 @@ function answer(
 ): Answer {
   return {
     conditions: { ...nothing, ...conditions },
+    outfit: { pinned: [], budget: null },
+    pinned: [],
     unused: [],
     sample: true,
     failed: false,
@@ -50,11 +57,26 @@ function answer(
       loose: false,
     },
     options: [],
+    composed: null,
     ...rest,
   };
 }
 
-type Sent = { said: string; conditions: Conditions; offset: number };
+type Sent = {
+  said: string;
+  conditions: Conditions;
+  outfit: Answer["outfit"];
+  tool: Answer["tool"];
+  offset: number;
+  shown: string[];
+  pick?: string;
+};
+// 코디를 부르지 않았을 때 함께 보내는 것
+const alone = {
+  outfit: { pinned: [], budget: null },
+  tool: "products",
+  shown: [],
+};
 
 function show(...answers: (Answer | number)[]) {
   const sent: Sent[] = [];
@@ -102,9 +124,11 @@ test("앞의 조건을 함께 보내고, 실제로 바뀐 것만 말한다", asy
   say("검정색으로 바꿔 줘");
   expect(await screen.findByText("바꿨어요: 갈색 → 검정")).toBeTruthy();
   expect(sent[1]).toEqual({
+    ...alone,
     said: "검정색으로 바꿔 줘",
     conditions: { ...nothing, ...brown },
     offset: 0,
+    shown: [pants.id],
   });
 
   say("색은 상관없어");
@@ -139,6 +163,7 @@ test("맞는 상품이 없으면 풀 조건을 묻고, 고르면 그 조건으�
   );
   expect(await screen.findByText("지웠어요: 10,000원 이하")).toBeTruthy();
   expect(sent[1]).toEqual({
+    ...alone,
     said: "",
     conditions: { ...nothing, ...brown },
     offset: 0,
@@ -152,6 +177,7 @@ test("칩을 지우면 읽지 않고 고친 조건으로 다시 찾는다", asyn
   fireEvent.click(await screen.findByRole("button", { name: "갈색 빼기" }));
   expect(await screen.findByText("지웠어요: 갈색")).toBeTruthy();
   expect(sent[1]).toEqual({
+    ...alone,
     said: "",
     conditions: { ...nothing, kinds: ["pants"] },
     offset: 0,
@@ -193,4 +219,142 @@ test("찾지 못하거나 읽지 못해도 기억한 조건은 그대로다", as
   ]);
   expect(sent[2]!.conditions).toEqual({ ...nothing, ...brown });
   expect(screen.getByText("예시")).toBeTruthy();
+});
+
+// ---------- 코디 ----------
+const shirt = { ...pants, id: "s", name: "검정 셔츠", price: 20000 };
+const knit = { ...pants, id: "k", name: "흰 니트", price: 50000 };
+
+function look(...items: Product[]): ComposedOutfit {
+  const total = items.reduce((sum, item) => sum + (item.price ?? 0), 0);
+  return {
+    items: items.map((item) => ({ ...item, sizes: [], trend: null })),
+    total,
+    available_total: total,
+  };
+}
+
+function outfit(
+  pinned: Product[],
+  budget: number | null,
+  composed: Partial<NonNullable<Answer["composed"]>>,
+): Answer {
+  return answer(brown, {
+    tool: "outfit",
+    products: null,
+    pinned,
+    outfit: { pinned: pinned.map((item) => item.id), budget },
+    composed: {
+      looks: [],
+      unclear: false,
+      reason: "",
+      options: [],
+      ...composed,
+    },
+  });
+}
+
+test("이 바지로 코디를 부르면 보던 상품과 조건을 함께 보내고, 고정과 예산이 이어진다", async () => {
+  const looks = [look(pants, shirt), look(pants, knit)];
+  const sent = show(
+    answer(brown),
+    outfit([pants], null, { looks }),
+    outfit([pants], 60000, { looks: [looks[0]!] }),
+    answer(
+      { kinds: ["shirt"] },
+      { outfit: { pinned: [pants.id], budget: 60000 }, pinned: [pants] },
+    ),
+  );
+  say("갈색 바지");
+  await screen.findByText("더했어요: 갈색");
+  say("이 바지에 어울리는 코디");
+  expect(await screen.findByText("고정했어요: 기모 와이드 바지")).toBeTruthy();
+  expect(screen.getByText("코디 2벌을 만들었어요.")).toBeTruthy();
+  expect(sent[1]).toMatchObject({ shown: [pants.id], tool: "products" });
+  expect(screen.getByText("49,000원")).toBeTruthy();
+  expect(
+    screen
+      .getByRole("button", { name: "기모 와이드 바지 고정" })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(document.body.textContent).not.toMatch(/점수|score/);
+
+  // 다른 코디를 고르면 "이 니트"는 그 코디에서 찾는다
+  fireEvent.click(
+    screen.getByRole("button", { name: "기모 와이드 바지, 흰 니트 코디 보기" }),
+  );
+  say("6만 원 이하로");
+  expect(await screen.findByText("코디 예산: 60,000원까지")).toBeTruthy();
+  expect(sent[2]).toMatchObject({
+    tool: "outfit",
+    outfit: { pinned: [pants.id], budget: null },
+    conditions: { ...nothing, ...brown },
+    shown: [pants.id, "k"],
+  });
+
+  // 다시 상품을 찾아도 코디의 조건은 남는다
+  say("셔츠 찾아 줘");
+  expect(await screen.findByRole("list", { name: "찾은 상품" })).toBeTruthy();
+  expect(sent[3]).toMatchObject({
+    tool: "outfit",
+    outfit: { pinned: [pants.id], budget: 60000 },
+  });
+  expect(screen.queryByRole("region", { name: "부른 코디" })).toBeNull();
+  expect(screen.getByText("예산 60,000원까지")).toBeTruthy();
+});
+
+test("어느 상품인지 분명하지 않으면 보던 상품에서 고르게 한다", async () => {
+  const sent = show(
+    answer(brown),
+    outfit([], null, { unclear: true }),
+    outfit([pants], null, { looks: [look(pants, shirt)] }),
+  );
+  say("갈색 바지");
+  await screen.findByText("더했어요: 갈색");
+  say("이 바지에 어울리는 코디");
+  expect(await screen.findByText(/어느 상품인지 분명하지 않아요/)).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole("button", { name: "기모 와이드 바지 이 상품으로 코디" }),
+  );
+  expect(await screen.findByText("코디 1벌을 만들었어요.")).toBeTruthy();
+  expect(sent[2]).toMatchObject({ said: "", pick: pants.id });
+
+  // 부르지 않고 찾던 상품으로 돌아간다
+  fireEvent.click(screen.getByRole("button", { name: "‹ 찾던 상품 보기" }));
+  expect(screen.getByRole("list", { name: "찾은 상품" })).toBeTruthy();
+  expect(sent).toHaveLength(3);
+});
+
+test("맞는 코디가 없으면 무엇을 풀지 묻고, 고른 것만 푼다", async () => {
+  const raised = { pinned: [pants.id], budget: 110000 };
+  const sent = show(
+    outfit([pants], 50000, {
+      reason: "이 예산으로는 한 벌을 채울 수 없어요. 110,000원부터 돼요",
+      options: [raised, { pinned: [], budget: 50000 }],
+    }),
+    outfit([pants], 110000, { looks: [look(pants, shirt)] }),
+    outfit([], 110000, { looks: [look(knit)] }),
+  );
+  say("5만 원 이하 코디");
+  expect(
+    await screen.findByText(/110,000원부터 돼요. 어떤 조건을 풀까요\?/),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "기모 와이드 바지 고정 풀기" }),
+  ).toBeTruthy();
+  expect(sent).toHaveLength(1);
+  fireEvent.click(
+    screen.getByRole("button", { name: "예산 110,000원까지 올리기" }),
+  );
+  expect(await screen.findByText("코디 1벌을 만들었어요.")).toBeTruthy();
+  expect(sent[1]).toMatchObject({ said: "", outfit: raised, tool: "outfit" });
+  expect(screen.queryByRole("group", { name: "코디 조건 풀기" })).toBeNull();
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "기모 와이드 바지 고정 빼기" }),
+  );
+  expect(
+    await screen.findByText("고정을 풀었어요: 기모 와이드 바지"),
+  ).toBeTruthy();
+  expect(sent[2]).toMatchObject({ outfit: { pinned: [], budget: 110000 } });
 });

@@ -158,6 +158,7 @@ def test_어느_상품인지_분명하지_않으면_고르지_않고_묻는다(
     # 여럿이 보여도 이미 고정한 것이 있으면 그것이다
     held = chat(client, said, **carried(picked, shown=both))
     assert held["outfit"]["pinned"] == [brown]
+    assert looks(held)  # 다시 묻지 않는다
     # 고정한 것과 다른 바지만 보이면 보이는 것이다
     seen = chat(client, said, **carried(picked, shown=[black]))
     assert seen["outfit"]["pinned"] == [black]
