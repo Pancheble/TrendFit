@@ -11,7 +11,7 @@ x-app: &app
   <<: *common
   image: ${IMAGE:?}:server-${VERSION:?}
   build: ../server
-  environment:
+  environment: &app-env
     DATABASE_URL: postgresql+psycopg://trendfit:${POSTGRES_PASSWORD:?}@db/trendfit
     SEARCH_URL: http://search:9200
     PHOTO_KEY: ${PHOTO_KEY:?}
@@ -57,6 +57,11 @@ services:
   batch:
     <<: *app
     command: sh batch.sh
+    environment:
+      <<: *app-env
+      TREND_CRAWL_INSTAGRAM: ${TREND_CRAWL_INSTAGRAM:-}
+      TREND_CRAWL_TIKTOK: ${TREND_CRAWL_TIKTOK:-}
+      TREND_SOCIAL_HTML: ${TREND_SOCIAL_HTML:-}
 
   worker:
     <<: *app

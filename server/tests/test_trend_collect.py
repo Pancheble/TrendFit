@@ -3,6 +3,8 @@
 import json
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
+from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from test_trends import FakeDatalab, fake, flat, listed, risen
 
-from app.trend import batch, collect, router
+from app.trend import batch, collect, router, social
 from app.trend.collect import Source, Sources
 from app.trend.extract import candidates
 from app.trend.models import CollectedPost, FoundKeyword
@@ -175,3 +177,143 @@ def test_SNS가_막히면_남은_검색어를_묻지_않는다(
 
     assert collect.run(session, listed, datetime.now(UTC)) == (0, 0)
     assert len(asked) == 2  # robots.txt 한 번, 검색 한 번
+
+
+def test_태그_페이지에서_게시물을_찾아_후보를_확인한다(
+    session: Session, monkeypatch: pytest.MonkeyPatch, fake: FakeDatalab
+) -> None:
+    now = datetime.now(UTC)
+    monkeypatch.setenv("TREND_CRAWL_INSTAGRAM", "1")
+    monkeypatch.setenv("TREND_CRAWL_TIKTOK", "1")
+    calls: list[str] = []
+
+    def render(page: object, url: str, selector: str) -> social.Page:
+        calls.append(url)
+        if "/popular/" in url:
+            return social.parse(
+                b'<a href="https://other.test/p/abc/"></a>'
+                b'<a href="/reel/abc/?tracking=1"></a><a href="/reel/abc/"></a>'
+            )
+        if url.endswith("/reel/abc/"):
+            return social.parse(
+                (
+                    '<meta property="og:description" content="1K likes, 10 comments - writer on December 1: 발마칸 코트 #겨울코디 @writer">'
+                    f'<script type="application/json">{{"taken_at":{int(now.timestamp())}}}</script>'
+                    '<time datetime="2020-01-01T00:00:00Z"></time>'
+                    '<time datetime="2020-01-02T00:00:00Z"></time>'
+                ).encode()
+            )
+        assert "/tag/" in url
+        videos: list[dict[str, object]] = [
+            {
+                "desc": text,
+                "createTime": int(now.timestamp()),
+                "video": {},
+                "author": "writer",
+            }
+            for text in ("발마칸 코트 #겨울코디", "다시 발마칸 코트", "발마칸 코트 #AD")
+        ]
+        return social.parse(
+            f'<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">{json.dumps(videos)}</script>'.encode(),
+        )
+
+    monkeypatch.setattr(social, "render", render)
+    monkeypatch.setattr(
+        social,
+        "more_links",
+        lambda page, name, listing: list(social.links(name, listing)),
+    )
+    monkeypatch.setattr(
+        social, "crawl", lambda name, tags: social.read_pages(Mock(), name, tags)
+    )
+    sources = Sources(note="", bluesky=[], sources=[], social_tags=["코디"])
+    assert collect.run(session, sources, now) == (4, 2)
+    assert len(calls) == 3
+    assert collect.run(session, sources, now) == (4, 0)
+    posts = session.scalars(select(CollectedPost)).all()
+    assert {post.source for post in posts} == {"Instagram", "TikTok"}
+    assert all("writer" not in post.body for post in posts)
+    fake.answers = {"발마칸 코트": risen()}
+    assert batch.discover(session, []) == (["발마칸 코트"], 1)
+
+
+def test_차단된_출처는_멈추고_다른_출처는_읽는다(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TREND_CRAWL_INSTAGRAM", "1")
+    monkeypatch.setenv("TREND_CRAWL_TIKTOK", "1")
+    calls: list[str] = []
+
+    def render(page: object, url: str, selector: str) -> None:
+        calls.append(url)
+
+    monkeypatch.setattr(social, "render", render)
+    monkeypatch.setattr(
+        social,
+        "more_links",
+        lambda page, name, listing: list(social.links(name, listing)),
+    )
+    monkeypatch.setattr(
+        social, "crawl", lambda name, tags: social.read_pages(Mock(), name, tags)
+    )
+    sources = Sources(note="", bluesky=[], sources=[], social_tags=["코디", "패션"])
+    assert collect.run(session, sources, datetime.now(UTC)) == (0, 0)
+    assert len(calls) == 2
+
+
+def test_저장한_HTML을_네트워크_없이_읽는다(
+    session: Session, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("TREND_SOCIAL_HTML", str(tmp_path))
+    folder = tmp_path / "instagram"
+    folder.mkdir()
+    now = datetime.now(UTC)
+    (folder / "post.html").write_text(
+        f'<meta property="article:published_time" content="{now.isoformat()}">'
+        '<meta property="og:description" content="퍼 재킷 #코디">',
+        encoding="utf-8",
+    )
+    sources = Sources(note="", bluesky=[], sources=[])
+    assert collect.run(session, sources, now) == (1, 1)
+
+
+def test_오래된_인스타그램과_틱톡_글은_다음_배치에도_남는다(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime.now(UTC)
+    old = now - timedelta(days=90)
+    sources = Sources(note="", bluesky=[], sources=[], social_tags=["니트"])
+    monkeypatch.setattr(
+        collect,
+        "social_records",
+        lambda name, tags: [(f"{name} #니트", old.isoformat())],
+    )
+    assert collect.run(session, sources, now) == (2, 2)
+    assert collect.run(session, sources, now + timedelta(days=1)) == (2, 0)
+    posts = session.scalars(select(CollectedPost)).all()
+    assert {post.source for post in posts} == {"Instagram", "TikTok"}
+    assert all(post.posted_at == old for post in posts)
+
+
+def test_인증이_끝나면_같은_브라우저에서_계속한다(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = Mock()
+    prompt = page.get_by_text.return_value.first
+    prompt.is_visible.return_value = True
+    monkeypatch.setenv("TREND_SOCIAL_INTERACTIVE", "1")
+    assert social.ready(page)
+    page.bring_to_front.assert_called_once()
+    prompt.wait_for.assert_called_once_with(state="hidden", timeout=300_000)
+    monkeypatch.delenv("TREND_SOCIAL_INTERACTIVE")
+    assert not social.ready(page)
+
+
+def test_스크롤로_추가된_링크를_중복없이_읽는다() -> None:
+    page = Mock()
+    listing = social.parse(b'<a href="/reel/one/"></a>')
+    page.content.return_value = '<a href="/reel/one/"></a><a href="/reel/two/"></a>'
+    assert social.more_links(page, "Instagram", listing) == [
+        "https://www.instagram.com/reel/one/",
+        "https://www.instagram.com/reel/two/",
+    ]

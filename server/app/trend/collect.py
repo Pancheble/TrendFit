@@ -1,17 +1,19 @@
-"""SNS(Bluesky)와 패션·뷰티 매체의 RSS를 읽어 중복과 광고를 거르고 저장한다(#63).
+"""SNS와 패션·뷰티 매체의 RSS를 읽어 중복과 광고를 거르고 저장한다(#63).
 
-바깥을 부르는 곳은 `send` 하나이고, 시험은 그것만 바꾼다. 본문(RSS에 실린 글), 해시태그,
+Bluesky와 RSS는 send로, Instagram과 TikTok은 social 모듈에서 읽는다. 본문, 해시태그,
 게시 시각, 출처만 저장한다. 쓴 사람을 알 수 있는 값은 저장하기 전에 지운다.
 """
 
+import argparse
 import hashlib
 import html
 import json
 import logging
+import os
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from http.client import HTTPException
 from pathlib import Path
@@ -21,11 +23,14 @@ from urllib.parse import urlencode, urljoin
 from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 
+from playwright.sync_api import Error as BrowserError
 from pydantic import BaseModel
 from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.db import get_engine
+from app.trend import social
 from app.trend.datalab import KST
 from app.trend.models import CollectedPost
 
@@ -36,10 +41,18 @@ AGENT = "trend-collector"
 TIMEOUT = 10  # 초
 MAX_BYTES = 5_000_000
 BLUESKY = "https://api.bsky.app/xrpc/app.bsky.feed.searchPosts"
-OLD = timedelta(days=30)  # 이보다 먼저 쓴 글은 모으지 않고, 모은 것도 지운다
+OLD = timedelta(days=30)  # Bluesky와 RSS 보관 기간
 BODY = 5_000  # 글자
 
 AD = re.compile(r"\[(광고|AD|PR|협찬)\]|#광고|#협찬|유료\s?광고|원고료|제공받아")
+SOCIAL_AD = re.compile(
+    r"#(?:ad|sponsored|paidpartnership|pr)\b|수익성\s*링크|쿠폰팩|할인\s*쿠폰|할인링크|수익 일부",
+    re.IGNORECASE,
+)
+INSTAGRAM_BYLINE = re.compile(
+    r"^.*?\b(?:likes?|comments?)\s*[-–]\s*[^:]+:\s*", re.IGNORECASE
+)
+URL = re.compile(r"https?://\S+", re.IGNORECASE)
 # 기자 이름, 이메일, 계정 이름. 순서대로 지운다
 BYLINES = (
     re.compile(r"\[[^\[\]]{0,30}(기자|에디터)\]"),
@@ -57,6 +70,7 @@ class Source(BaseModel):
 class Sources(BaseModel):
     note: str
     bluesky: list[str]  # SNS에서 찾는 검색어
+    social_tags: list[str] = []
     sources: list[Source]  # 매체의 RSS
 
 
@@ -149,6 +163,26 @@ def parse_bluesky(data: bytes) -> Iterator[Post]:
             yield Post(body, tags, posted_at)
 
 
+def social_post(text: str, posted_at: datetime | None) -> Post | None:
+    if not posted_at or AD.search(text) or SOCIAL_AD.search(text):
+        return None
+    text = INSTAGRAM_BYLINE.sub("", text)
+    body = clean(URL.sub(" ", text)).strip('"')[:BODY]
+    if not re.search(r"\w", body):
+        return None
+    return Post(body, list(dict.fromkeys(re.findall(r"#(\w+)", body))), posted_at)
+
+
+def social_records(name: str, tags: list[str]) -> Iterator[tuple[str, str]]:
+    folder = os.getenv("TREND_SOCIAL_HTML")
+    if folder:
+        for path in sorted((Path(folder) / name.lower()).glob("*.html")):
+            with path.open("rb") as file:
+                yield from social.parse(file.read(MAX_BYTES)).records()
+    if os.getenv(f"TREND_CRAWL_{name.upper()}") == "1" and tags:
+        yield from social.crawl(name, tags)
+
+
 def digest(post: Post) -> str:
     """제목이 같으면(띄어쓰기, 부호 무시) 같은 글이다. 여러 매체가 같은 보도자료를 낸다."""
     title = re.sub(r"\W", "", post.body.split("\n", 1)[0]).lower()
@@ -159,7 +193,9 @@ def store(session: Session, name: str, posts: list[Post], now: datetime) -> int:
     """광고와 오래된 글을 빼고, 처음 보는 글을 저장한 수."""
     stored = 0
     for post in posts:
-        if post.posted_at < now - OLD or AD.search(post.body):
+        if post.posted_at > now or AD.search(post.body):
+            continue
+        if name not in social.PAGES and post.posted_at < now - OLD:
             continue
         added = session.scalar(
             insert(CollectedPost)
@@ -205,11 +241,48 @@ def permitted(name: str, url: str) -> bool:
     return False
 
 
+def collect_social(session: Session, tags: list[str], now: datetime) -> tuple[int, int]:
+    read = stored = 0
+    for name in social.PAGES:
+        received: list[Post] = []
+        missing_dates = 0
+        try:
+            for text, date in social_records(name, tags):
+                read += 1
+                if not date:
+                    missing_dates += 1
+                    continue
+                post = social_post(text, when(date))
+                if post:
+                    received.append(post)
+                if len(received) >= social.PER_TAG:
+                    stored += store(session, name, received, now)
+                    received.clear()
+        except (
+            OSError,
+            HTTPException,
+            ValueError,
+            RecursionError,
+            BrowserError,
+        ) as error:
+            logger.warning("%s: 읽지 못함(%s)", name, type(error).__name__)
+        if missing_dates:
+            logger.warning("%s: 게시 시각을 확인하지 못한 글 %d개", name, missing_dates)
+        if received:
+            stored += store(session, name, received, now)
+    return read, stored
+
+
 def run(session: Session, listed: Sources, now: datetime) -> tuple[int, int]:
     """(읽은 글 수, 거르고 새로 저장한 글 수). SNS를 먼저 읽는다."""
-    session.execute(delete(CollectedPost).where(CollectedPost.posted_at < now - OLD))
+    session.execute(
+        delete(CollectedPost).where(
+            CollectedPost.posted_at < now - OLD,
+            CollectedPost.source.not_in(tuple(social.PAGES)),
+        )
+    )
     session.commit()
-    read = stored = 0
+    read, stored = collect_social(session, listed.social_tags, now)
     if listed.bluesky and permitted("Bluesky", BLUESKY):
         for query in listed.bluesky:
             # ponytail: 검색어마다 최신 100건만 본다. 다음 쪽은 로그인해야 준다
@@ -229,3 +302,18 @@ def run(session: Session, listed: Sources, now: datetime) -> tuple[int, int]:
             read += len(posts)
             stored += store(session, source.name, posts, now)
     return read, stored
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    os.environ["TREND_SOCIAL_INTERACTIVE"] = "1"
+    parser = argparse.ArgumentParser(
+        description="Instagram과 TikTok을 보이는 브라우저에서 수집한다."
+    )
+    parser.add_argument("tags", nargs="*", default=load().social_tags)
+    args = parser.parse_args()
+    for platform in social.PAGES:
+        os.environ[f"TREND_CRAWL_{platform.upper()}"] = "1"
+    with Session(get_engine()) as session:
+        read, saved = collect_social(session, args.tags, datetime.now(UTC))
+        print(f"읽은 글 {read}개, 새로 저장한 글 {saved}개")

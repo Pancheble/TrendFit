@@ -21,7 +21,8 @@ services:
     build: ./search
 
   server:
-    image: ghcr.io/astral-sh/uv:python3.13-trixie-slim
+    build: ./server
+    user: root
     working_dir: /app
     command: >
       sh -c "uv sync --locked
@@ -44,8 +45,11 @@ services:
       # 네이버 데이터랩 키. 셸이나 .env에 없으면 트렌드 판정만 쉬고 나머지는 그대로 된다
       DATALAB_CLIENT_ID: ${DATALAB_CLIENT_ID:-}
       DATALAB_CLIENT_SECRET: ${DATALAB_CLIENT_SECRET:-}
-      # 1이면 트렌드 배치가 패션·뷰티 매체의 RSS를 모은다. 기본은 꺼 둔다
+      # 1이면 트렌드 배치가 SNS와 패션·뷰티 매체의 RSS를 모은다. 기본은 꺼 둔다
       TREND_COLLECT: ${TREND_COLLECT:-}
+      TREND_CRAWL_INSTAGRAM: ${TREND_CRAWL_INSTAGRAM:-}
+      TREND_CRAWL_TIKTOK: ${TREND_CRAWL_TIKTOK:-}
+      TREND_SOCIAL_HTML: ${TREND_SOCIAL_HTML:-}
       UV_PROJECT_ENVIRONMENT: /venv
       PYTHONDONTWRITEBYTECODE: 1
     ports: ["127.0.0.1:${SERVER_PORT:-8000}:8000"]
