@@ -20,6 +20,7 @@ const jacket: Detail = {
   image_url: null,
   source: null,
   description: "",
+  detail_image_urls: [],
   seller_name: "연습옷장",
   stock: 3,
   attributes: { category: "outer", materials: [], moods: [] },

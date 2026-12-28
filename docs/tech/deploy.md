@@ -119,7 +119,20 @@ sudo docker exec -it trendfit-prod-server-1 python -m app.demo_accounts
 
 시연이 끝나면 뒤에 `reset`을 붙여 처음 상태로 되돌린다.
 
-실제 상품을 넣으려면 [README](https://github.com/Pancheble/TrendFit#실제-상품-넣기)의 순서를 따르되 원본을 `trendfit-prod_catalog` 볼륨에 넣는다. 안 넣어도 가상 입점사 상품 300개로 돌아간다.
+공개 라이선스 상품은 [README](../../README.md#실제-상품-넣기)의 순서를 따르되 원본을 `trendfit-prod_catalog` 볼륨에 넣는다. 상품을 추가하지 않아도 가상 입점사 상품 300개로 돌아간다.
+
+### 무신사·에이블리 상품 가져오기
+
+서버 이미지에는 개발용 Chromium과 Playwright가 없다. 수집은 로컬 개발 환경에서 하고, 서버에는 검증한 JSON만 전달한다. 마이그레이션을 먼저 적용하고, 아래 예시는 서버에 전달한 파일이 `/tmp/marketplace.json`일 때 실행한다.
+
+```bash
+sudo docker cp /tmp/marketplace.json trendfit-prod-server-1:/tmp/marketplace.json
+sudo docker exec trendfit-prod-server-1 python -m app.catalog.marketplace --import /tmp/marketplace.json
+```
+
+처리 건수는 새로 추가한 건수와 갱신한 건수를 합친 값이다. 다시 실행해도 같은 상품이 늘어나지 않는다. 등록 후 상품 목록과 상세에서 원본 링크, 판매가, 대표 이미지와 상세 이미지를 확인한다. 브라우저가 외부 이미지 주소에 직접 접근하므로 상품 DB에 주소가 있다고 이미지 로딩이 보장되지는 않는다.
+
+배포용 이미지로 로컬 Docker에서 시험했다. 실제 EC2 적용과 무인 수집은 별도 검증이 필요하다. [검증 내용](../validation/catalog-import.md)
 
 ## 배포
 

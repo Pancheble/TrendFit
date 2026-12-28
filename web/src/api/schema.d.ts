@@ -1942,6 +1942,11 @@ export interface components {
             stock: number;
             /** Description */
             description: string;
+            /**
+             * Detail Image Urls
+             * @default []
+             */
+            detail_image_urls: string[];
             source: components["schemas"]["SourceOut"] | null;
             /** Seller Name */
             seller_name: string | null;
