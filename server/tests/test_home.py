@@ -93,6 +93,11 @@ def batch(session: Session, as_of: datetime | None = None) -> int:
     return home.rebuild(session, as_of)
 
 
+def db_now(session: Session) -> datetime:
+    """배치가 행동의 시각과 견주는 DB의 시계."""
+    return session.scalars(select(func.now())).one()
+
+
 def look(browser: TestClient) -> dict[str, Any]:
     response = browser.get("/api/home")
     assert response.status_code == 200
@@ -248,7 +253,7 @@ def test_근거는_그_상품의_순위를_올린_행동이다(
 def test_지운_근거는_다음_추천부터_빠지고_되돌리면_돌아온다(
     session: Session, a: tuple[TestClient, UUID]
 ) -> None:
-    now = datetime.now(UTC)
+    now = db_now(session)
     for _ in range(3):
         change(session, a[1], BLACK, KHAKI)
     batch(session, now)
@@ -884,7 +889,7 @@ def test_답의_형식이_틀리면_점수_순서가_나온다(
     llm_says: Callable[[Say], list[Given]],
     answer: str,
 ) -> None:
-    now = datetime.now(UTC)
+    now = db_now(session)
     record(session, a[1], WISH, NAVY)
     batch(session, now)
     by_score = tab(a[0])
@@ -906,7 +911,7 @@ def test_늦거나_실패하면_점수_순서가_나오고_다른_사람은_그�
     llm_says: Callable[[Say], list[Given]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    now = datetime.now(UTC)
+    now = db_now(session)
     late, broken = a, b
     fine = join(session, "c")
     for person, liked in (late, NAVY), (broken, COAT), (fine, KHAKI):
