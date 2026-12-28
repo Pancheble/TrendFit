@@ -78,6 +78,7 @@ JOSA = re.compile(r"(으로|에서|까지|부터|처럼|을|를|이|가|은|는|
 NOT_MODIFIER = re.compile(r"(은|는|한|운|던|의|을|를|이|가|에|로|고|며|서|과|와|도)$")
 # 해시태그는 "하이넥코트추천"처럼 뒤에 말을 더 붙인다
 TAIL = re.compile(r"(추천|코디|스타일링|스타일|룩)+$")
+SHORT_MODIFIERS = ("퍼", "롱", "숏", "울")  # 한 글자지만 이름을 꾸미는 말
 MIN_POSTS = 2
 TOP = 10
 
@@ -105,7 +106,7 @@ def phrases(text: str) -> set[str]:
                 found.add(word)  # 붙여 쓴 말: 퍼재킷
             elif (
                 word
-                and len(before) >= 2
+                and (len(before) >= 2 or before in SHORT_MODIFIERS)
                 and not before.isdigit()
                 and before not in PLAIN
                 and not NOT_MODIFIER.search(before)
