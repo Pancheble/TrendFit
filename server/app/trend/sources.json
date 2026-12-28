@@ -1,0 +1,9 @@
+{
+  "note": "하루 한 번 읽는 RSS. robots.txt에서 AI 봇이나 수집기를 막는 매체는 넣지 않는다(docs/tech/trend.md).",
+  "sources": [
+    { "name": "패션서울", "url": "https://fashionseoul.com/feed" },
+    { "name": "마리끌레르 패션", "url": "https://www.marieclairekorea.com/category/fashion/feed/" },
+    { "name": "마리끌레르 뷰티", "url": "https://www.marieclairekorea.com/category/beauty/feed/" },
+    { "name": "코스인코리아", "url": "https://www.cosinkorea.com/data/rss/news.xml" }
+  ]
+}

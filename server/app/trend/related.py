@@ -12,6 +12,7 @@ from sqlalchemy import ColumnElement, String, and_, case, func, literal, or_, se
 from sqlalchemy.orm import Session
 
 from app.catalog.models import Product
+from app.trend.found import found
 from app.trend.keywords import Keyword, load
 from app.trend.models import Trend, TrendType
 
@@ -48,25 +49,25 @@ def rising(session: Session) -> dict[str, Rising]:
         .where(Trend.type.in_((TrendType.STEADY, TrendType.FLASH)))
         .order_by(Trend.score.desc(), Trend.keyword.collate("C"))
     ).all()
-    listed = load() if trends else []
+    listed = load() + found(session) if trends else []
     return {t.keyword: Rising(words_of(t.keyword, listed), t.score) for t in trends}
 
 
-def keyword_column(found: Mapping[str, Rising]) -> ColumnElement[str | None]:
+def keyword_column(rising_now: Mapping[str, Rising]) -> ColumnElement[str | None]:
     """상품마다 어느 유행 키워드의 관련 상품인지. 여럿이면 점수가 가장 높은 것이다."""
-    if not found:
+    if not rising_now:
         return literal(None, String)
     return case(
-        *((named(trend.words), literal(keyword)) for keyword, trend in found.items()),
+        *((named(t.words), literal(keyword)) for keyword, t in rising_now.items()),
         else_=None,
     )
 
 
 def keywords_of(session: Session, products: Collection[UUID]) -> dict[UUID, str]:
     """그중 유행하는 키워드의 관련 상품과 그 키워드."""
-    if not (found := rising(session)):
+    if not (now := rising(session)):
         return {}
-    keyword = keyword_column(found)
+    keyword = keyword_column(now)
     rows = session.execute(
         select(Product.id, keyword).where(
             Product.id.in_(products), keyword.is_not(None)

@@ -19,6 +19,7 @@ x-app: &app
     TOSS_SECRET_KEY: ${TOSS_SECRET_KEY:-}
     DATALAB_CLIENT_ID: ${DATALAB_CLIENT_ID:-}
     DATALAB_CLIENT_SECRET: ${DATALAB_CLIENT_SECRET:-}
+    TREND_COLLECT: ${TREND_COLLECT:-1}
   volumes: ["catalog:/data"]
   depends_on:
     db: { condition: service_healthy }
