@@ -32,6 +32,15 @@ trap finish EXIT
 (. ./env.sh && docker compose build -q)
 ./deploy.sh
 python3 smoke.py "http://127.0.0.1:$port" "$key"
+# 다시 배포하는 동안 끊기지 않는다
+while sleep 0.1; do
+  curl -s -o /dev/null -m 5 -w '%{http_code}\n' -H "X-Origin-Key: $key" "http://127.0.0.1:$port/api/products"
+done >"$work/codes" &
+probe=$!
+./deploy.sh
+kill $probe
+echo "다시 배포하는 동안의 응답: $(sort "$work/codes" | uniq -c | xargs)"
+if grep -qv 200 "$work/codes"; then exit 1; fi
 # 백업으로 되돌리고, 컨테이너를 모두 지웠다가 다시 띄워도 자료가 남는다
 file=$(./backup.sh)
 ./restore.sh "$file" >>"$LOG" 2>&1
