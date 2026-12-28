@@ -1,6 +1,7 @@
 """가상 사용자 실험(#61). 사람이 아니라 취향을 코드로 정해 둔 가상 사용자다.
 
     uv run python -m experiments.virtual_users
+    uv run python -m experiments.virtual_users mixed  # 기록 없는 상품을 섞은 것(#111)
 
 재는 방법과 결과는 docs/validation/virtual-users.md에 있다. Docker로 시험용
 PostgreSQL을 새로 띄우고 끝나면 지운다. 이미 있는 DB는 건드리지 않는다.
@@ -11,12 +12,14 @@ PostgreSQL을 새로 띄우고 끝나면 지운다. 이미 있는 DB는 건드�
 
 import json
 import os
-from collections import defaultdict
+import sys
+from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import cached_property, partial
+from heapq import nlargest
 from math import ceil, inf, sqrt
 from pathlib import Path
 from random import Random
@@ -30,7 +33,9 @@ from sqlalchemy import create_engine, delete, insert, make_url, select, text
 from sqlalchemy.orm import Session
 from testcontainers.community.postgres import PostgresContainer
 
+from app.catalog.models import Product, ProductSize
 from app.catalog.virtual import build
+from app.contract import Attributes, ProductKind
 from app.db import get_engine
 from app.reco import ranking
 from app.reco.log import Slot, Swap
@@ -54,10 +59,14 @@ OUT = Path(__file__).parents[2] / "docs/validation/virtual-users"
 FINAL_SEEDS = range(1, 21)
 TUNING_SEEDS = range(101, 111)
 FIXED_SEEDS = range(201, 221)  # 고친 방법만 잰다. 고치기 전에 본 적 없는 난수다
+MIXED_TUNING_SEEDS = range(301, 311)  # 기록 없는 상품을 섞은 실험(#111)만 쓴다
+MIXED_FINAL_SEEDS = range(401, 421)
 T95 = {20: 2.093, 10: 2.262}  # 난수 개수 → 95% 구간의 t 값
 PEOPLE, CROWD, CROWD_ACTIONS = 20, 200, 10
 CHECKPOINTS = (0, 1, 2, 5, 10, 20, 30, 40, 60)
 TOP, RELEVANT = 3, 0.25
+COLD = 1_000  # 칸마다 섞는 기록 없는 상품의 수
+UNKNOWN = 0.3  # 그 상품의 속성을 하나씩 모를 확률
 
 START = datetime(2026, 9, 1, 12, tzinfo=UTC)
 DAYS_PER_ACTION = 1.5
@@ -324,15 +333,23 @@ def whole_outfit(row: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def hit_rate(person: Person, after: int, score: Callable[[Item], Any]) -> float:
-    """칸마다 재는 상품 중 위에서 TOP개가 정답 취향의 상위 RELEVANT에 드는 비율."""
-    rates = []
+def liked(person: Person, after: int) -> set[UUID]:
+    """재는 상품 중 칸마다 정답 취향의 상위 RELEVANT에 드는 것."""
+    found: set[UUID] = set()
     for items in person.unseen.values():
         truth = person.utility(items, person.test_outfit, after)
         line = sorted(truth.values(), reverse=True)[ceil(len(items) * RELEVANT) - 1]
-        best = sorted(items, key=score, reverse=True)[:TOP]
-        rates.append(fmean(truth[item.id] >= line for item in best))
-    return fmean(rates)
+        found |= {key for key, value in truth.items() if value >= line}
+    return found
+
+
+def picked(person: Person, score: Callable[[Item], Any]) -> list[list[Item]]:
+    """칸마다 재는 상품 중 위에서 TOP개."""
+    return [nlargest(TOP, items, key=score) for items in person.unseen.values()]
+
+
+def rate(picks: Sequence[Sequence[Item]], good: Callable[[UUID], bool]) -> float:
+    return fmean(fmean(good(item.id) for item in best) for best in picks)
 
 
 def product_score(item: Item, taste: Callable[[str, str], float]) -> float:
@@ -374,6 +391,39 @@ def of_rank(items: Sequence[Item], ranks: Mapping[UUID, int]) -> Scores:
     }
 
 
+def of_known(
+    items: Sequence[Item],
+    ranks: Mapping[UUID, int],
+    floor: float = 0.0,
+    unknown: float | None = None,
+) -> Scores:
+    """기록이 있는 상품끼리만 견준다. 자기보다 낮은 비율에 같은 점수의 반을 더한다.
+
+    기록이 있으면 floor~1에 놓는다. 없으면 unknown이고, 주지 않으면 floor다.
+    """
+    counts = Counter(ranks[item.id] for item in items if item.id in ranks)
+    share, below = {}, 0
+    for score, count in sorted(counts.items()):
+        share[score] = (below + count / 2) / counts.total()
+        below += count
+    return {
+        item.id: floor + (1 - floor) * share[ranks[item.id]]
+        if item.id in ranks
+        else floor
+        if unknown is None
+        else unknown
+        for item in items
+    }
+
+
+def by_middle(
+    item: Item, score: Callable[[Item], Any], learned: set[str]
+) -> tuple[float, int, UUID]:
+    """기록 없는 상품이 가운데에 오는 방법. 근거가 없는 칸은 랭킹 순서로 둔다."""
+    value, rank, key = score(item)
+    return (value if item.slot.value in learned else 0.0), rank, key
+
+
 def by_sum(
     item: Item,
     ranks: Mapping[UUID, int],
@@ -404,6 +454,44 @@ def prepare(session: Session) -> Catalog:
     return catalog
 
 
+def add_cold(session: Session, catalog: Catalog, seed: int, count: int) -> Catalog:
+    """아무도 보지 않은 가격 없는 실제 상품을 칸마다 count개 흉내 내어 더한다.
+
+    속성은 같은 칸의 가상 입점사 상품에서 하나씩 따로 뽑고, UNKNOWN의 확률로 비운다.
+    """
+    rng = Random(f"cold:{seed}")
+    known: defaultdict[str, list[Attributes]] = defaultdict(list)
+    for attributes in session.scalars(select(Product.attributes).order_by(Product.id)):
+        known[attributes.category].append(attributes)
+    mixed_in: dict[Slot, list[Item]] = {}
+    for slot, items in catalog.items():
+        products: list[Product] = []
+        while len(products) < count:
+            drawn = {
+                name: getattr(rng.choice(known[slot.value]), name)
+                for name in ("color", "fit", "pattern", "length", "materials", "moods")
+                if rng.random() >= UNKNOWN
+            }
+            attributes = Attributes.model_validate({"category": slot.value, **drawn})
+            if features(attributes):
+                products.append(
+                    Product(
+                        id=uuid5(NAMESPACE_URL, f"cold:{seed}:{slot}:{len(products)}"),
+                        kind=ProductKind.REAL,
+                        name="기록 없는 상품",
+                        attributes=attributes,
+                        sizes=[ProductSize(size="F", position=0, stock=0)],
+                    )
+                )
+        session.add_all(products)
+        mixed_in[slot] = [
+            *items,
+            *(Item(p.id, slot, "F", features(p.attributes)) for p in products),
+        ]
+    session.commit()
+    return mixed_in
+
+
 def join(session: Session, ids: Sequence[UUID]) -> None:
     session.execute(
         insert(User),
@@ -420,13 +508,20 @@ def simulate(
     fixes: Sequence[str] = (),
     people: int = PEOPLE,
     checkpoints: Sequence[int] = CHECKPOINTS,
+    cold: int | None = None,
 ) -> Hits:
-    """난수 하나. 빈 DB에 상품, 인기, 가상 사용자를 넣고 지점마다 잰다."""
-    catalog = prepare(session)
+    """난수 하나. 빈 DB에 상품, 인기, 가상 사용자를 넣고 지점마다 잰다.
+
+    cold를 주면(#111) 기록 없는 상품을 칸마다 그만큼 섞고, 추천에서 기록 없는 상품이
+    차지하는 비율도 함께 낸다.
+    """
+    shown = catalog = prepare(session)
+    if cold:
+        catalog = add_cold(session, catalog, seed, cold)
     crowd_taste = random_taste(Random(f"crowd:{seed}"), catalog)
     crowd = [make_person(seed, "crowd", n, catalog, crowd_taste) for n in range(CROWD)]
     for person in crowd:
-        person.seen = catalog  # 인기에는 모든 상품이 나온다
+        person.seen = shown  # 인기에는 섞은 상품만 빼고 모두 나온다
     persons = [
         make_person(seed, kind, n, catalog, crowd_taste)
         for kind in KINDS
@@ -447,7 +542,7 @@ def simulate(
         fix: {
             key: value
             for items in catalog.values()
-            for key, value in FIXES[fix](items, ranks).items()
+            for key, value in (FIXES | KNOWN_FIXES)[fix](items, ranks).items()
         }
         for fix in fixes
     }
@@ -494,12 +589,23 @@ def simulate(
                 ways[method] = score
                 if method not in CANDIDATES:
                     for fix in fixes:
-                        ways[f"{method}+{fix}"] = partial(score, popular=popular[fix])
-            if baselines:
+                        way: Callable[[Item], Any]
+                        way = partial(score, popular=popular[fix])
+                        if fix in MIDDLES:
+                            slots = {slot for slot, _, _ in by_user[person.id]}
+                            way = partial(by_middle, score=way, learned=slots)
+                        ways[f"{method}+{fix}"] = way
+            if baselines or cold is not None:
                 ways["popular"] = lambda item: (ranks.get(item.id, 0), item.id)
+            if baselines:
                 ways["sum"] = partial(by_sum, ranks=ranks, summed=summed, who=person.id)
+            answer = liked(person, after)
             for method, way in ways.items():
-                rates[method, person.kind].append(hit_rate(person, after, way))
+                picks = picked(person, way)
+                rates[method, person.kind].append(rate(picks, answer.__contains__))
+                if cold is not None:
+                    unranked = rate(picks, lambda key: key not in ranks)
+                    rates[method + NEW, person.kind].append(unranked)
         for way_and_kind, values in rates.items():
             found[way_and_kind].append(values)
 
@@ -514,6 +620,12 @@ def simulate(
 
 
 FIXES = {"최고 점수로 나누기": of_max, "낮은 상품의 비율": of_rank}
+# 기록 없는 상품이 섞였을 때(#111). 앞은 늘 맨 아래에, 뒤는 기록 있는 상품 사이에 둔다
+FLOORS = {f"바닥 {n}": partial(of_known, floor=n) for n in (0, 0.25, 0.5, 0.75)}
+MIDDLES = {f"가운데 {n}": partial(of_known, unknown=n) for n in (0.25, 0.5, 0.75)}
+KNOWN_FIXES = FLOORS | MIDDLES
+NOW, SIMPLEST = "낮은 상품의 비율", "바닥 0"
+NEW = "의 기록 없는 상품"  # 추천에서 기록 없는 상품이 차지하는 비율
 
 
 def run_seed(
@@ -522,15 +634,19 @@ def run_seed(
     baselines: bool,
     fixes: Sequence[str],
     seed: int,
+    cold: int | None = None,
 ) -> Hits:
     """난수마다 DB를 따로 쓴다."""
+    name = f"seed_{seed}" if cold is None else f"seed_{seed}_{cold}"
     engine = create_engine(url, isolation_level="AUTOCOMMIT")
     with engine.connect() as connection:
-        connection.execute(text(f"CREATE DATABASE seed_{seed} TEMPLATE blank"))
+        connection.execute(text(f"CREATE DATABASE {name} TEMPLATE blank"))
     engine.dispose()
-    engine = create_engine(make_url(url).set(database=f"seed_{seed}"))
+    engine = create_engine(make_url(url).set(database=name))
     with Session(engine) as session:
-        hits = simulate(session, seed, settings, baselines=baselines, fixes=fixes)
+        hits = simulate(
+            session, seed, settings, baselines=baselines, fixes=fixes, cold=cold
+        )
     engine.dispose()
     return hits
 
@@ -768,6 +884,112 @@ def draw(final: Sequence[Hits], fixed: Sequence[Hits], fix: str) -> None:
     gaps("ablation-fixed.svg", "고친 뒤 하나씩 뺐을 때의 변화", fixed, f"+{fix}")
 
 
+def choose_fix(tuning: Sequence[Hits]) -> str:
+    """가장 높은 후보. 바닥 0보다 1%p 이상 확실히 높지 않으면 바닥 0을 쓴다."""
+
+    def ahead(fix: str) -> Estimate:
+        return gap(tuning, f"ours+{fix}", f"ours+{SIMPLEST}")
+
+    best = max(KNOWN_FIXES, key=lambda fix: ahead(fix).mean)
+    found = ahead(best)
+    return best if found.mean >= 1 and found.verdict == "높음" else SIMPLEST
+
+
+def mixed_report(
+    tuning: Sequence[Hits], fix: str, final: Mapping[str, Sequence[Hits]]
+) -> str:
+    groups = [*((n, [k]) for k, n in KINDS.items()), ("여섯 종류 평균", ALL)]
+    now, new = f"ours+{NOW}", f"ours+{fix}"
+    ways = {"popular": "인기순", now: "지금 방법", new: "고친 방법"}
+
+    def level(runs: Sequence[Hits], way: str, kinds: Sequence[str]) -> str:
+        found = estimate([at(run, way, kinds, AFTER_FIRST) for run in runs])
+        return f"{found.mean:.1f}% ±{found.half:.1f}"
+
+    def versus(
+        runs: Sequence[Hits],
+        a: str,
+        b: str,
+        kinds: Sequence[str] = ALL,
+        points: Sequence[int] = AFTER_FIRST,
+    ) -> str:
+        found = gap(runs, a, b, kinds, points)
+        return f"{found.mean:+.1f} ±{found.half:.1f} {found.verdict}"
+
+    parts = [
+        "후보(고르는 난수, 섞은 경우, 여섯 종류 평균, 가상 사용자)",
+        table(
+            ["후보", "맞힌 비율", "- 지금 방법", f"- {SIMPLEST}", "기록 없는 상품"],
+            [
+                [
+                    name,
+                    level(tuning, f"ours+{name}", ALL),
+                    versus(tuning, f"ours+{name}", now),
+                    versus(tuning, f"ours+{name}", f"ours+{SIMPLEST}"),
+                    level(tuning, f"ours+{name}{NEW}", ALL),
+                ]
+                for name in (NOW, *KNOWN_FIXES)
+            ],
+        ),
+        f"고른 후보: {fix}\n",
+    ]
+    for name, runs in final.items():
+        parts += [
+            f"{name}: 맞힌 비율(1~60번 평균, 가상 사용자)",
+            table(
+                ["가상 사용자", *ways.values(), "고친 - 인기순", "고친 - 지금"],
+                [
+                    [
+                        n,
+                        *(level(runs, way, k) for way in ways),
+                        versus(runs, new, "popular", k),
+                        versus(runs, new, now, k),
+                    ]
+                    for n, k in groups
+                ],
+            ),
+            f"{name}: 행동 수마다(%p, 여섯 종류 평균, 가상 사용자)",
+            table(
+                ["차이", *(f"{c}번" for c in CHECKPOINTS)],
+                [
+                    [n, *(versus(runs, new, b, ALL, [p]) for p in (0, *AFTER_FIRST))]
+                    for n, b in (("고친 - 인기순", "popular"), ("고친 - 지금", now))
+                ],
+            ),
+            f"{name}: 추천에서 기록 없는 상품이 차지하는 비율(가상 사용자)",
+            table([*ways.values()], [[level(runs, way + NEW, ALL) for way in ways]]),
+        ]
+    return "\n".join(parts)
+
+
+def run_mixed(pool: ProcessPoolExecutor, url: str) -> None:
+    """기록 없는 상품을 섞은 경우와 섞지 않은 경우(#111)."""
+
+    def run(fixes: Sequence[str], seeds: Sequence[int], cold: int) -> list[Hits]:
+        one = partial(run_seed, url, {"ours": DEFAULTS}, False, fixes, cold=cold)
+        return list(pool.map(one, seeds))
+
+    # 고르는 난수에서 후보 하나를 정한 뒤에 마지막 난수를 돌린다
+    tuning = run((NOW, *KNOWN_FIXES), MIXED_TUNING_SEEDS, COLD)
+    fix = choose_fix(tuning)
+    final = {
+        name: run((NOW, fix), MIXED_FINAL_SEEDS, cold)
+        for name, cold in (("섞은 경우", COLD), ("가상 입점사 상품만", 0))
+    }
+    saved = {
+        "주의": "사람이 아니라 가상 사용자의 결과다",
+        "행동 수": CHECKPOINTS,
+        "고르는 난수": dict(zip(MIXED_TUNING_SEEDS, tuning, strict=True)),
+        "고른 후보": fix,
+        **{n: dict(zip(MIXED_FINAL_SEEDS, r, strict=True)) for n, r in final.items()},
+    }
+    (OUT / "results-mixed.json").write_text(
+        json.dumps(saved, ensure_ascii=False, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
+    print(mixed_report(tuning, fix, final))
+
+
 def main() -> None:
     with PostgresContainer("postgres:18", driver="psycopg") as postgres:
         url = postgres.get_connection_url()
@@ -781,6 +1003,9 @@ def main() -> None:
         get_engine().dispose()  # 연결이 남아 있으면 이 DB를 본떠 만들 수 없다
         workers = max(1, min(6, (os.cpu_count() or 2) // 2))
         with ProcessPoolExecutor(workers) as pool:
+            if sys.argv[1:] == ["mixed"]:
+                run_mixed(pool, url)
+                return
             # 고르는 난수에서 후보 하나를 정한 뒤에 마지막 난수를 돌린다
             tried = {"ours": DEFAULTS, **CANDIDATES}
             tuning = list(
