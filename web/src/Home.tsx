@@ -88,7 +88,7 @@ function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
               </Link>
             </>
           ) : signedIn ? (
-            "아직 기억하고 있는 게 없어서 인기순으로 보여 드려요. 찜하거나 사면 달라져요."
+            "지금은 인기순으로 보여 드려요. 찜하거나 사면 조금 뒤에 달라져요."
           ) : (
             "지금은 인기순이에요. 로그인하고 찜하거나 사면 달라져요."
           )}
@@ -108,7 +108,13 @@ function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
           </Chip>
         ))}
       </Chips>
-      {items.length === 0 && <p>아직 추천할 상품이 없어요.</p>}
+      {items.length === 0 && (
+        <p>
+          {signedIn
+            ? "더 추천할 상품이 없어요. 이미 사거나 찜한 상품은 빼고 보여 드려요."
+            : "아직 추천할 상품이 없어요."}
+        </p>
+      )}
       <ul className={`${grid} max-md:[&>li:nth-child(n+10)]:hidden`}>
         {items.map(({ product, reasons }) => (
           <ProductCard key={product.id} product={product}>

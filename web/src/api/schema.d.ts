@@ -477,6 +477,8 @@ export interface paths {
         /**
          * Get Home
          * @description 품절된 상품도 랭킹처럼 그대로 보인다. 지워진 상품은 저절로 빠진다.
+         *
+         *     만들어 둔 추천이 없는 탭은 인기순으로 채운다. 이때도 산 것과 찜한 것은 뺀다.
          */
         get: operations["get_home_api_home_get"];
         put?: never;
