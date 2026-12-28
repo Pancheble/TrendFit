@@ -7,7 +7,7 @@ import { won } from "./LookCart";
 import { HeartButton } from "./wish";
 
 // 가격대는 [가장 싼 값, 가장 비싼 값]. 양 끝을 포함한다
-const priceBands: [string, number?, number?][] = [
+export const priceBands: [string, number?, number?][] = [
   ["3만원 미만", undefined, 29_999],
   ["3-5만원대", 30_000, 49_999],
   ["5-10만원대", 50_000, 99_999],
@@ -22,7 +22,7 @@ const sortLabels = {
 } satisfies Record<NonNullable<ListQuery["sort"]>, string>;
 
 // 캔버스의 색 칩. 상품 그림의 색과 같다(server/app/catalog/virtual.py)
-const swatches: Record<keyof typeof colorLabels, string> = {
+export const swatches: Record<keyof typeof colorLabels, string> = {
   black: "#202022",
   white: "#eeece6",
   gray: "#8b8d90",
@@ -40,19 +40,25 @@ const swatches: Record<keyof typeof colorLabels, string> = {
 };
 
 /** 주소의 값이 아는 이름일 때만 쓴다. 손으로 고친 주소가 목록을 깨지 않게 */
-function known<T extends string>(
+export function known<T extends string>(
   labels: Record<T, string>,
   value: string | null,
 ) {
   return value && Object.hasOwn(labels, value) ? (value as T) : undefined;
 }
 
-function price(value: string | null) {
+export function price(value: string | null) {
   return value && /^\d{1,9}$/.test(value) ? Number(value) : undefined;
 }
 
 /** 실제 상품과 가상 입점사 상품의 수를 섞어 말하지 않는다 */
-function counts({ total, real_total }: { total: number; real_total: number }) {
+export function counts({
+  total,
+  real_total,
+}: {
+  total: number;
+  real_total: number;
+}) {
   const groups: [string, number][] = real_total
     ? [
         ["가상 입점사 상품", total - real_total],
@@ -334,7 +340,7 @@ export const navCategories = [
   "haircare",
 ] as const;
 
-const outlineButton =
+export const outlineButton =
   "h-12 rounded-lg border border-neutral-300 px-5 text-[15px] font-bold";
 
 export function Chips({

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { fetchMe } from "./Account";
 import { api, type Home as HomeData } from "./api/client";
-import { evidenceText } from "./evidence";
+import { evidenceText, trendText } from "./evidence";
 import { homeTabLabels } from "./labels";
 import { Chip, Chips, ProductCard } from "./ProductList";
 import { RankedAt } from "./Ranking";
@@ -13,7 +13,14 @@ type Tab = HomeData["tabs"][number];
 const grid =
   "-mx-4 grid grid-cols-3 gap-x-0.5 gap-y-5 md:mx-0 md:grid-cols-7 md:gap-y-7";
 
-/** 위쪽은 모두에게 같은 인기 상품, 아래쪽은 탭마다 다른 추천이다 */
+const note =
+  "flex flex-col gap-1 px-1.5 text-xs break-keep text-neutral-600 md:px-0.5";
+
+/** 유행하는 키워드 때문인지, 인기 덕분인지 */
+const why = (trend: string | null) =>
+  trend ? trendText(trend) : "인기순으로 골랐어요";
+
+/** 위쪽은 모두에게 같은 유행과 인기 상품, 아래쪽은 탭마다 다른 추천이다 */
 export function Home() {
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe });
   const home = useQuery({
@@ -28,6 +35,7 @@ export function Home() {
     },
   });
   const popular = home.data?.popular;
+  const trendy = popular?.items.some((product) => product.trend);
 
   return (
     <main className="mx-auto flex max-w-[1080px] flex-col gap-10 px-4 py-5 md:gap-13 md:py-8">
@@ -49,11 +57,20 @@ export function Home() {
         <section className="flex flex-col gap-4">
           <div className="flex items-end justify-between gap-3">
             <div className="flex flex-col gap-1">
-              <h2 className="text-xl font-bold">지금 인기 있는 상품</h2>
-              {popular.ranked_at && <RankedAt at={popular.ranked_at} />}
+              <h2 className="text-xl font-bold">
+                {trendy ? "지금 유행하는 상품" : "지금 인기 있는 상품"}
+              </h2>
+              {popular.judged_at ? (
+                <RankedAt
+                  at={popular.judged_at}
+                  note="유행은 하루 한 번 판정해요"
+                />
+              ) : (
+                popular.ranked_at && <RankedAt at={popular.ranked_at} />
+              )}
             </div>
             <Link
-              to="/ranking"
+              to={trendy ? "/trends" : "/ranking"}
               className="flex min-h-11 flex-none items-center text-sm"
             >
               전체보기 ›
@@ -61,7 +78,9 @@ export function Home() {
           </div>
           <ul className={`${grid} max-md:[&>li:nth-child(n+7)]:hidden`}>
             {popular.items.map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard key={product.id} product={product}>
+                {trendy && <p className={note}>{why(product.trend)}</p>}
+              </ProductCard>
             ))}
           </ul>
         </section>
@@ -74,6 +93,8 @@ export function Home() {
 function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
   const [picked, setPicked] = useState<Tab["tab"]>("clothes");
   const { items, personal, computed_at } = tabs.find((t) => t.tab === picked)!;
+  const trendy = items.some((item) => item.trend);
+  const order = trendy ? "유행하는 상품부터 인기순으로" : "인기순으로";
 
   return (
     <section className="flex flex-col gap-4">
@@ -88,7 +109,9 @@ function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
               </Link>
             </>
           ) : signedIn ? (
-            "지금은 인기순으로 보여 드려요. 찜하거나 사면 조금 뒤에 달라져요."
+            `지금은 ${order} 보여 드려요. 찜하거나 사면 조금 뒤에 달라져요.`
+          ) : trendy ? (
+            `지금은 ${order} 보여 드려요. 로그인하고 찜하거나 사면 달라져요.`
           ) : (
             "지금은 인기순이에요. 로그인하고 찜하거나 사면 달라져요."
           )}
@@ -116,10 +139,10 @@ function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
         </p>
       )}
       <ul className={`${grid} max-md:[&>li:nth-child(n+10)]:hidden`}>
-        {items.map(({ product, reasons }) => (
+        {items.map(({ product, reasons, trend }) => (
           <ProductCard key={product.id} product={product}>
             {personal && (
-              <div className="flex flex-col gap-1 px-1.5 text-xs break-keep text-neutral-600 md:px-0.5">
+              <div className={note}>
                 {reasons.map((reason) => (
                   <p key={reason.source}>
                     {evidenceText(
@@ -133,6 +156,7 @@ function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
                 {reasons.length === 0 && <p>인기순으로 골랐어요</p>}
               </div>
             )}
+            {trendy && <p className={note}>{why(trend)}</p>}
           </ProductCard>
         ))}
       </ul>

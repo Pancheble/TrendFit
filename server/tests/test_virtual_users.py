@@ -6,9 +6,9 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.catalog.models import Product, Seller
-from app.reco import home
 from app.reco.log import Slot
 from app.reco.models import Action
+from app.reco.ranking import popularity
 from app.shop.models import User
 from experiments.virtual_users import (
     FIXES,
@@ -70,7 +70,5 @@ def test_홈의_인기는_실험에서_고른_방법과_같다() -> None:
 
     chosen = KNOWN_FIXES[SIMPLEST](items, ranks)
 
-    popular = home.popularity(list(ranks.values()))
-    assert chosen == {
-        item.id: popular[ranks[item.id]] if item.id in ranks else 0 for item in items
-    }
+    popular = popularity((id, Slot.SHOES, score) for id, score in ranks.items())
+    assert chosen == {item.id: popular.get(item.id, 0) for item in items}

@@ -1,22 +1,24 @@
 """개인화 홈과 기억한 취향. 홈은 배치(home.py)가 만들어 둔 것을 읽기만 한다."""
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable, Mapping
 from datetime import UTC, datetime
-from itertools import groupby
-from typing import Literal
+from itertools import groupby, islice, zip_longest
+from typing import Literal, NamedTuple
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, delete, func, select, type_coerce, update
+from sqlalchemy import ColumnElement, delete, func, or_, select, type_coerce, update
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.catalog.models import Product
+from app.catalog.models import Product, ProductSize
 from app.catalog.router import ORDER, ProductOut, Sort
-from app.contract import ProductKind
+from app.contract import Category, ProductKind
 from app.db import SessionDep
 from app.reco.home import TABS, Tab, excluded, owned
+from app.reco.jacket import KIND as JACKET
+from app.reco.jacket import candidates, jackets
 from app.reco.log import Slot
 from app.reco.models import (
     ActionKind,
@@ -29,6 +31,8 @@ from app.reco.models import (
 from app.reco.preference import Source, evidence
 from app.shop.auth import CurrentUser, OptionalUser
 from app.shop.router import errors
+from app.trend.models import Trend
+from app.trend.related import keyword_column, rising
 
 router = APIRouter(tags=["reco"])
 
@@ -41,6 +45,7 @@ EvidenceKind = Literal[
     ActionKind.CART_ADD,
     ActionKind.PURCHASE,
     ActionKind.SWAP,
+    "jacket",  # 저장한 재킷에 맞췄다(jacket.py). 행동 하나가 아니다
 ]
 # preference.features의 속성과 헤어의 style
 Attribute = Literal["color", "fit", "pattern", "length", "material", "mood", "style"]
@@ -62,21 +67,28 @@ class Reason(EvidenceOut):
 
 class Pick(BaseModel):
     product: ProductOut
-    reasons: list[Reason]  # LLM이나 점수가 고른 순서. 없으면 인기 덕분에 나왔다
+    reasons: list[Reason]  # LLM이나 점수가 고른 순서
+    # 이 키워드가 유행이라서 앞에 나왔다. 이것도 reasons도 없으면 인기 덕분에 나왔다
+    trend: str | None
 
 
 class HomeTab(BaseModel):
     tab: Tab
     items: list[Pick]
-    personal: bool  # 내 기록으로 만들었는지. 아니면 인기순이다
+    personal: bool  # 내 기록으로 만들었는지. 아니면 유행하는 상품 뒤에 인기순이다
     computed_at: datetime | None  # 이 순서를 만든 때. 인기순이면 랭킹을 만든 때다
 
 
-class Popular(BaseModel):
-    """모두에게 같은 구역. 랭킹 화면의 앞쪽과 같다."""
+class PopularProduct(ProductOut):
+    trend: str | None  # 이 키워드가 유행이라서 나왔다. null이면 랭킹 순서로 나왔다
 
-    items: list[ProductOut]
+
+class Popular(BaseModel):
+    """모두에게 같은 구역. 유행하는 상품이 먼저고, 남는 자리는 랭킹의 앞쪽이다."""
+
+    items: list[PopularProduct]
     ranked_at: datetime | None  # 랭킹을 마지막으로 만든 때. 한 번도 없으면 null
+    judged_at: datetime | None  # 트렌드를 판정한 때. 유행하는 상품이 없으면 null
 
 
 class HomeOut(BaseModel):
@@ -84,27 +96,93 @@ class HomeOut(BaseModel):
     tabs: list[HomeTab]
 
 
+# 상품 목록의 인기순. 점수가 없는 상품은 뒤에 오고, 그중 살 수 없는 상품이 맨 뒤다
+BY_RANK = (
+    *ORDER[Sort.POPULAR],
+    Product.price.is_(None),
+    Product.created_at.desc(),
+    Product.id,
+)
+
+
 def by_rank(
     session: Session, limit: int, *filters: ColumnElement[bool]
 ) -> list[ProductOut]:
-    """상품 목록의 인기순과 같은 순서.
-
-    점수가 없는 상품은 뒤에 오고, 그중 살 수 없는 상품이 맨 뒤다.
-    """
+    """상품 목록의 인기순과 같은 순서."""
     products = session.scalars(
         select(Product)
         .outerjoin(Ranking, Ranking.product_id == Product.id)
         .where(Product.kind != ProductKind.SYNTHETIC, *filters)
         .options(selectinload(Product.sizes))
-        .order_by(
-            *ORDER[Sort.POPULAR],
-            Product.price.is_(None),
-            Product.created_at.desc(),
-            Product.id,
-        )
+        .order_by(*BY_RANK)
         .limit(limit)
     )
     return [ProductOut.model_validate(p) for p in products]
+
+
+class Trending(NamedTuple):
+    id: UUID
+    category: Category
+
+
+def trending(session: Session) -> dict[str, list[Trending]]:
+    """유행하는 키워드 → 관련 상품. 키워드는 점수가 높은 것부터, 상품은 인기순이다.
+
+    배치의 추천(home.catalog)처럼 품절은 빼고 가격 정보가 없는 상품은 넣는다.
+    """
+    trends = rising(session)
+    found: dict[str, list[Trending]] = {keyword: [] for keyword in trends}
+    if not found:
+        return found
+    keyword = keyword_column(trends)
+    rows = session.execute(
+        select(Product.id, Product.attributes, keyword)
+        .outerjoin(Ranking, Ranking.product_id == Product.id)
+        .where(
+            Product.kind != ProductKind.SYNTHETIC,
+            keyword.is_not(None),
+            or_(Product.price.is_(None), Product.sizes.any(ProductSize.stock > 0)),
+        )
+        .order_by(*BY_RANK)
+    )
+    for product_id, attributes, name in rows:
+        if name is not None:
+            found[name].append(Trending(product_id, attributes.category))
+    return found
+
+
+def in_turn(
+    found: Mapping[str, Iterable[Trending]],
+    limit: int,
+    categories: Collection[Category] = tuple(Category),
+    skip: Collection[UUID] = (),
+) -> dict[UUID, str]:
+    """놓을 상품과 그 키워드를 순서대로. 키워드마다 하나씩 번갈아 놓는다."""
+    turns = zip_longest(
+        *(
+            [(i.id, keyword) for i in items if i.category in categories]
+            for keyword, items in found.items()
+        )
+    )
+    placed = (item for turn in turns for item in turn if item and item[0] not in skip)
+    return dict(islice(placed, limit))
+
+
+def trends_first(
+    session: Session,
+    limit: int,
+    first: Mapping[UUID, str],
+    *filters: ColumnElement[bool],
+) -> list[tuple[ProductOut, str | None]]:
+    """유행하는 상품(first)을 앞에 놓고 남는 자리를 인기순으로 채운다."""
+    if not first:
+        return [(product, None) for product in by_rank(session, limit, *filters)]
+    ahead = {p.id: p for p in by_rank(session, limit, Product.id.in_(first))}
+    rest = by_rank(session, limit - len(ahead), Product.id.not_in(first), *filters)
+    return [
+        *((ahead[i], keyword) for i, keyword in first.items() if i in ahead),
+        *((product, None) for product in rest),
+    ]
 
 
 def names_of(session: Session, ids: Iterable[str]) -> dict[str, str]:
@@ -116,7 +194,10 @@ def names_of(session: Session, ids: Iterable[str]) -> dict[str, str]:
 
 
 def picks(session: Session, user_id: UUID) -> dict[str, list[Pick]]:
-    """배치가 만들어 둔 추천을 탭마다 묶는다."""
+    """배치가 만들어 둔 추천을 탭마다 묶는다.
+
+    맞춘 재킷이 배치 뒤에 지워졌으면 그 추천도 뺀다. 남겨 두면 까닭 없이 맨 앞에 있다.
+    """
     rows = session.scalars(
         select(HomeItem)
         .where(HomeItem.user_id == user_id)
@@ -127,6 +208,11 @@ def picks(session: Session, user_id: UUID) -> dict[str, list[Pick]]:
     names = names_of(
         session, {r[k] for r in reasons for k in ("after", "before") if r[k]}
     )
+    rows = [
+        row
+        for row in rows
+        if all(r["kind"] != JACKET or r["after"] in names for r in row.reasons)
+    ]
     return {
         tab: [
             Pick(
@@ -135,7 +221,9 @@ def picks(session: Session, user_id: UUID) -> dict[str, list[Pick]]:
                     Reason.model_validate(
                         reason
                         | {
-                            "slot": row.product.attributes.category,
+                            "slot": Slot.OUTER
+                            if reason["kind"] == JACKET
+                            else row.product.attributes.category,
                             "after": names[reason["after"]],
                             "before": names.get(reason["before"]),
                         }
@@ -144,6 +232,7 @@ def picks(session: Session, user_id: UUID) -> dict[str, list[Pick]]:
                     # 배치 뒤에 지워진 상품은 이름을 말할 수 없다
                     if {reason["after"], reason["before"]} - {None} <= names.keys()
                 ],
+                trend=None,
             )
             for row in found
         ][:SHOWN]
@@ -155,7 +244,9 @@ def picks(session: Session, user_id: UUID) -> dict[str, list[Pick]]:
 def get_home(session: SessionDep, user: OptionalUser) -> HomeOut:
     """품절된 상품도 랭킹처럼 그대로 보인다. 지워진 상품은 저절로 빠진다.
 
-    만들어 둔 추천이 없는 탭은 인기순으로 채운다. 이때도 산 것과 찜한 것은 뺀다.
+    위쪽은 누가 봐도 같다. 유행하는 상품이 먼저고, 산 것과 찜한 것도 빼지 않는다.
+    내 기록으로 만든 추천이 없으면 아래쪽도 유행하는 상품을 앞에 놓고 인기순으로 채운다.
+    기록은 있는데 추천이 비면 인기순으로만 채운다. 둘 다 산 것과 찜한 것은 뺀다.
     """
     run = session.get(RankingRun, 1)
     ranked_at = run.computed_at if run else None
@@ -165,20 +256,31 @@ def get_home(session: SessionDep, user: OptionalUser) -> HomeOut:
     mine = picks(session, home.user_id) if home else {}
     skip = excluded(session, [user.id])[user.id] if user else set()
     category = type_coerce(Product.attributes, JSONB)["category"].astext
+    trends = trending(session)
+    top = in_turn(trends, POPULAR)
     return HomeOut(
         popular=Popular(
-            items=by_rank(session, POPULAR, Product.id.in_(select(Ranking.product_id))),
+            items=[
+                PopularProduct(**product.model_dump(), trend=keyword)
+                for product, keyword in trends_first(
+                    session, POPULAR, top, Product.id.in_(select(Ranking.product_id))
+                )
+            ],
             ranked_at=ranked_at,
+            judged_at=session.scalar(select(func.max(Trend.judged_at)))
+            if top
+            else None,
         ),
         tabs=[
             HomeTab(
                 tab=tab,
                 items=mine.get(tab)
                 or [
-                    Pick(product=product, reasons=[])
-                    for product in by_rank(
+                    Pick(product=product, reasons=[], trend=keyword)
+                    for product, keyword in trends_first(
                         session,
                         SHOWN,
+                        {} if home else in_turn(trends, SHOWN, categories, skip),
                         category.in_(categories),
                         Product.id.not_in(skip),
                     )
@@ -202,6 +304,7 @@ class Remembered(EvidenceOut):
     at: datetime  # 그 행동을 한 때
     chosen: list[Taste]
     dropped: list[Taste]  # 칸 바꾸기에서 버린 쪽
+    # 재킷(jacket)은 취향이 아니라 맞출 기준이라 둘 다 비어 있다
 
 
 class Owned(BaseModel):
@@ -240,9 +343,11 @@ def remembered(session: Session, user_id: UUID) -> list[Remembered]:
                 Taste.model_validate({"attribute": attribute, "value": value})
                 for value in sorted(values)
             ]
+    bases = jackets(session, [user_id], owned(session, [user_id])).get(user_id, [])
     names = names_of(
         session,
-        {
+        {str(jacket.id) for jacket in bases}
+        | {
             value
             for source, (slot, *_) in found.items()
             if slot != Slot.HAIR
@@ -250,7 +355,7 @@ def remembered(session: Session, user_id: UUID) -> list[Remembered]:
             if value
         },
     )
-    return [
+    tastes_of = [
         Remembered.model_validate(
             {
                 "source": source.key,
@@ -264,10 +369,25 @@ def remembered(session: Session, user_id: UUID) -> list[Remembered]:
                 "dropped": dropped,
             }
         )
-        for source, (slot, chosen, dropped) in sorted(
-            found.items(), key=lambda pair: (pair[0].at, pair[0].key), reverse=True
-        )
+        for source, (slot, chosen, dropped) in found.items()
     ]
+    fitting = [
+        Remembered(
+            source=jacket.key,
+            kind=JACKET,
+            slot=Slot.OUTER,
+            after=names[str(jacket.id)],
+            before=None,
+            at=jacket.at,
+            chosen=[],
+            dropped=[],
+        )
+        for jacket in bases
+        if str(jacket.id) in names  # 그사이 지워졌다
+    ]
+    return sorted(
+        [*tastes_of, *fitting], key=lambda item: (item.at, item.source), reverse=True
+    )
 
 
 @router.get("/me/memory", responses=errors(401))
@@ -283,6 +403,9 @@ def check_source(session: Session, user_id: UUID, source: str) -> None:
     today = datetime.now(UTC).date()
     found = evidence(session, today, users=[user_id], with_forgotten=True)
     if any(item.source.key == source for *_, item in found):
+        return
+    saved = candidates(session, [user_id], forgotten={}).get(user_id, [])
+    if any(jacket.key == source for jacket in saved):
         return
     bought = owned(session, [user_id], with_forgotten=True).get(user_id, {})
     if source not in {f"owned:{product_id}" for product_id in bought}:

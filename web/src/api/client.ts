@@ -15,6 +15,10 @@ export type ProductDetail = components["schemas"]["ProductDetail"];
 export type ListQuery = NonNullable<
   paths["/api/products"]["get"]["parameters"]["query"]
 >;
+export type Conditions = Required<components["schemas"]["SearchConditions"]>;
+export type SearchQuery = NonNullable<
+  paths["/api/search"]["get"]["parameters"]["query"]
+>;
 export type Cart = components["schemas"]["Cart"];
 export type CartLine = components["schemas"]["CartLine"];
 export type Payment = components["schemas"]["PaymentOut"];

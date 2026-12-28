@@ -14,18 +14,21 @@
 - 점수가 근거마다의 몫으로 정확히 나뉘어서, 화면의 근거가 곧 순위에 쓰인 값이다.
 - 이미 산 상품과 지금 찜해 둔 상품은 뺀다. 산 옷과 비슷한 옷은 점수를 깎는다.
   화장품은 비슷한 것을 다시 사니 깎지 않는다.
+- 저장한 재킷에 맞춘 셔츠와 하의(jacket.py)를 옷 탭의 맨 앞에 놓는다. 그 뒤는 위의 점수
+  순서다. LLM이 순서를 바꿔도 이 상품들은 앞에 남는다.
 - 저장, 찜, 구매가 있던 사람만 다시 만든다. 본 것만으로는 홈이 바뀌지 않는다.
 - 점수 순서로 먼저 저장한 뒤 LLM(llm.py)에 순서와 이유를 물어 바꾼다. 늦거나 실패하면
   점수 순서가 그대로 남는다. 묻는 동안에는 표를 잠그지 않는다.
 """
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from itertools import zip_longest
 from math import fsum
 from random import Random
+from types import MappingProxyType
 from typing import Any, NamedTuple
 from uuid import UUID
 
@@ -37,6 +40,7 @@ from app.contract import Category, ProductKind
 from app.db import get_engine
 from app.outfit.models import OutfitSave
 from app.reco import llm, preference
+from app.reco.jacket import Jacket, jackets, match
 from app.reco.models import (
     Action,
     ActionKind,
@@ -53,6 +57,7 @@ from app.reco.preference import (
     features,
     forgotten_at,
 )
+from app.reco.ranking import popularity
 from app.shop.models import WishlistItem
 
 
@@ -120,38 +125,23 @@ def catalog(session: Session) -> list[Item]:
         .where(Product.kind != ProductKind.SYNTHETIC)
         .options(selectinload(Product.sizes))
     ).all()
-    ranked: defaultdict[Category, list[int]] = defaultdict(list)
-    for product in products:
-        if product.id in ranks:
-            ranked[product.attributes.category].append(ranks[product.id])
-    popular = {category: popularity(scores) for category, scores in ranked.items()}
+    popular = popularity(
+        (product.id, product.attributes.category, ranks[product.id])
+        for product in products
+        if product.id in ranks
+    )
     return [
         Item(
             product.id,
             product.attributes.category,
             features(product.attributes),
-            popular[product.attributes.category][ranks[product.id]]
-            if product.id in ranks
-            else 0.0,
+            popular.get(product.id, 0.0),
             ranks.get(product.id, 0),
             product.price is not None,
         )
         for product in products
         if product.price is None or product.stock > 0
     ]
-
-
-def popularity(scores: Sequence[int]) -> dict[int, float]:
-    """기록이 있는 상품의 랭킹 점수 → 인기(0보다 크고 1보다 작다).
-
-    점수가 더 낮은 상품의 비율에 같은 점수의 비율 절반을 더한다. 절반이라서 하나뿐이어도
-    기록 없는 상품(0)보다 높고, 모두 한 번씩만 봤어도 1이 되지 않는다.
-    """
-    share, below = {}, 0
-    for score, count in sorted(Counter(scores).items()):
-        share[score] = (below + count / 2) / len(scores)
-        below += count
-    return share
 
 
 def remember(session: Session, users: set[UUID], today: date) -> dict[UUID, Memory]:
@@ -264,18 +254,23 @@ def similarity(one: Features, other: Features) -> float:
 
 
 def reasons(
-    item: Item, memory: Memory, picked: Sequence[Source] = ()
+    item: Item,
+    memory: Memory,
+    picked: Sequence[Source] = (),
+    jacket: Jacket | None = None,
 ) -> list[dict[str, Any]]:
     """점수를 올린 근거를 큰 것부터. 없으면 인기 덕분에 나온 상품이다.
 
     LLM이 고른 근거(picked)가 있으면 그것을 쓴다. 이 상품의 점수를 올리지 않은 것은
     사실이 아니니 버리고, 남는 것이 없으면 점수대로 고른다.
+    재킷에 맞춰 고른 상품이면 그 재킷을 맨 앞에 말한다.
     """
     raised = {s: amount for s, amount in shares_of(item, memory).items() if amount > 0}
     best = [source for source in picked if source in raised] or sorted(
         raised, key=lambda source: (-raised[source], source.key)
     )
-    return [
+    fitted = [jacket.reason()] if jacket else []
+    raised_by = [
         {
             "source": source.key,
             "kind": source.kind.value,
@@ -294,8 +289,9 @@ def reasons(
                 )
             ),
         }
-        for source in best[:MAX_REASONS]
+        for source in best[: MAX_REASONS - len(fitted)]
     ]
+    return [*fitted, *raised_by]
 
 
 def like_owned(
@@ -345,9 +341,10 @@ class Shortlist(NamedTuple):
 
     user_id: UUID
     tab: Tab
-    items: list[Item]  # 점수 순서
+    items: list[Item]  # 재킷에 맞춘 것, 그 뒤는 점수 순서
     memory: Memory
     mine_by_category: Mapping[Category, Sequence[Features]]
+    fitted: Mapping[UUID, Jacket] = MappingProxyType({})  # 재킷에 맞춘 상품
 
 
 def clues_of(tab: Tab, memory: Memory) -> dict[Source, llm.Clue]:
@@ -370,7 +367,10 @@ def clues_of(tab: Tab, memory: Memory) -> dict[Source, llm.Clue]:
 def arrange(
     given: Shortlist, rng: Random
 ) -> tuple[list[tuple[Item, list[Source]]], llm.Answer]:
-    """LLM이 정한 순서와 상품마다 고른 근거. 답에서 빠진 상품은 점수 순서로 뒤에 붙인다."""
+    """LLM이 정한 순서와 상품마다 고른 근거. 답에서 빠진 상품은 점수 순서로 뒤에 붙인다.
+
+    재킷에 맞춘 상품은 LLM이 뒤로 보내도 앞에 둔다. 그 안의 순서만 LLM을 따른다.
+    """
     clues = clues_of(given.tab, given.memory)
     answer = llm.arrange(
         [
@@ -389,6 +389,7 @@ def arrange(
     picked = {c.candidate: [sources[n] for n in c.clues] for c in answer.choices}
     rest = [place for place in range(len(given.items)) if place not in picked]
     order = [(given.items[place], picked.get(place, [])) for place in [*picked, *rest]]
+    order.sort(key=lambda pair: pair[0].id not in given.fitted)
     return order, answer
 
 
@@ -429,10 +430,12 @@ def rearrange(session: Session, given: Shortlist, made_at: datetime) -> None:
             .execution_options(synchronize_session=False)
         )
         for position, (item, picked) in enumerate(order):
+            jacket = given.fitted.get(item.id)
+            why = reasons(item, given.memory, picked, jacket)
             session.execute(
                 update(HomeItem)
                 .where(*mine, HomeItem.product_id == item.id)
-                .values(position=position, reasons=reasons(item, given.memory, picked))
+                .values(position=position, reasons=why)
                 .execution_options(synchronize_session=False)
             )
     session.commit()
@@ -467,6 +470,8 @@ def rebuild(session: Session, as_of: datetime | None = None) -> int:
         memories = remember(session, users, now.astimezone(UTC).date())
         bought = owned(session, users)
         skip = excluded(session, users)
+        bases = jackets(session, users, bought)
+        by_id = {item.id: item for item in items}
         known = {
             product_id: (attributes.category, features(attributes))
             for product_id, attributes in session.execute(
@@ -479,7 +484,7 @@ def rebuild(session: Session, as_of: datetime | None = None) -> int:
         for user_id in users:
             memory = memories.get(user_id, EMPTY)
             mine = {p: known[p][1] for p in bought.get(user_id, ()) if p in known}
-            personal = bool(memory.total or mine)
+            personal = bool(memory.total or mine or user_id in bases)
             # 쓸 기록이 없어도 처리한 때는 남긴다. 없으면 배치마다 다시 처리한다
             session.add(Home(user_id=user_id, computed_at=now, personal=personal))
             session.flush()
@@ -490,19 +495,31 @@ def rebuild(session: Session, as_of: datetime | None = None) -> int:
                 by_category[known[product_id][0]].append(had)
             for tab in Tab:
                 chosen = choose(items, tab, memory, skip[user_id], by_category)
+                fitted: dict[UUID, Jacket] = {}
+                if tab is Tab.CLOTHES and user_id in bases:
+                    options = {
+                        item.id: item.category
+                        for item in items
+                        if item.priced and item.id not in skip[user_id]
+                    }
+                    fitted = match(session, user_id, bases[user_id], options)
+                    rest = [item for item in chosen if item.id not in fitted]
+                    chosen = [*(by_id[i] for i in fitted), *rest][:KEEP]
                 session.add_all(
                     HomeItem(
                         user_id=user_id,
                         tab=tab,
                         position=position,
                         product_id=item.id,
-                        reasons=reasons(item, memory),
+                        reasons=reasons(item, memory, jacket=fitted.get(item.id)),
                     )
                     for position, item in enumerate(chosen)
                 )
                 # 고를 것이 없거나 이 탭에서 한 행동이 없으면 물어볼 것이 없다
                 if len(chosen) > 1 and clues_of(tab, memory):
-                    waiting.append(Shortlist(user_id, tab, chosen, memory, by_category))
+                    waiting.append(
+                        Shortlist(user_id, tab, chosen, memory, by_category, fitted)
+                    )
     session.commit()
     for given in waiting:
         rearrange(session, given, now)

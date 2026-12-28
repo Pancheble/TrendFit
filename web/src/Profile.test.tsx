@@ -172,6 +172,41 @@ test("지우면 바로 사라지고, 지운 자리에서 마지막 것부터 되
   );
 });
 
+test("맞춘 재킷은 이름으로 보이고 지우고 되돌릴 수 있다", async () => {
+  const server = open({
+    remembered: [
+      {
+        source: "jacket:1",
+        kind: "jacket",
+        slot: "outer",
+        after: "레더 블랙 블루종",
+        before: null,
+        at: "2026-12-24T06:00:00Z",
+        chosen: [],
+        dropped: [],
+      },
+      ...three,
+    ],
+  });
+  expect(await screen.findByText("레더 블랙 블루종")).toBeTruthy();
+  expect(
+    screen.getByText(/어울리는 상의와 하의를 먼저 보여 드려요/),
+  ).toBeTruthy();
+
+  press("레더 블랙 블루종 지우기");
+  await waitFor(() =>
+    expect(screen.queryByText("레더 블랙 블루종")).toBeNull(),
+  );
+  press("되돌리기");
+  expect(await screen.findByText("레더 블랙 블루종")).toBeTruthy();
+  await waitFor(() =>
+    expect(server.calls).toEqual([
+      "DELETE /api/me/memory/jacket:1",
+      "PUT /api/me/memory/jacket:1",
+    ]),
+  );
+});
+
 test("지우지 못하면 되살리고 알린다", async () => {
   const server = open();
   await screen.findByText("1 바지를 찜했어요");

@@ -55,6 +55,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/search/conditions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Conditions */
+        get: operations["read_conditions_api_search_conditions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search */
+        get: operations["search_api_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/signup": {
         parameters: {
             query?: never;
@@ -545,7 +579,9 @@ export interface paths {
          * Get Home
          * @description 품절된 상품도 랭킹처럼 그대로 보인다. 지워진 상품은 저절로 빠진다.
          *
-         *     만들어 둔 추천이 없는 탭은 인기순으로 채운다. 이때도 산 것과 찜한 것은 뺀다.
+         *     위쪽은 누가 봐도 같다. 유행하는 상품이 먼저고, 산 것과 찜한 것도 빼지 않는다.
+         *     내 기록으로 만든 추천이 없으면 아래쪽도 유행하는 상품을 앞에 놓고 인기순으로 채운다.
+         *     기록은 있는데 추천이 비면 인기순으로만 채운다. 둘 다 산 것과 찜한 것은 뺀다.
          */
         get: operations["get_home_api_home_get"];
         put?: never;
@@ -1117,11 +1153,37 @@ export interface components {
          */
         ComposedOut: {
             /** Items */
-            items: components["schemas"]["OutfitProduct"][];
+            items: components["schemas"]["ComposedProduct"][];
             /** Total */
             total: number;
             /** Available Total */
             available_total: number;
+        };
+        /** ComposedProduct */
+        ComposedProduct: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["ProductKind"];
+            /** Name */
+            name: string;
+            /** Price */
+            price: number | null;
+            /** List Price */
+            list_price: number | null;
+            /** Brand */
+            brand: string | null;
+            /** Image Url */
+            image_url: string | null;
+            attributes: components["schemas"]["Attributes"];
+            /** Stock */
+            stock: number;
+            /** Sizes */
+            sizes: components["schemas"]["SizeOut"][];
+            /** Trend */
+            trend: string | null;
         };
         /**
          * Conditions
@@ -1543,6 +1605,8 @@ export interface components {
             product: components["schemas"]["ProductOut"];
             /** Reasons */
             reasons: components["schemas"]["Reason"][];
+            /** Trend */
+            trend: string | null;
         };
         /** PickSkinType */
         PickSkinType: {
@@ -1550,13 +1614,39 @@ export interface components {
         };
         /**
          * Popular
-         * @description 모두에게 같은 구역. 랭킹 화면의 앞쪽과 같다.
+         * @description 모두에게 같은 구역. 유행하는 상품이 먼저고, 남는 자리는 랭킹의 앞쪽이다.
          */
         Popular: {
             /** Items */
-            items: components["schemas"]["ProductOut"][];
+            items: components["schemas"]["PopularProduct"][];
             /** Ranked At */
             ranked_at: string | null;
+            /** Judged At */
+            judged_at: string | null;
+        };
+        /** PopularProduct */
+        PopularProduct: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["ProductKind"];
+            /** Name */
+            name: string;
+            /** Price */
+            price: number | null;
+            /** List Price */
+            list_price: number | null;
+            /** Brand */
+            brand: string | null;
+            /** Image Url */
+            image_url: string | null;
+            attributes: components["schemas"]["Attributes"];
+            /** Stock */
+            stock: number;
+            /** Trend */
+            trend: string | null;
         };
         /** ProductDetail */
         ProductDetail: {
@@ -1628,6 +1718,16 @@ export interface components {
             /** Stock */
             stock: number;
         };
+        /** ReadOut */
+        ReadOut: {
+            conditions: components["schemas"]["SearchConditions"];
+            /** Ignored */
+            ignored: string[];
+            /** Sample */
+            sample: boolean;
+            /** Failed */
+            failed: boolean;
+        };
         /** Reason */
         Reason: {
             /** Source */
@@ -1636,7 +1736,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "view" | "wish" | "cart_add" | "purchase" | "swap";
+            kind: "view" | "wish" | "cart_add" | "purchase" | "swap" | "jacket";
             slot: components["schemas"]["Slot"];
             /** After */
             after: string;
@@ -1664,7 +1764,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "view" | "wish" | "cart_add" | "purchase" | "swap";
+            kind: "view" | "wish" | "cart_add" | "purchase" | "swap" | "jacket";
             slot: components["schemas"]["Slot"];
             /** After */
             after: string;
@@ -1692,6 +1792,83 @@ export interface components {
             /** Studies */
             studies: components["schemas"]["StudyOut"][];
         };
+        /**
+         * SearchConditions
+         * @description 찾는 조건. 종류, 색, 가격은 꼭 지키고 나머지는 순서에만 쓴다.
+         *
+         *     한 속성에 값이 여럿이면 그중 하나면 된다.
+         */
+        SearchConditions: {
+            /**
+             * Categories
+             * @default []
+             */
+            categories: components["schemas"]["Category"][];
+            /**
+             * Kinds
+             * @default []
+             */
+            kinds: components["schemas"]["Kind"][];
+            /**
+             * Colors
+             * @default []
+             */
+            colors: components["schemas"]["ColorName"][];
+            /** Min Price */
+            min_price?: number | null;
+            /** Max Price */
+            max_price?: number | null;
+            /**
+             * Fits
+             * @default []
+             */
+            fits: components["schemas"]["Fit"][];
+            /**
+             * Patterns
+             * @default []
+             */
+            patterns: components["schemas"]["Pattern"][];
+            /**
+             * Lengths
+             * @default []
+             */
+            lengths: components["schemas"]["Length"][];
+            /**
+             * Materials
+             * @default []
+             */
+            materials: components["schemas"]["Material"][];
+            /**
+             * Moods
+             * @default []
+             */
+            moods: components["schemas"]["Mood"][];
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+        };
+        /** SearchOut */
+        SearchOut: {
+            /** Items */
+            items: components["schemas"]["ProductOut"][];
+            /** Total */
+            total: number;
+            /** Real Total */
+            real_total: number;
+            /** Capped */
+            capped: boolean;
+            /** Brands */
+            brands: string[];
+            /** Loose */
+            loose: boolean;
+        };
+        /**
+         * SearchSort
+         * @enum {string}
+         */
+        SearchSort: "relevance" | "popular" | "price_asc" | "discount" | "price_desc";
         /** Setup */
         Setup: {
             /** Consents */
@@ -2143,6 +2320,89 @@ export interface operations {
                 content: {
                     "application/x-ndjson": unknown;
                 };
+            };
+        };
+    };
+    read_conditions_api_search_conditions_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_api_search_get: {
+        parameters: {
+            query?: {
+                categories?: components["schemas"]["Category"][];
+                kinds?: components["schemas"]["Kind"][];
+                colors?: components["schemas"]["ColorName"][];
+                min_price?: number | null;
+                max_price?: number | null;
+                fits?: components["schemas"]["Fit"][];
+                patterns?: components["schemas"]["Pattern"][];
+                lengths?: components["schemas"]["Length"][];
+                materials?: components["schemas"]["Material"][];
+                moods?: components["schemas"]["Mood"][];
+                text?: string;
+                brand?: string | null;
+                in_stock?: boolean;
+                sort?: components["schemas"]["SearchSort"];
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 검색 엔진이 준비되지 않음 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

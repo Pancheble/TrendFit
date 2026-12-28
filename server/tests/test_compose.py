@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 from test_cart import member
 from test_products import product
@@ -19,6 +19,7 @@ from app.outfit.compose import (
     CannotCompose,
     Item,
     harmony,
+    load_items,
     narrow,
     pair_harmony,
     recommend,
@@ -27,7 +28,7 @@ from app.outfit.compose import (
     tone_of,
 )
 from app.outfit.compose import compose as compose_items
-from app.reco import preference, ranking
+from app.reco import home, preference, ranking
 from app.reco.log import record
 from app.reco.models import Action, ActionKind
 from app.shop.models import User
@@ -388,6 +389,60 @@ def test_취향이_후보에_반영된다(session: Session) -> None:
 
     assert theirs[0] == str(gray)
     assert mine.index(str(navy)) < mine.index(str(gray))
+
+
+def test_아무도_보지_않은_상품이_많이_들어와도_기록_있는_상품의_인기는_그대로다(
+    session: Session,
+) -> None:
+    names = ("기록 없음", "한 번 봄", "찜함", "품절", "인기", "다른 부위")
+    parts = ("shoes",) * 5 + ("bag",)
+    known = {
+        put(session, part, name=name, stock=int(name != "품절")): name
+        for name, part in zip(names, parts, strict=True)
+    }
+    by_name = {name: product_id for product_id, name in known.items()}
+    fans = [User(email=f"fan{i}@example.com", password_hash="x") for i in range(2)]
+    session.add_all(fans)
+    session.flush()
+    for fan, kind, name in (
+        (fans[0], ActionKind.VIEW, "한 번 봄"),
+        (fans[0], ActionKind.WISH, "찜함"),
+        (fans[0], ActionKind.CART_ADD, "품절"),
+        (fans[0], ActionKind.PURCHASE, "인기"),
+        (fans[1], ActionKind.PURCHASE, "인기"),
+        (fans[0], ActionKind.VIEW, "다른 부위"),
+    ):
+        detail = {"size": "M"} if kind is ActionKind.CART_ADD else {}
+        record(session, fan.id, kind, by_name[name], **detail)
+    session.commit()
+    ranking.rebuild(session)
+
+    def popular() -> dict[str, float]:
+        """로그인하지 않으면 취향 점수가 곧 상품의 인기다."""
+        items = load_items(session, None, [Category.SHOES, Category.BAG])
+        return {known[i.id]: i.taste for i, _ in items if i.id in known}
+
+    before = popular()
+    session.execute(
+        insert(Product),
+        [
+            {
+                "id": UUID(int=10_000 + n),
+                "kind": ProductKind.REAL,
+                "name": "새 신발",
+                "price": None,
+                "attributes": Attributes(category=Category.SHOES),
+            }
+            for n in range(10_000)
+        ],
+    )
+    session.commit()
+
+    assert popular() == before
+    assert [before[name] for name in names] == [0, 1 / 8, 3 / 8, 5 / 8, 7 / 8, 1 / 2]
+    # 홈도 같은 값을 쓴다. 품절된 상품은 홈에 나오지 않지만 견줄 때는 함께 센다
+    at_home = {known[i.id]: i.popular for i in home.catalog(session) if i.id in known}
+    assert at_home == {name: v for name, v in before.items() if name != "품절"}
 
 
 def test_원피스를_고정하면_상의와_하의를_비운다(

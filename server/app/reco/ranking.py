@@ -7,7 +7,8 @@
 - 조회 대비 비율을 쓰지 않아서, 한 번 보여 한 번 팔린 상품은 한 사람 몫(4)뿐이다.
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -59,6 +60,28 @@ def scores(session: Session) -> dict[UUID, int]:
     for (_, product_id), score in strongest.items():
         total[product_id] += score
     return total
+
+
+def popularity(ranked: Iterable[tuple[UUID, str, int]]) -> dict[UUID, float]:
+    """랭킹 기록이 있는 (상품, 칸, 점수) → 상품의 인기(0보다 크고 1보다 작다).
+
+    홈과 코디 조합이 함께 쓴다. 같은 칸의 상품끼리만 견준다. 기록이 없는 상품은 넣지
+    않고 부르는 쪽에서 0으로 본다. 함께 견주면 기록 없는 상품이 많을 때 기록 있는
+    상품의 인기가 모두 1에 가까워진다.
+    점수가 더 낮은 상품의 비율에 같은 점수의 비율 절반을 더한다. 절반이라서 하나뿐이어도
+    기록 없는 상품(0)보다 높고, 모두 한 번씩만 봤어도 1이 되지 않는다.
+    """
+    slots: defaultdict[str, dict[UUID, int]] = defaultdict(dict)
+    for product_id, slot, score in ranked:
+        slots[slot][product_id] = score
+    popular: dict[UUID, float] = {}
+    for products in slots.values():
+        share, below = {}, 0
+        for score, count in sorted(Counter(products.values()).items()):
+            share[score] = (below + count / 2) / len(products)
+            below += count
+        popular |= {product_id: share[score] for product_id, score in products.items()}
+    return popular
 
 
 def rebuild(session: Session) -> int:

@@ -24,7 +24,7 @@ git config core.hooksPath .githooks
 docker compose up
 ```
 
-처음에는 이미지와 패키지를 받느라 1~2분쯤 걸린다. DB 표를 만들고 가상 입점사 상품 300개를 넣는 일까지 함께 한다.
+처음에는 이미지와 패키지를 받느라 몇 분 걸린다(검색 엔진 이미지가 약 1GB다). 검색 엔진이 메모리를 1GB쯤 쓴다. DB 표를 만들고 가상 입점사 상품 300개를 넣는 일까지 함께 한다.
 
 | 무엇 | 주소 |
 | --- | --- |
@@ -92,6 +92,18 @@ docker compose exec server uv run python -m app.catalog.review <상품 ID> color
 ```
 
 지금은 외부 API 없이 정해 둔 낱말과 가장 넓은 색만 보는 예시다. 임베딩도 자리만 채운 값이라 뜻 검색에 쓸 수 없다. 진짜 모델은 `server/app/catalog/tagger.py`의 `read`와 `embed`를 바꿔 끼우고 `NAME`을 바꾼다. 그러면 모든 상품을 다시 태깅한다.
+
+### 말로 찾기
+
+찾는 말을 조건으로 읽고(`GET /api/search/conditions`), 그 조건으로 찾는다(`GET /api/search`). 검색 엔진은 OpenSearch이고, 한국어를 나누는 Nori를 넣은 이미지는 `search/Dockerfile`에 있다. 포트는 밖에 열지 않는다. 꺼져 있으면 검색만 안 되고 나머지는 그대로 된다.
+
+상품이 바뀌었는지 1분마다 보고, 바뀌었으면 색인을 통째로 새로 만들어 갈아 끼운다. 바로 반영하려면 손으로 돌린다. 색인의 가격은 후보를 고르는 데만 쓰고, 화면에 나오는 가격과 재고, 조건에 맞는지는 늘 DB의 지금 값으로 본다. 그래서 새 상품이나 값을 내린 상품은 1분쯤 늦게 나올 수 있어도, 조건을 어긴 상품은 나오지 않는다.
+
+```bash
+docker compose exec server uv run python -m app.search.index
+```
+
+지금은 외부 API 없이 공통 속성의 낱말과 가격 표현만 읽는 예시다. 저장된 임베딩도 자리만 채운 값이라 뜻 검색은 꺼 두었다. 진짜 모델(#127)은 `server/app/search/reader.py`의 `ask`와 `embed`를 바꿔 끼우고, `EMBEDDING`에 상품 임베딩의 모델 이름을 적는다.
 
 ### 실제 상품 넣기
 
