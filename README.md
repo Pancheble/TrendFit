@@ -137,6 +137,8 @@ docker compose exec server uv run python -m app.search.index
 
 메뉴의 "AI 추천"(`/chat`)에서 앞의 조건에 이어 말한다(`POST /api/agent/chat`). 화면이 지금까지의 조건을 들고 있다가 한 말과 함께 보낸다. 서버는 대화를 저장하거나 로그에 남기지 않는다. 해석기는 무엇을 바꿀지만 답하고, `server/app/agent/change.py`의 `apply`가 확인한 뒤 고친다. 찾기는 위의 말로 찾기를 그대로 쓴다.
 
+"이 바지에 어울리는 코디"라고 하면 코디를 부른다. 해석기는 상품을 보지 못하고 "바지"라고만 답한다. 어느 상품인지는 `server/app/agent/outfit.py`가 화면에 보이는 상품에서 찾고, 하나로 정해지지 않으면 묻는다. 코디는 `recommend`(`server/app/outfit/compose.py`)가 만든다. 고정한 상품과 예산은 찾는 조건과 따로 이어진다.
+
 지금은 외부 API 없이 정해 둔 말만 알아듣는 예시다. 진짜 모델은 `server/app/agent/listen.py`의 `ask`를 바꿔 끼운다. 조건을 얼마나 맞게 고치는지는 아래 명령으로 잰다. 결과는 [docs/validation/chat.md](docs/validation/chat.md)에 있다.
 
 ```bash

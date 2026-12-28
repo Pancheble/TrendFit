@@ -571,7 +571,7 @@ export function ConditionChips({
   );
 }
 
-function Pill({
+export function Pill({
   name,
   onRemove,
   children,

@@ -1,5 +1,6 @@
 """코디 보기, 저장, 한 번에 담기. 총액은 늘 상품의 지금 가격으로 계산한다."""
 
+from collections.abc import Collection
 from typing import Annotated
 from uuid import UUID
 
@@ -159,8 +160,15 @@ def compose_outfits(
         )
     except CannotCompose as error:
         raise HTTPException(409, error.message) from None
+    return composed(session, looks, body.pinned)
+
+
+def composed(
+    session: Session, looks: list[list[Product]], pinned: Collection[UUID]
+) -> list[ComposedOut]:
+    """`recommend`의 답을 화면에 줄 모양으로 바꾼다. 대화로 부른 코디도 쓴다."""
     # 고정한 상품은 유행이라서 고른 것이 아니다
-    chosen = {p.id for products in looks for p in products} - set(body.pinned)
+    chosen = {p.id for products in looks for p in products} - set(pinned)
     trends = keywords_of(session, chosen)
     return [
         ComposedOut(

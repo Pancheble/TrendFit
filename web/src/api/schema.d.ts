@@ -1249,10 +1249,25 @@ export interface components {
              */
             conditions: components["schemas"]["SearchConditions"];
             /**
+             * @default {
+             *       "pinned": []
+             *     }
+             */
+            outfit: components["schemas"]["OutfitConditions"];
+            /** @default products */
+            tool: components["schemas"]["Tool"];
+            /**
              * Offset
              * @default 0
              */
             offset: number;
+            /**
+             * Shown
+             * @default []
+             */
+            shown: string[];
+            /** Pick */
+            pick?: string | null;
         };
         /**
          * ChatOption
@@ -1267,6 +1282,9 @@ export interface components {
         /** ChatOut */
         ChatOut: {
             conditions: components["schemas"]["SearchConditions"];
+            outfit: components["schemas"]["OutfitConditions"];
+            /** Pinned */
+            pinned: components["schemas"]["ProductOut"][];
             /** Unused */
             unused: string[];
             /** Sample */
@@ -1277,6 +1295,30 @@ export interface components {
             products: components["schemas"]["SearchOut"] | null;
             /** Options */
             options: components["schemas"]["ChatOption"][];
+            composed: components["schemas"]["ChatOutfit"] | null;
+        };
+        /**
+         * ChatOutfit
+         * @description 부른 코디. 점수는 주지 않는다.
+         */
+        ChatOutfit: {
+            /** Looks */
+            looks: components["schemas"]["ComposedOut"][];
+            /**
+             * Unclear
+             * @default false
+             */
+            unclear: boolean;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Options
+             * @default []
+             */
+            options: components["schemas"]["OutfitConditions"][];
         };
         /**
          * Choice
@@ -1708,6 +1750,19 @@ export interface components {
          * @enum {string}
          */
         Outcome: "none" | "mixed" | "difference" | "rate";
+        /**
+         * OutfitConditions
+         * @description 코디를 부르는 조건. 상품을 찾는 조건과 따로 이어진다.
+         */
+        OutfitConditions: {
+            /**
+             * Pinned
+             * @default []
+             */
+            pinned: string[];
+            /** Budget */
+            budget?: number | null;
+        };
         /** OutfitOut */
         OutfitOut: {
             /**
@@ -2306,11 +2361,10 @@ export interface components {
          * Tool
          * @description 대화가 부를 수 있는 일. 여기에 없는 이름은 형식에서 걸러진다.
          *
-         *     모두 읽기만 한다. 코디(#104)와 화장품 추천은 여기에 이름을 더하고 router.py의
-         *     `chat`에서 부른다.
+         *     모두 읽기만 한다. 화장품 추천은 여기에 이름을 더하고 router.py의 `chat`에서 부른다.
          * @enum {string}
          */
-        Tool: "products";
+        Tool: "products" | "outfit";
         /** TrendGraph */
         TrendGraph: {
             /** Keyword */
@@ -2650,7 +2704,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                session?: string | null;
+            };
         };
         requestBody: {
             content: {
