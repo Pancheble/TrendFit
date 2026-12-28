@@ -1,5 +1,6 @@
 """입어 보기. 이미지는 작업으로 넣기만 하고 worker.py가 만든다."""
 
+from collections.abc import Callable
 from typing import Literal
 from uuid import UUID
 
@@ -20,6 +21,7 @@ from app.reco.models import ActionKind
 from app.shop.auth import CurrentUser
 from app.shop.models import User
 from app.shop.router import errors
+from app.tryon.clothes import ClothingOut, find_clothing
 from app.tryon.editor import Look, load_look
 from app.tryon.models import Choice, HairStyle, JobStatus, Person, Tryon, TryonJob
 from app.tryon.person import chosen, private
@@ -56,6 +58,15 @@ class SwapIn(BaseModel):
     value: str  # 상품 ID나 헤어 스타일
 
 
+class Wear(BaseModel):
+    """내 옷 하나를 종류에 맞는 칸에 넣는다."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    job_id: UUID  # SwapIn의 것과 같다
+    clothing_id: UUID
+
+
 class Locks(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -80,11 +91,15 @@ class Image(BaseModel):
 
 
 class Wearing(BaseModel):
-    """칸 하나. 헤어 칸은 hair에, 나머지는 product에 든다. 둘 다 null이면 비었다."""
+    """칸 하나. 헤어는 hair에, 상품은 product에, 내 옷은 mine에 든다.
+
+    셋 다 null이면 비었다.
+    """
 
     slot: Slot
     product: ProductOut | None
     hair: HairStyle | None
+    mine: ClothingOut | None  # 파는 상품이 아니라서 담기와 합계에서 빠진다
 
 
 class SlotOut(Wearing):
@@ -138,10 +153,12 @@ def image_of(job: TryonJob | None) -> Image | None:
 
 def wearing(look: Look, slot: Slot) -> Wearing:
     product = look.products.get(slot)
+    mine = look.clothes.get(slot)
     return Wearing(
         slot=slot,
         product=ProductOut.model_validate(product) if product else None,
         hair=look.hair if slot == Slot.HAIR else None,
+        mine=ClothingOut.of(mine) if mine else None,
     )
 
 
@@ -171,11 +188,13 @@ def out(session: Session, tryon: Tryon) -> TryonOut:
     for slot in Slot:
         if slot in tryon.slots or slot in SWAPPABLE:
             product = look.products.get(slot)
+            worn = wearing(look, slot)
             slots.append(
                 SlotOut(
                     slot=slot,
                     product=product and OutfitProduct.model_validate(product),
-                    hair=wearing(look, slot).hair,
+                    hair=worn.hair,
+                    mine=worn.mine,
                     locked=slot in tryon.locked,
                 )
             )
@@ -265,30 +284,63 @@ def swap(
     작업 번호는 candidate.job_id다. 앞서 부탁한 것은 새것으로 바뀐다.
     """
     tryon = owned(session, user, tryon_id, lock=True)
-    before = session.get(TryonJob, body.job_id)
+    return request_swap(
+        session,
+        user,
+        tryon,
+        body.job_id,
+        body.slot,
+        body.value,
+        lambda: fits(session, body.slot, body.value),
+    )
+
+
+@router.post("/{tryon_id}/clothes", status_code=202, responses=errors(401, 404, 409))
+def wear(
+    tryon_id: UUID, body: Wear, user: CurrentUser, session: SessionDep
+) -> TryonOut:
+    """렌즈로 넣은 내 옷을 종류에 맞는 칸에 넣어 본다. 그 뒤는 칸 바꾸기와 같다."""
+    # 잠가 두면 그 사이에 옷을 지워도 이 작업까지 함께 지워진다(storage.delete_clothes)
+    mine = find_clothing(session, user, body.clothing_id, lock=True)
+    tryon = owned(session, user, tryon_id, lock=True)
+    return request_swap(
+        session, user, tryon, body.job_id, Slot(mine.slot), str(mine.id), lambda: True
+    )
+
+
+def request_swap(
+    session: Session,
+    user: User,
+    tryon: Tryon,
+    job_id: UUID,
+    slot: Slot,
+    value: str,
+    allowed: Callable[[], bool],
+) -> TryonOut:
+    before = session.get(TryonJob, job_id)
     if before:
-        same = before.tryon_id == tryon.id and before.slot == body.slot
-        if not same or before.slots.get(body.slot) != body.value:
+        same = before.tryon_id == tryon.id and before.slot == slot
+        if not same or before.slots.get(slot) != value:
             raise HTTPException(409, "이미 쓴 작업 번호예요")
         return out(session, tryon)
-    if body.slot in tryon.locked:
+    if slot in tryon.locked:
         raise HTTPException(409, "고정한 칸은 바꿀 수 없어요")
-    if not fits(session, body.slot, body.value):
+    if not allowed():
         raise HTTPException(404, "이 칸에 넣을 수 없어요")
-    if tryon.slots.get(body.slot) == body.value:
+    if tryon.slots.get(slot) == value:
         raise HTTPException(409, "지금 고른 것과 같아요")
     drop_candidate(session, tryon)
     enqueue(
         session,
         user,
         TryonJob(
-            id=body.job_id,
+            id=job_id,
             tryon_id=tryon.id,
-            slot=body.slot,
-            slots={**tryon.slots, body.slot: body.value},
+            slot=slot,
+            slots={**tryon.slots, slot: value},
         ),
     )
-    tryon.candidate_job_id = body.job_id
+    tryon.candidate_job_id = job_id
     session.commit()
     return out(session, tryon)
 
@@ -400,5 +452,5 @@ def get_image(
     )
     if job is None or job.image is None:
         raise HTTPException(404, "없는 이미지예요")
-    data = unseal(job.image) if job.photo_id else job.image
+    data = unseal(job.image) if job.sealed else job.image
     return private(data, job.media_type)

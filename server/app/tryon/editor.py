@@ -4,7 +4,7 @@
 """
 
 from base64 import b64encode
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from uuid import UUID
 
@@ -16,8 +16,8 @@ from app.catalog.photos import file_of
 from app.catalog.virtual import RGB
 from app.contract import ProductKind
 from app.reco.log import Slot
-from app.tryon.models import HairStyle, Person, Photo
-from app.tryon.storage import unseal
+from app.tryon.models import Clothing, HairStyle, Person, Photo
+from app.tryon.storage import fresh, unseal
 
 FACES = Path(__file__).parent / "faces"
 
@@ -34,6 +34,8 @@ class Model:
 class Look:
     products: dict[Slot, Product]
     hair: HairStyle | None
+    clothes: dict[Slot, Clothing] = field(default_factory=dict)  # 렌즈로 넣은 내 옷
+    photos: dict[Slot, bytes] = field(default_factory=dict)  # 내 옷의 JPEG
     model: Model | None = None
 
 
@@ -56,7 +58,12 @@ def load_model(
     return None
 
 
+def load_photos(look: Look) -> dict[Slot, bytes]:
+    return {slot: unseal(mine.data) for slot, mine in look.clothes.items()}
+
+
 def load_look(session: Session, slots: dict[str, str]) -> Look:
+    """칸에 든 것을 읽는다. 지워진 상품과 내 옷은 빈 칸이 된다."""
     ids = {Slot(s): UUID(v) for s, v in slots.items() if s != Slot.HAIR}
     products = {
         p.id: p
@@ -66,10 +73,17 @@ def load_look(session: Session, slots: dict[str, str]) -> Look:
             .options(selectinload(Product.sizes))
         )
     }
+    clothes = {
+        c.id: c
+        for c in session.scalars(
+            select(Clothing).where(Clothing.id.in_(ids.values()), fresh(Clothing))
+        )
+    }
     hair = slots.get(Slot.HAIR)
     return Look(
         products={s: products[i] for s, i in ids.items() if i in products},
         hair=HairStyle(hair) if hair else None,
+        clothes={s: clothes[i] for s, i in ids.items() if i in clothes},
     )
 
 
@@ -104,12 +118,14 @@ def edit(look: Look) -> Edited:
         )
     for slot, (x, y, width) in PLACES.items():
         product = look.products.get(slot)
-        if product is None or not product.image_url:
-            continue
-        file = file_of(product.image_url)
-        if file.is_file():
-            data = b64encode(file.read_bytes()).decode()
-            media_type = "image/png" if file.suffix == ".png" else "image/jpeg"
+        image, media_type = look.photos.get(slot), "image/jpeg"
+        if product and product.image_url:
+            file = file_of(product.image_url)
+            if file.is_file():
+                image = file.read_bytes()
+                media_type = "image/png" if file.suffix == ".png" else "image/jpeg"
+        if image:
+            data = b64encode(image).decode()
             parts.append(
                 f'<image x="{x}" y="{y}" width="{width}" height="{width * 5 // 4}" '
                 f'href="data:{media_type};base64,{data}"/>'

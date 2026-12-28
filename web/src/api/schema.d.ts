@@ -743,6 +743,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tryons/{tryon_id}/clothes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Wear
+         * @description 렌즈로 넣은 내 옷을 종류에 맞는 칸에 넣어 본다. 그 뒤는 칸 바꾸기와 같다.
+         */
+        post: operations["wear_api_tryons__tryon_id__clothes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tryons/{tryon_id}/person": {
         parameters: {
             query?: never;
@@ -870,6 +890,87 @@ export interface paths {
         post?: never;
         /** Delete My Photo */
         delete: operations["delete_my_photo_api_me_photo_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/clothes/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Clothes
+         * @description 사진에서 옷을 알아본다. 사진은 저장하지 않는다.
+         */
+        post: operations["read_clothes_api_me_clothes_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/clothes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Clothes
+         * @description 마지막에 넣은 것부터.
+         */
+        get: operations["list_clothes_api_me_clothes_get"];
+        put?: never;
+        /**
+         * Add Clothing
+         * @description 사용자가 확인하고 고친 종류와 색으로 등록한다.
+         */
+        post: operations["add_clothing_api_me_clothes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/clothes/{clothing_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Clothing Photo */
+        get: operations["get_clothing_photo_api_me_clothes__clothing_id__photo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/clothes/{clothing_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Clothing
+         * @description 옷과 사진, 그 옷을 입혀 만든 결과를 바로 지운다. 이미 없으면 그대로 둔다.
+         */
+        delete: operations["delete_clothing_api_me_clothes__clothing_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1030,6 +1131,7 @@ export interface components {
             slot: components["schemas"]["Slot"];
             product: components["schemas"]["ProductOut"] | null;
             hair: components["schemas"]["HairStyle"] | null;
+            mine: components["schemas"]["ClothingOut"] | null;
             /**
              * Job Id
              * Format: uuid
@@ -1182,6 +1284,27 @@ export interface components {
          * @enum {string}
          */
         Choice: "keep" | "only_this_time" | "awkward";
+        /** ClothingOut */
+        ClothingOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Slot
+             * @enum {string}
+             */
+            slot: "outer" | "top" | "bottom" | "dress" | "shoes" | "bag";
+            color: components["schemas"]["ColorName"] | null;
+            /** Photo Url */
+            photo_url: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
         /**
          * Color
          * @description 대표 색. 이름은 필터에, Lab은 색 사이의 거리 계산에 쓴다.
@@ -1318,6 +1441,15 @@ export interface components {
          * @enum {string}
          */
         Fit: "slim" | "regular" | "oversized";
+        /** Found */
+        Found: {
+            /**
+             * Slot
+             * @enum {string}
+             */
+            slot: "outer" | "top" | "bottom" | "dress" | "shoes" | "bag";
+            color: components["schemas"]["ColorName"] | null;
+        };
         /** GraphPoint */
         GraphPoint: {
             /**
@@ -1408,6 +1540,13 @@ export interface components {
          * @enum {string}
          */
         Length: "short" | "regular" | "long";
+        /** LensReading */
+        LensReading: {
+            /** Found */
+            found: components["schemas"]["Found"][];
+            /** Sample */
+            sample: boolean;
+        };
         /** LineOut */
         LineOut: {
             /**
@@ -1989,6 +2128,7 @@ export interface components {
             slot: components["schemas"]["Slot"];
             product: components["schemas"]["OutfitProduct"] | null;
             hair: components["schemas"]["HairStyle"] | null;
+            mine: components["schemas"]["ClothingOut"] | null;
             /** Locked */
             locked: boolean;
         };
@@ -2296,6 +2436,22 @@ export interface components {
             color?: components["schemas"]["ColorName"] | null;
             without?: components["schemas"]["Kind"] | null;
             was?: components["schemas"]["Kind"] | null;
+        };
+        /**
+         * Wear
+         * @description 내 옷 하나를 종류에 맞는 칸에 넣는다.
+         */
+        Wear: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /**
+             * Clothing Id
+             * Format: uuid
+             */
+            clothing_id: string;
         };
     };
     responses: never;
@@ -4500,6 +4656,70 @@ export interface operations {
             };
         };
     };
+    wear_api_tryons__tryon_id__clothes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tryon_id: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Wear"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TryonOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_person_api_tryons__tryon_id__person_put: {
         parameters: {
             query?: never;
@@ -4940,6 +5160,272 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_clothes_api_me_clothes_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LensReading"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_clothes_api_me_clothes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClothingOut"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_clothing_api_me_clothes_post: {
+        parameters: {
+            query: {
+                slot: "outer" | "top" | "bottom" | "dress" | "shoes" | "bag";
+                color?: components["schemas"]["ColorName"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClothingOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_clothing_photo_api_me_clothes__clothing_id__photo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clothing_id: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_clothing_api_me_clothes__clothing_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clothing_id: string;
+            };
             cookie?: {
                 session?: string | null;
             };
