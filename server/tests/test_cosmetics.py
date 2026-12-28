@@ -29,10 +29,21 @@ from app.cosmetics.names import (
     read,
     search,
 )
+from app.cosmetics.papers import STUDIES, Outcome
 from app.cosmetics.parse import split
+from app.cosmetics.research import find
 from app.cosmetics.skin import RULES
 from app.cosmetics.sources import SAMPLE
-from app.cosmetics.words import SKIN_NAMES, absent, forbidden, present
+from app.cosmetics.words import (
+    OTHER_PRODUCT,
+    OUTCOMES,
+    SKIN_NAMES,
+    absent,
+    forbidden,
+    no_research,
+    other_ingredient,
+    present,
+)
 
 URL = "/api/cosmetics/recommendations"
 
@@ -786,6 +797,108 @@ def test_효능을_보장하거나_치료를_뜻하는_말을_쓰지_않는다(
         assert forbidden(claim), claim
     for plain in ("조건 선택을 고쳤어요", "프리지아 향을 골라 봤어요", "Freesia"):
         assert forbidden(plain) == [], plain
+
+
+def research(item: Any) -> dict[str, Any]:
+    return {found["name"]: found for found in item["research"]}
+
+
+def test_추천_이유에_나온_성분의_논문이_제목과_링크로_붙는다(
+    client: TestClient, session: Session
+) -> None:
+    cosmetic(session, "크림", "정제수, 글리세린, 우레아, 향료")
+    [item] = ask(client, ("include", "우레아"))["items"]
+    urea = research(item)["우레아"]
+    assert "농도나 제형은 이 상품과 다를 수 있어요" in urea["note"]
+    # 목록에 있는 논문을 그대로, 빠짐없이 보여 준다
+    expected = {s.pmid: s for s in STUDIES if "Urea" in s.tested}
+    assert len(urea["studies"]) == len(expected) > 1
+    for study in urea["studies"]:
+        listed = expected[study["url"].rstrip("/").rpartition("/")[2]]
+        assert study["url"] == f"https://pubmed.ncbi.nlm.nih.gov/{listed.pmid}/"
+        assert (study["title"], study["finding"]) == (listed.title, listed.finding)
+        assert (study["amount"], study["form"]) == (listed.amount, listed.form)
+
+    # 이유에 나오지 않은 성분(글리세린)과 뺀 성분의 논문은 붙이지 않는다
+    assert ask(client)["items"][0]["research"] == []
+    assert ask(client, ("exclude", "알코올"))["items"][0]["research"] == []
+    # 피부 타입 때문에 앞뒤로 둔 성분도 이유에 나오므로 붙인다. 같은 성분은 한 번만 붙인다
+    [dry] = ask(client, ("include", "우레아"), ("skin_type", "dry"))["items"]
+    assert [found["name"] for found in dry["research"]] == ["우레아"]
+    [sensitive] = ask(client, ("skin_type", "sensitive"))["items"]
+    assert [found["name"] for found in sensitive["research"]] == ["향료"]
+
+
+def test_차이가_없었던_연구를_빼지_않고_앞에_보여_준다(
+    client: TestClient, session: Session
+) -> None:
+    cosmetic(session, "크림", "정제수, 우레아")
+    [item] = ask(client, ("include", "우레아"))["items"]
+    outcomes = [study["outcome"] for study in research(item)["우레아"]["studies"]]
+    listed = [s.outcome for s in STUDIES if "Urea" in s.tested]
+    assert outcomes.count("none") == listed.count(Outcome.NONE) > 0
+    assert outcomes.count("mixed") == listed.count(Outcome.MIXED) > 0
+    first_difference = outcomes.index("difference")
+    assert not {"none", "mixed"} & set(outcomes[first_difference:])
+
+
+def test_관련_논문이_없으면_없다고_나온다(client: TestClient, session: Session) -> None:
+    cosmetic(session, "크림", "정제수, 스쿠알란")
+    [item] = ask(client, ("include", "스쿠알란"))["items"]
+    assert item["research"] == [
+        {
+            "name": "스쿠알란",
+            "note": "확인해 둔 논문 가운데 스쿠알란 연구가 없어요",
+            "studies": [],
+        }
+    ]
+
+
+def test_연구에_쓴_성분이_상품에_든_것과_다르면_알린다(
+    client: TestClient, session: Session
+) -> None:
+    cosmetic(session, "세럼", "정제수, 소듐하이알루로네이트")
+    [item] = ask(client, ("include", "히알루론산"))["items"]
+    told = (
+        "연구에 쓴 성분: 하이알루로닉애씨드. 이 상품에 적힌 성분: 소듐하이알루로네이트"
+    )
+    for study in research(item)["히알루론산"]["studies"]:
+        assert study["cautions"][0] == told
+
+    # 상품에 든 바로 그 성분의 연구가 앞에 온다
+    cosmetic(session, "레티날 크림", "정제수, 레티날")
+    [item] = ask(client, ("include", "레티노이드"))["items"]
+    same = [
+        not any("연구에 쓴 성분:" in told for told in study["cautions"])
+        for study in research(item)["레티노이드"]["studies"]
+    ]
+    assert same == sorted(same, reverse=True)
+    assert 0 < sum(same) < len(same)
+
+
+def test_논문_목록은_사전에_있는_성분을_가리키고_쓰면_안_되는_말이_없다() -> None:
+    assert len(STUDIES) >= 30
+    assert len({(s.pmid, s.tested) for s in STUDIES}) == len(STUDIES)
+    said = [OTHER_PRODUCT, *OUTCOMES.values()]
+    said += [no_research(term) for term in TERMS.values() if term.key in GROUPS]
+    for study in STUDIES:
+        assert study.pmid.isdigit()
+        assert set(study.tested) <= INGREDIENTS.keys(), study.pmid
+        assert set(study.about) <= TERMS.keys(), study.pmid
+        assert study.tested or study.about, study.pmid
+        # 논문 제목은 원문이라 고치지 않는다. 우리가 쓴 말만 본다
+        said += [
+            study.finding,
+            study.who,
+            *filter(None, (study.amount, study.form, study.control, study.caution)),
+        ]
+        if study.tested:
+            said.append(other_ingredient(study.tested, study.tested))
+    assert {text: forbidden(text) for text in said if forbidden(text)} == {}
+    # 순서를 정하는 성분은 모두 논문이 있다
+    for rule in RULES.values():
+        for name in (*rule.first, *rule.last):
+            assert find(TERMS[name], ()), name
 
 
 def test_원문과_출처를_남기고_이름_사전을_고치면_다시_묶는다(
