@@ -41,6 +41,24 @@ export async function agree(setup: TryonSetup, kind: Kind) {
   if (!response.ok) throw reason(error, "동의를 저장하지 못했어요");
 }
 
+/** 본문이 곧 파일이다. 파일 이름은 보내지 않는다 */
+export async function sendPhoto(
+  method: "PUT" | "POST",
+  path: string,
+  file: File,
+) {
+  if (file.size > MAX_UPLOAD) throw new Error("사진은 10MB까지 올릴 수 있어요");
+  const response = await fetch(
+    new Request(new URL(path, window.location.origin), { method, body: file }),
+  );
+  if (!response.ok)
+    throw reason(
+      await response.json().catch(() => null),
+      "사진을 올리지 못했어요",
+    );
+  return response;
+}
+
 export function Consent({
   setup,
   kind,
@@ -206,21 +224,8 @@ export function PersonPicker({
     mutationFn: async (to: Act) => {
       if (to.kind === "choose") return choose(to.person);
       if (to.kind === "upload") {
-        if (to.file.size > MAX_UPLOAD)
-          throw new Error("사진은 10MB까지 올릴 수 있어요");
         await agree(setup, "photo");
-        // 본문이 곧 파일이다. 파일 이름은 보내지 않는다
-        const response = await fetch(
-          new Request(new URL("/api/me/photo", window.location.origin), {
-            method: "PUT",
-            body: to.file,
-          }),
-        );
-        if (!response.ok)
-          throw reason(
-            await response.json().catch(() => null),
-            "사진을 올리지 못했어요",
-          );
+        await sendPhoto("PUT", "/api/me/photo", to.file);
         return choose("photo");
       }
       const { response } = await api.DELETE(
