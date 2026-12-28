@@ -9,6 +9,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.catalog.models import Product
+from app.catalog.virtual import build
+from app.contract import Attributes, Category, ProductKind
 from app.trend import batch, datalab, router
 from app.trend.keywords import PATH, Keyword, load
 from app.trend.models import DatalabCalls, Trend
@@ -338,3 +341,48 @@ def test_유행이_하나도_없어도_마지막으로_판정한_때는_나온�
     found = client.get("/api/trends").json()
     assert found["items"] == []
     assert found["judged_at"] is not None
+
+
+def test_이름에_검색어가_든_상품이_함께_나온다(
+    session: Session, client: TestClient, fake: FakeDatalab
+) -> None:
+    for name in ("무광 레더 자켓", "가죽재킷 (블랙)", "가죽 블랙 재킷", "가죽 벨트"):
+        session.add(
+            Product(
+                kind=ProductKind.REAL,
+                name=name,
+                attributes=Attributes(category=Category.OUTER),
+            )
+        )
+    session.commit()
+    fake.answers = {"가죽자켓": risen()}
+    batch.run(session, [JACKET])
+
+    found = listed(client)["가죽 재킷"]["products"]
+
+    # 띄어쓰기는 무시하고, "가죽 재킷"은 두 말이 모두 있으면 된다
+    assert sorted(p["name"] for p in found) == ["가죽 블랙 재킷", "가죽재킷 (블랙)"]
+
+
+def test_가상_입점사_상품에서_관련_상품이_나온다(
+    session: Session,
+    client: TestClient,
+    fake: FakeDatalab,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sellers, products = build()
+    session.add_all(sellers)
+    session.flush()
+    session.add_all(products)
+    session.commit()
+    jacket = next(k for k in load(PATH) if k.name == "가죽 재킷")
+    monkeypatch.setattr(router, "load", lambda: [jacket])
+    fake.answers = {jacket.words[0]: risen()}
+    batch.run(session, [jacket])
+
+    found = listed(client)["가죽 재킷"]["products"]
+
+    assert found
+    assert all("레더" in p["name"] and "블루종" in p["name"] for p in found)
+    # 상품 이름에서 찾는 말은 데이터랩에 묻지 않는다
+    assert fake.asked[0]["keywordGroups"][0]["keywords"] == list(jacket.words)

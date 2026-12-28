@@ -16,6 +16,7 @@ import { ProductList } from "./ProductList";
 import { Profile } from "./Profile";
 import { Ranking } from "./Ranking";
 import { Sources } from "./Sources";
+import { Trends } from "./Trends";
 import { TryOn } from "./TryOn";
 import { Wishlist } from "./Wishlist";
 
@@ -29,6 +30,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/login" element={<Login />} />
             <Route path="/products" element={<ProductList />} />
             <Route path="/ranking" element={<Ranking />} />
+            <Route path="/trends" element={<Trends />} />
             <Route path="/products/:id" element={<ProductDetail />} />
             <Route path="/new" element={<ProductList key="new" page="new" />} />
             <Route

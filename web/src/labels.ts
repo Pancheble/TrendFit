@@ -5,6 +5,7 @@ import type {
   Product,
   Reason,
   SkinType,
+  Trend,
   Tryon,
 } from "./api/client";
 
@@ -124,6 +125,14 @@ export const faceLabels: Labels<Exclude<Person, "photo">> = {
   face_round: "둥근 얼굴",
   face_long: "긴 얼굴",
   face_square: "각진 얼굴",
+};
+
+// none은 화면에 오지 않는다. 서버가 빼고 준다
+export const trendLabels: Labels<Trend["type"]> = {
+  steady: "꾸준히 유행",
+  flash: "반짝 유행",
+  season: "시즌",
+  none: "유행 아님",
 };
 
 /** 홈의 "나를 위한 추천" 탭 */

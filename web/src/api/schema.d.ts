@@ -1562,15 +1562,8 @@ export interface components {
             /** Points */
             points: components["schemas"]["GraphPoint"][];
         };
-        /** TrendList */
-        TrendList: {
-            /** Items */
-            items: components["schemas"]["TrendOut"][];
-            /** Judged At */
-            judged_at: string | null;
-        };
-        /** TrendOut */
-        TrendOut: {
+        /** TrendItem */
+        TrendItem: {
             /** Keyword */
             keyword: string;
             type: components["schemas"]["TrendType"];
@@ -1590,6 +1583,15 @@ export interface components {
              * Format: date-time
              */
             judged_at: string;
+            /** Products */
+            products: components["schemas"]["ProductOut"][];
+        };
+        /** TrendList */
+        TrendList: {
+            /** Items */
+            items: components["schemas"]["TrendItem"][];
+            /** Judged At */
+            judged_at: string | null;
         };
         /**
          * TrendType

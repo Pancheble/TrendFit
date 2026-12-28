@@ -4,9 +4,12 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 
+from app.catalog.models import Product
+from app.catalog.router import ProductOut
 from app.db import SessionDep
+from app.reco.router import by_rank
 from app.shop.router import errors
 from app.trend import datalab
 from app.trend.batch import count_call
@@ -21,6 +24,7 @@ router = APIRouter(prefix="/trends", tags=["trend"])
 # 그래프는 그날 배치가 쓰고 남은 만큼만 보낸다. 배치는 이 한도로 막지 않는다
 GRAPH_LIMIT = 1_000
 GRAPH_WEEKS = 104
+RELATED = 10  # 키워드마다 보이는 관련 상품. 데스크톱 두 줄
 
 
 class TrendOut(BaseModel):
@@ -36,8 +40,12 @@ class TrendOut(BaseModel):
     judged_at: datetime
 
 
+class TrendItem(TrendOut):
+    products: list[ProductOut]  # 이름이 키워드나 검색어에 맞는 상품. 인기순
+
+
 class TrendList(BaseModel):
-    items: list[TrendOut]  # 점수가 높은 것부터. 유행이 아닌 키워드는 없다
+    items: list[TrendItem]  # 점수가 높은 것부터. 유행이 아닌 키워드는 없다
     judged_at: datetime | None  # 가장 최근에 판정한 때. 한 번도 없으면 null
 
 
@@ -51,6 +59,19 @@ class TrendGraph(BaseModel):
     points: list[GraphPoint]
 
 
+def related(session: SessionDep, words: tuple[str, ...]) -> list[ProductOut]:
+    # ponytail: 상품명만 본다. 검색어를 띄어 쓴 조각이 모두 이름에 있으면 맞다고 본다
+    # ("가죽 재킷" → "가죽 블랙 재킷"). 설명, 속성, 영어 이름은 못 찾는다.
+    # 검색(#47)이 생기면 그쪽에 맡긴다
+    name = func.replace(Product.name, " ", "")
+    matches = (
+        and_(*(name.icontains(part, autoescape=True) for part in word.split()))
+        for word in words
+        if word.split()
+    )
+    return by_rank(session, RELATED, or_(*matches))
+
+
 @router.get("")
 def list_trends(session: SessionDep) -> TrendList:
     trends = session.scalars(
@@ -58,8 +79,17 @@ def list_trends(session: SessionDep) -> TrendList:
         .where(Trend.type != TrendType.NONE)
         .order_by(Trend.score.desc(), Trend.keyword.collate("C"))
     ).all()
+    words = {k.name: (*k.words, *k.products) for k in load()}
     return TrendList(
-        items=[TrendOut.model_validate(trend) for trend in trends],
+        items=[
+            TrendItem(
+                **TrendOut.model_validate(trend).model_dump(),
+                products=related(
+                    session, (trend.keyword, *words.get(trend.keyword, ()))
+                ),
+            )
+            for trend in trends
+        ],
         judged_at=session.scalar(select(func.max(Trend.judged_at))),
     )
 
