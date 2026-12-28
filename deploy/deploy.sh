@@ -58,7 +58,9 @@ if ! { roll server && roll web && up; }; then
   docker compose logs --tail 100 server web
   if [ -n "$prev" ] && [ "$prev" != "$VERSION" ]; then
     git checkout -q "$prev"
-    VERSION=$prev SEARCH_VERSION=$(git rev-parse HEAD:search) up
+    SEARCH_VERSION=$(git rev-parse HEAD:search)
+    export VERSION=$prev SEARCH_VERSION
+    roll server && up
     say "새 버전이 뜨지 않아 $prev로 되돌렸어요. 자세한 것은 서버의 $LOG"
   else
     say "새 버전이 뜨지 않았어요. 자세한 것은 서버의 $LOG"

@@ -39,6 +39,7 @@ done >"$work/codes" &
 probe=$!
 ./deploy.sh
 kill $probe
+wait $probe 2>/dev/null || true
 echo "다시 배포하는 동안의 응답: $(sort "$work/codes" | uniq -c | xargs)"
 if grep -qv 200 "$work/codes"; then exit 1; fi
 # 백업으로 되돌리고, 컨테이너를 모두 지웠다가 다시 띄워도 자료가 남는다
