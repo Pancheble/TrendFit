@@ -31,6 +31,7 @@ const goods = (id: string, category: Part, price: number | null = 10000) => ({
   },
   stock: 1,
   sizes: [],
+  trend: null as string | null,
 });
 const look = (...items: ReturnType<typeof goods>[]): ComposedOutfit => ({
   items,
@@ -116,6 +117,22 @@ test("고정한 상품만 두고, 본 상품을 빼고 다시 추천받는다", 
       .getByRole("button", { name: "바지 상품 고정" })
       .getAttribute("aria-pressed"),
   ).toBe("true");
+});
+
+test("유행하는 키워드의 상품이면 어느 키워드인지 보인다", async () => {
+  answer = () =>
+    Response.json([
+      look(
+        { ...goods("재킷", "outer"), trend: "가죽 재킷" },
+        goods("상의", "top"),
+      ),
+    ]);
+  open("/outfits/make");
+
+  const jacket = await screen.findByRole("listitem", { name: "재킷 상품" });
+  expect(within(jacket).getByText("요즘 유행: 가죽 재킷")).toBeTruthy();
+  expect(screen.getAllByText(/요즘 유행/)).toHaveLength(1);
+  expect(screen.getByText(/유행과 인기, 색을 보고 골라요/)).toBeTruthy();
 });
 
 test("모두 고정하면 다시 추천할 것이 없다", async () => {

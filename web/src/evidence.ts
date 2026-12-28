@@ -63,6 +63,11 @@ export function evidenceText({
   }
 }
 
+/** 유행하는 키워드 때문에 앞에 나온 상품 */
+export function trendText(keyword: string) {
+  return `${josa(keyword, "이", "가")} 유행이라 골랐어요`;
+}
+
 /** 기억한 취향을 짧은 말로. 칸 바꾸기에서 버린 쪽은 "말고"로 말한다 */
 export function tasteText({
   chosen,
