@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { fetchMe } from "./Account";
 import { api, type ComposedOutfit, type Product } from "./api/client";
@@ -78,7 +78,7 @@ export function MadeWith({ product }: { product: Product }) {
   );
 }
 
-const budgets = [100_000, 200_000, 300_000, 500_000];
+export const budgets = [100_000, 200_000, 300_000, 500_000];
 
 /** 고정한 상품은 두고 나머지를 다시 고르는 화면. 시안이 없어 최소로 만들었다 */
 export function MakeOutfit() {
@@ -226,51 +226,12 @@ function Made({
           {look.items.map((product) => {
             const on = kept.includes(product.id);
             return (
-              <li
+              <PinItem
                 key={product.id}
-                aria-label={product.name}
-                className="flex items-center gap-3"
-              >
-                <img
-                  src={product.image_url ?? undefined}
-                  alt=""
-                  className="size-20 flex-none rounded-md bg-[#e6e9ee] object-cover"
-                />
-                <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-                  <p className="text-[13px] font-bold">
-                    {categoryLabels[product.attributes.category]}
-                    {product.brand && ` · ${product.brand}`}
-                  </p>
-                  <Link
-                    to={`/products/${product.id}`}
-                    className="max-w-full truncate text-sm text-neutral-700"
-                  >
-                    {product.name}
-                  </Link>
-                  <p className="font-bold tabular-nums">
-                    {won(product.price)}
-                    {product.stock === 0 && product.price !== null && (
-                      <span className="ml-2 text-xs text-neutral-600">
-                        품절
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <HeartButton
-                  id={product.id}
-                  name={product.name}
-                  className="size-11 flex-none"
-                />
-                <button
-                  type="button"
-                  aria-label={`${product.name} 고정`}
-                  aria-pressed={on}
-                  className="h-11 flex-none rounded-full border border-neutral-300 px-4 text-sm aria-pressed:border-neutral-900 aria-pressed:bg-neutral-900 aria-pressed:font-bold aria-pressed:text-white"
-                  onClick={() => onKeep(product.id)}
-                >
-                  고정
-                </button>
-              </li>
+                product={product}
+                on={on}
+                onKeep={() => onKeep(product.id)}
+              />
             );
           })}
         </ul>
@@ -287,5 +248,64 @@ function Made({
         </p>
       </div>
     </div>
+  );
+}
+
+/** 코디의 상품 한 줄과 고정 단추. 대화로 고치는 화면도 쓴다 */
+export function PinItem({
+  product,
+  on,
+  disabled,
+  onKeep,
+  children,
+}: {
+  product: ComposedOutfit["items"][number];
+  on: boolean;
+  disabled?: boolean;
+  onKeep: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <li aria-label={product.name} className="flex items-center gap-3">
+      <img
+        src={product.image_url ?? undefined}
+        alt=""
+        className="size-20 flex-none rounded-md bg-[#e6e9ee] object-cover"
+      />
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+        <p className="text-[13px] font-bold">
+          {categoryLabels[product.attributes.category]}
+          {product.brand && ` · ${product.brand}`}
+        </p>
+        <Link
+          to={`/products/${product.id}`}
+          className="max-w-full truncate text-sm text-neutral-700"
+        >
+          {product.name}
+        </Link>
+        <p className="font-bold tabular-nums">
+          {won(product.price)}
+          {product.stock === 0 && product.price !== null && (
+            <span className="ml-2 text-xs text-neutral-600">품절</span>
+          )}
+        </p>
+        {children}
+      </div>
+      <HeartButton
+        id={product.id}
+        name={product.name}
+        className="size-11 flex-none"
+      />
+      <button
+        type="button"
+        aria-label={`${product.name} 고정`}
+        aria-pressed={on}
+        className="h-11 flex-none rounded-full border border-neutral-300 px-4 text-sm aria-pressed:border-neutral-900 aria-pressed:bg-neutral-900 aria-pressed:font-bold aria-pressed:text-white"
+        disabled={disabled}
+        onClick={onKeep}
+      >
+        고정
+      </button>
+    </li>
   );
 }
