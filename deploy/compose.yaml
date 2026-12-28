@@ -71,7 +71,8 @@ services:
     depends_on:
       server: { condition: service_healthy }
     healthcheck: # nginx, 서버, DB를 한 번에 본다
-      test: wget -qO /dev/null --header "X-Origin-Key: $$ORIGIN_KEY" http://127.0.0.1/api/products
+      test: >-
+        wget -qO /dev/null --header "X-Origin-Key: $$ORIGIN_KEY" http://127.0.0.1/api/products
       interval: 30s
       start_period: 1m
       start_interval: 1s

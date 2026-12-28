@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 set -a
 # 서버에서는 aws.yaml이 만든 파일이고, smoke.sh는 임시 파일을 준다
+# shellcheck source=/dev/null
 . "${TRENDFIT_ENV:-/etc/trendfit.env}"
 VERSION=$(git rev-parse HEAD)
 SEARCH_VERSION=$(git rev-parse HEAD:search)
