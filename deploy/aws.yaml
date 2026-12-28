@@ -130,7 +130,9 @@ Resources:
             echo "/swapfile none swap sw 0 0" >> /etc/fstab
             swapon -a
 
+            # systemd와 Systems Manager로 돌면 HOME이 비어 있다
             cat > /etc/trendfit.env <<ENV
+            HOME=/root
             IMAGE=${Repository.RepositoryUri}
             BACKUP_BUCKET=${Backup}
             BACKUP_DIR=/data/backups
