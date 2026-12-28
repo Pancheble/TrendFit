@@ -1,4 +1,4 @@
-"""서버 API를 진짜 PostgreSQL에 붙여 시험하는 준비. Docker만 켜져 있으면 된다."""
+"""서버 API를 진짜 PostgreSQL(검색은 OpenSearch도)에 붙여 시험하는 준비. Docker만 켜져 있으면 된다."""
 
 import os
 from collections.abc import Iterator
@@ -10,6 +10,9 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from testcontainers.community.postgres import PostgresContainer
+from testcontainers.core.container import DockerContainer
+from testcontainers.core.image import DockerImage
+from testcontainers.core.wait_strategies import HttpWaitStrategy
 
 from app.db import Base, get_engine
 from app.main import app
@@ -44,3 +47,22 @@ def session(alembic_config: Config) -> Iterator[Session]:
 @pytest.fixture
 def client(alembic_config: Config) -> TestClient:
     return TestClient(app)
+
+
+@pytest.fixture(scope="session")
+def search_url() -> Iterator[str]:
+    """로컬과 같은 이미지로 검색 엔진을 띄운다. 검색 시험만 쓴다."""
+    folder = Path(__file__).parents[2] / "search"
+    ready = HttpWaitStrategy(9200, "/_cluster/health").with_startup_timeout(120)
+    with (
+        DockerImage(folder, tag="trendfit-search-test", clean_up=False) as image,
+        DockerContainer(str(image))
+        .with_exposed_ports(9200)
+        .waiting_for(ready) as engine,
+    ):
+        yield f"http://{engine.get_container_host_ip()}:{engine.get_exposed_port(9200)}"
+
+
+@pytest.fixture
+def search(search_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SEARCH_URL", search_url)

@@ -13,6 +13,7 @@ from app.order.orders import router as payment_router
 from app.order.router import router as order_router
 from app.outfit.router import router as outfit_router
 from app.reco.router import router as reco_router
+from app.search.router import router as search_router
 from app.shop.router import router as shop_router
 from app.trend.router import router as trend_router
 from app.tryon.person import router as person_router
@@ -21,6 +22,7 @@ from app.tryon.router import router as tryon_router
 app = FastAPI(title="TrendFit")
 app.include_router(catalog_router, prefix="/api")
 app.include_router(open_data_router, prefix="/api")
+app.include_router(search_router, prefix="/api")
 app.include_router(shop_router, prefix="/api")
 app.include_router(order_router, prefix="/api")
 app.include_router(payment_router, prefix="/api")
