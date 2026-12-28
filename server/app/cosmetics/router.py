@@ -15,11 +15,21 @@ from app.catalog.router import ProductOut
 from app.contract import Category
 from app.cosmetics.conditions import Change, Conditions, apply
 from app.cosmetics.listen import understand
-from app.cosmetics.names import TERMS, search, shown
+from app.cosmetics.names import TERMS, Term, search, shown
+from app.cosmetics.papers import Outcome, Study
 from app.cosmetics.recommend import Found, recommend
+from app.cosmetics.research import find
 from app.cosmetics.skin import RULES
 from app.cosmetics.sources import SAMPLE, SOURCES
-from app.cosmetics.words import absent, ordered, present
+from app.cosmetics.words import (
+    OTHER_PRODUCT,
+    OUTCOMES,
+    absent,
+    no_research,
+    ordered,
+    other_ingredient,
+    present,
+)
 from app.db import SessionDep
 from app.shop.router import errors
 
@@ -49,9 +59,38 @@ class IngredientSourceOut(BaseModel):
     fetched_on: date | None
 
 
+class StudyOut(BaseModel):
+    """논문 하나. null은 초록에 적혀 있지 않은 것이다."""
+
+    title: str  # 원문 그대로
+    url: str
+    authors: str
+    journal: str
+    year: int
+    outcome: Outcome
+    outcome_name: str
+    finding: str
+    amount: str | None
+    form: str | None
+    who: str
+    people: str | None
+    control: str | None
+    # 읽을 때 알아야 할 것. 연구에 쓴 성분이 상품에 든 것과 다르면 그것도 적는다
+    cautions: list[str]
+
+
+class ResearchOut(BaseModel):
+    """추천 이유에 나온 성분 하나의 연구."""
+
+    name: str
+    note: str  # 상품과 다를 수 있다는 말. 논문이 없으면 없다는 말
+    studies: list[StudyOut]
+
+
 class Recommended(BaseModel):
     product: ProductOut
     reasons: list[str]
+    research: list[ResearchOut]
     ingredients: list[IngredientOut]
     source: IngredientSourceOut
 
@@ -87,17 +126,56 @@ def term_out(key: str) -> TermOut:
     )
 
 
-def reasons(found: Found, conditions: Conditions) -> list[str]:
-    sure = [row for row in found.ingredients if not row.may_contain]
-    listed = {row.ingredient for row in sure}
+def study_out(study: Study, listed: list[str]) -> StudyOut:
+    cautions = [study.caution] if study.caution else []
+    if study.tested and set(listed).isdisjoint(study.tested):
+        cautions.insert(0, other_ingredient(study.tested, listed))
+    return StudyOut(
+        title=study.title,
+        url=f"https://pubmed.ncbi.nlm.nih.gov/{study.pmid}/",
+        authors=study.authors,
+        journal=study.journal,
+        year=study.year,
+        outcome=study.outcome,
+        outcome_name=OUTCOMES[study.outcome],
+        finding=study.finding,
+        amount=study.amount,
+        form=study.form,
+        who=study.who,
+        people=study.people,
+        control=study.control,
+        cautions=cautions,
+    )
+
+
+def research_out(term: Term, names: set[str]) -> ResearchOut:
+    listed = [i for i in term.ingredients if i in names]
+    studies = [study_out(study, listed) for study in find(term, listed)]
+    return ResearchOut(
+        name=term.name,
+        note=OTHER_PRODUCT if studies else no_research(term),
+        studies=studies,
+    )
+
+
+def explain(
+    found: Found, conditions: Conditions
+) -> tuple[list[str], list[ResearchOut]]:
+    """추천 이유와, 이유에 나온 성분의 연구. 뺀 성분의 연구는 붙이지 않는다."""
+    listed = {
+        row.ingredient
+        for row in found.ingredients
+        if row.ingredient and not row.may_contain
+    }
+    anywhere = {row.ingredient for row in found.ingredients if row.ingredient}
     said = [
         present(TERMS[key], [i for i in TERMS[key].ingredients if i in listed])
         for key in conditions.include
     ]
     said += [absent(TERMS[key]) for key in conditions.exclude]
+    studied = {key: research_out(TERMS[key], listed) for key in conditions.include}
     if conditions.skin_type:
         rule = RULES[conditions.skin_type]
-        anywhere = {row.ingredient for row in found.ingredients}
         skincare = found.product.attributes.category is Category.SKINCARE
         for keys, names, place in (
             (rule.first if skincare else (), listed, "앞"),
@@ -106,7 +184,9 @@ def reasons(found: Found, conditions: Conditions) -> list[str]:
             terms = [TERMS[key] for key in keys if names & set(TERMS[key].ingredients)]
             if terms:
                 said.append(ordered(conditions.skin_type, terms, place))
-    return said
+            for term in terms:
+                studied.setdefault(term.key, research_out(term, names))
+    return said, list(studied.values())
 
 
 def answer(session: Session, conditions: Conditions, offset: int) -> Recommendation:
@@ -114,10 +194,12 @@ def answer(session: Session, conditions: Conditions, offset: int) -> Recommendat
     items = []
     for found in result.items:
         source = SOURCES[found.list.source]
+        reasons, research = explain(found, conditions)
         items.append(
             Recommended(
                 product=ProductOut.model_validate(found.product),
-                reasons=reasons(found, conditions),
+                reasons=reasons,
+                research=research,
                 ingredients=[
                     IngredientOut(
                         raw_name=row.raw_name,

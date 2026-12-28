@@ -212,6 +212,12 @@ docker compose exec server uv run python -m app.cosmetics.store
 docker compose exec server uv run python -m app.cosmetics.count
 ```
 
+추천 이유에 붙이는 논문은 `server/app/cosmetics/papers.py`에 있다. 고치거나 더했으면 PubMed 기록과 대조한다. 뜻이 맞는지는 초록을 직접 읽어 확인한다([대조한 결과](docs/validation/cosmetic-papers.md)).
+
+```bash
+cd server && uv run python -m experiments.cosmetic_papers
+```
+
 ### 폴더
 
 | 폴더 | 내용 |

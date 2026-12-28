@@ -6,7 +6,8 @@
 - 칸별 취향(preference.py)과 같은 식인데, 인기 자리에 속성 값의 몫 대신 상품 자체의
   인기를 넣는다. 가상 사용자 실험에서 이렇게 해야 인기순보다 나았다
   (docs/validation/virtual-users.md).
-- 상품의 인기는 같은 칸에서 랭킹 점수가 자기보다 낮은 상품의 비율(0~1)이다.
+- 상품의 인기(0~1)는 같은 칸의 랭킹 기록이 있는 상품끼리만 견준다. 기록이 없으면 0이다.
+  그래서 실제 상품이 많이 섞여도 기록이 있는 상품끼리의 인기 차이가 남는다.
 - 점수는 같은 칸의 상품끼리만 견준다. 근거가 없는 칸은 인기 점수가 그대로 남아서, 칸을
   섞어 줄 세우면 아무 기록도 없는 칸이 앞에 온다. 그래서 근거가 많은 칸부터 하나씩
   번갈아 놓는다.
@@ -119,16 +120,19 @@ def catalog(session: Session) -> list[Item]:
         .where(Product.kind != ProductKind.SYNTHETIC)
         .options(selectinload(Product.sizes))
     ).all()
-    by_category: defaultdict[Category, list[int]] = defaultdict(list)
+    ranked: defaultdict[Category, list[int]] = defaultdict(list)
     for product in products:
-        by_category[product.attributes.category].append(ranks.get(product.id, 0))
-    lower = {category: _lower_share(scores) for category, scores in by_category.items()}
+        if product.id in ranks:
+            ranked[product.attributes.category].append(ranks[product.id])
+    popular = {category: popularity(scores) for category, scores in ranked.items()}
     return [
         Item(
             product.id,
             product.attributes.category,
             features(product.attributes),
-            lower[product.attributes.category][ranks.get(product.id, 0)],
+            popular[product.attributes.category][ranks[product.id]]
+            if product.id in ranks
+            else 0.0,
             ranks.get(product.id, 0),
             product.price is not None,
         )
@@ -137,11 +141,15 @@ def catalog(session: Session) -> list[Item]:
     ]
 
 
-def _lower_share(scores: Sequence[int]) -> dict[int, float]:
-    """점수 → 그보다 낮은 상품의 비율."""
+def popularity(scores: Sequence[int]) -> dict[int, float]:
+    """기록이 있는 상품의 랭킹 점수 → 인기(0보다 크고 1보다 작다).
+
+    점수가 더 낮은 상품의 비율에 같은 점수의 비율 절반을 더한다. 절반이라서 하나뿐이어도
+    기록 없는 상품(0)보다 높고, 모두 한 번씩만 봤어도 1이 되지 않는다.
+    """
     share, below = {}, 0
     for score, count in sorted(Counter(scores).items()):
-        share[score] = below / len(scores)
+        share[score] = (below + count / 2) / len(scores)
         below += count
     return share
 

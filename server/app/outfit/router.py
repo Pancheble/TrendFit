@@ -14,8 +14,11 @@ from app.catalog.router import ProductOut, SizeOut
 from app.db import SessionDep
 from app.order.router import AddLook, Cart, put_look_in_cart
 from app.outfit.compose import PARTS, CannotCompose, recommend
+from app.outfit.edit import Option, edit, products_of, save
+from app.outfit.listen import Heard, Want, understand
 from app.outfit.models import Outfit, OutfitItem, OutfitSave
 from app.shop.auth import CurrentUser, OptionalUser
+from app.shop.models import User
 from app.shop.router import errors
 
 router = APIRouter(tags=["outfit"])
@@ -51,6 +54,48 @@ class ComposedOut(BaseModel):
     available_total: int  # 품절을 뺀 합. 고정한 상품은 품절일 수 있다
 
 
+ItemIds = Annotated[list[UUID], Field(max_length=20)]
+
+
+class Talk(BaseModel):
+    """지금 코디와 한 말. 서버는 대화를 기억하지 않아 화면이 늘 함께 보낸다."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: ItemIds  # 원래 코디와 같은 순서
+    pinned: ItemIds = []  # items 가운데 고정한 상품
+    budget: Annotated[int, Field(ge=1)] | None = None  # 코디 전체의 총액
+    seen: Annotated[set[UUID], Field(max_length=500)] = set()
+    said: Annotated[str, Field(max_length=200)] = ""
+    # 조건을 풀겠다고 고른 options의 것. 있으면 said 대신 쓴다
+    wants: Annotated[list[Want], Field(max_length=len(PARTS))] = []
+
+
+class Changed(BaseModel):
+    """원래 코디에서 바뀐 상품."""
+
+    before: OutfitProduct
+    after: UUID
+
+
+class TalkOut(BaseModel):
+    items: list[OutfitProduct]
+    pinned: list[UUID]
+    budget: int | None
+    total: int
+    available_total: int
+    changed: list[Changed]
+    reply: str
+    options: list[Option]  # 있으면 어느 조건을 풀지 묻는 것이다. 아직 바꾸지 않았다
+
+
+class Edited(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID  # 화면이 만든다. 같은 요청이 다시 와도 코디는 하나다
+    items: ItemIds
+
+
 def with_items(query: Select[Outfit]) -> Select[Outfit]:
     return query.options(
         selectinload(Outfit.items)
@@ -70,16 +115,22 @@ def out(outfit: Outfit) -> OutfitOut:
     )
 
 
-def find(session: Session, outfit_id: UUID) -> Outfit:
+def find(session: Session, outfit_id: UUID, user: User | None) -> Outfit:
+    """남이 고친 코디는 없는 것과 똑같이 답한다."""
     outfit = session.scalar(with_items(select(Outfit).where(Outfit.id == outfit_id)))
-    if outfit is None:
+    if outfit is None or (outfit.user_id and outfit.user_id != (user and user.id)):
         raise HTTPException(404, "없는 코디예요")
     return outfit
 
 
 @router.get("/outfits")
 def list_outfits(session: SessionDep) -> list[OutfitOut]:
-    query = with_items(select(Outfit).order_by(Outfit.position, Outfit.name))
+    """미리 묶은 코디. 회원이 고쳐 저장한 것은 저장한 코디에만 나온다."""
+    query = with_items(
+        select(Outfit)
+        .where(Outfit.user_id.is_(None))
+        .order_by(Outfit.position, Outfit.name)
+    )
     return [out(outfit) for outfit in session.scalars(query)]
 
 
@@ -112,8 +163,65 @@ def compose_outfits(
 
 
 @router.get("/outfits/{outfit_id}", responses=errors(404))
-def get_outfit(outfit_id: UUID, session: SessionDep) -> OutfitOut:
-    return out(find(session, outfit_id))
+def get_outfit(outfit_id: UUID, session: SessionDep, user: OptionalUser) -> OutfitOut:
+    return out(find(session, outfit_id, user))
+
+
+def now_worn(session: Session, base: Outfit, ids: list[UUID]) -> list[Product]:
+    if products := products_of(session, base, ids):
+        return products
+    raise HTTPException(409, "그 사이에 코디가 바뀌었어요. 다시 열어 주세요")
+
+
+@router.post("/outfits/{outfit_id}/talk", responses=errors(404, 409))
+def talk(
+    outfit_id: UUID, body: Talk, session: SessionDep, user: OptionalUser
+) -> TalkOut:
+    """말로 코디를 고친다. 말한 칸만 바꾸고 고정한 상품은 바꾸지 않는다.
+
+    저장하지 않고 행동도 남기지 않는다. 마음에 들면 `/edits`로 저장한다.
+    """
+    base = find(session, outfit_id, user)
+    now = now_worn(session, base, body.items)
+    if set(body.pinned) - set(body.items):
+        raise HTTPException(409, "코디에 없는 상품은 고정할 수 없어요")
+    answer = edit(
+        session,
+        user.id if user else None,
+        now,
+        pinned=body.pinned,
+        budget=body.budget,
+        seen=body.seen,
+        heard=Heard(swaps=tuple(body.wants)) if body.wants else understand(body.said),
+    )
+    items = now_worn(session, base, answer.items)
+    return TalkOut(
+        **answer.model_dump(exclude={"items"}),
+        items=[OutfitProduct.model_validate(p) for p in items],
+        total=sum(p.price or 0 for p in items),
+        available_total=sum(p.price or 0 for p in items if p.buyable),
+        changed=[
+            Changed(before=OutfitProduct.model_validate(old.product), after=p.id)
+            for old, p in zip(base.items, items, strict=True)
+            if old.product_id != p.id
+        ],
+    )
+
+
+@router.post(
+    "/outfits/{outfit_id}/edits", status_code=201, responses=errors(401, 404, 409)
+)
+def save_edited(
+    outfit_id: UUID, body: Edited, user: CurrentUser, session: SessionDep
+) -> OutfitOut:
+    """고친 코디를 새 코디로 저장한다. 바꾼 칸은 이때 행동으로 남는다."""
+    base = find(session, outfit_id, user)
+    now = now_worn(session, base, body.items)
+    if [p.id for p in now] == [item.product_id for item in base.items]:
+        raise HTTPException(409, "바꾼 상품이 없어요")
+    if not save(session, user.id, base, now, body.id):
+        raise HTTPException(409, "이미 쓴 코디 번호예요")
+    return out(find(session, body.id, user))
 
 
 @router.post("/outfits/{outfit_id}/cart", responses=errors(401, 404, 409))
@@ -121,7 +229,7 @@ def add_outfit_to_cart(
     outfit_id: UUID, body: AddLook, user: CurrentUser, session: SessionDep
 ) -> Cart:
     """상품마다 하나씩 담는다. 하나라도 담을 수 없으면 아무것도 담지 않는다."""
-    products = [item.product for item in find(session, outfit_id).items]
+    products = [item.product for item in find(session, outfit_id, user).items]
     return put_look_in_cart(session, user.id, products, body)
 
 
@@ -139,8 +247,7 @@ def get_saved_outfits(user: CurrentUser, session: SessionDep) -> list[OutfitOut]
 
 @router.put("/me/outfits/{outfit_id}", status_code=204, responses=errors(401, 404))
 def save_outfit(outfit_id: UUID, user: CurrentUser, session: SessionDep) -> None:
-    if session.get(Outfit, outfit_id) is None:
-        raise HTTPException(404, "없는 코디예요")
+    find(session, outfit_id, user)
     session.execute(
         insert(OutfitSave)
         .values(user_id=user.id, outfit_id=outfit_id)

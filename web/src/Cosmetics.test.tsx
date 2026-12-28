@@ -46,6 +46,7 @@ const item = (name: string, more: Partial<Item> = {}): Item => ({
     stock: 3,
   },
   reasons: [],
+  research: [],
   ingredients: [
     { raw_name: "AQUA", name: "정제수", may_contain: false },
     { raw_name: "처음 보는 추출물", name: null, may_contain: false },
@@ -250,4 +251,64 @@ test("말로 이어서 고치고, 반영하지 못한 말을 알려 준다", asy
   expect((screen.getByLabelText("말로 찾기") as HTMLInputElement).value).toBe(
     "",
   );
+});
+
+test("추천 이유에 논문 제목과 링크를 붙이고, 차이가 없던 연구와 없는 논문도 알린다", async () => {
+  const study: Item["research"][number]["studies"][number] = {
+    title: "Urea cream in dry skin",
+    url: "https://pubmed.ncbi.nlm.nih.gov/1/",
+    authors: "Kim A 외 1명",
+    journal: "Test J",
+    year: 2020,
+    outcome: "none",
+    outcome_name: "차이를 찾지 못했어요",
+    finding: "두 크림 사이에 차이가 없었어요.",
+    amount: "10%",
+    form: null,
+    who: "피부가 건조한 사람",
+    people: null,
+    control: "성분을 뺀 크림",
+    cautions: ["견줄 대상이 없는 연구예요."],
+  };
+  open(() =>
+    answer({
+      items: [
+        item("수분 세럼", {
+          research: [
+            {
+              name: "우레아",
+              note: "농도와 제형은 이 상품과 다를 수 있어요.",
+              studies: [
+                study,
+                {
+                  ...study,
+                  url: "https://pubmed.ncbi.nlm.nih.gov/2/",
+                  outcome: "difference",
+                },
+              ],
+            },
+            { name: "스쿠알란", note: "스쿠알란 연구가 없어요", studies: [] },
+          ],
+        }),
+      ],
+    }),
+  );
+
+  // 접어 둔 채로도 차이가 없던 연구가 있다는 것이 보인다
+  const summary = await screen.findByText(
+    "우레아 연구 2편 · 차이를 찾지 못한 연구 1편",
+  );
+  expect(summary.tagName).toBe("SUMMARY");
+  const [first] = within(
+    screen.getByRole("list", { name: "우레아 연구", hidden: true }),
+  ).getAllByRole("listitem", { hidden: true });
+  const link = within(first!).getByText("Urea cream in dry skin");
+  expect(link.getAttribute("href")).toBe("https://pubmed.ncbi.nlm.nih.gov/1/");
+  expect(first!.textContent).toContain("두 크림 사이에 차이가 없었어요.");
+  expect(first!.textContent).toContain("농도: 10% · 제형: 초록에 없음");
+  expect(first!.textContent).toContain("견줄 대상이 없는 연구예요.");
+  expect(
+    screen.getByText("농도와 제형은 이 상품과 다를 수 있어요."),
+  ).toBeTruthy();
+  expect(screen.getByText("스쿠알란 연구가 없어요")).toBeTruthy();
 });

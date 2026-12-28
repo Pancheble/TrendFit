@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, insert, select, text
 from sqlalchemy.orm import Session
 from test_measurements import agree, member
 from test_preference import attributes, change
@@ -21,6 +21,7 @@ from test_products import product
 from test_ranking import people
 
 from app.catalog.models import Product, ProductSize
+from app.contract import ProductKind
 from app.db import get_engine
 from app.outfit.models import Outfit, OutfitSave
 from app.reco import home, llm, ranking
@@ -595,6 +596,60 @@ def test_명령_하나가_취향과_홈을_차례로_만든다(
     assert done.returncode == 0, done.stderr
     assert "취향 갱신" in done.stdout and "홈 갱신" in done.stdout
     assert tab(a[0])["personal"]
+
+
+def add_cold(session: Session, count: int = 10_000) -> None:
+    """아무도 보지 않은 가격 없는 실제 바지를 많이 넣는다."""
+    session.execute(
+        insert(Product),
+        [
+            {
+                "id": UUID(int=10_000 + n),
+                "kind": ProductKind.REAL,
+                "name": "새 바지",
+                "price": None,
+                "attributes": attributes("bottom", "pink", fit="oversized"),
+            }
+            for n in range(count)
+        ],
+    )
+    session.commit()
+
+
+def test_기록_없는_상품이_많이_들어와도_기록_있는_상품의_인기는_그대로다(
+    session: Session,
+) -> None:
+    (fan,) = people(session, 1)
+    record(session, fan, WISH, NAVY)
+    record(session, fan, VIEW, KHAKI)
+    ranking.rebuild(session)
+
+    def popular() -> dict[str, float]:
+        kept = {KHAKI: "카키", NAVY: "남색", BLACK: "검은", TWIN: "기록 없음"}
+        return {kept[i.id]: i.popular for i in home.catalog(session) if i.id in kept}
+
+    before = popular()
+    add_cold(session)
+
+    assert popular() == before
+    assert before["기록 없음"] == 0 < before["카키"] < before["남색"] < before["검은"]
+
+
+def test_취향에_맞는_새_상품이_취향과_다르고_한_번_본_상품보다_앞에_온다(
+    session: Session, a: tuple[TestClient, UUID], b: tuple[TestClient, UUID]
+) -> None:
+    add_cold(session)
+    record(session, people(session, 1)[0], VIEW, KHAKI)
+    ranking.rebuild(session)
+    for _ in range(2):  # 근거 2. '남색 바지 2'는 아무도 보지 않았다
+        change(session, a[1], None, NAVY)
+    record(session, b[1], WISH, COAT)
+    batch(session)
+
+    mine = bottoms(tab(a[0]))
+    assert mine.index("남색 바지 2") < mine.index("카키 바지")
+    # 바지 기록이 없는 사람에게는 랭킹 순서 그대로다
+    assert bottoms(tab(b[0]))[:2] == ["검은 바지", "카키 바지"]
 
 
 # 아래는 LLM이 순서와 이유를 정하는 부분이다. 진짜 모델 자리(llm.ask)만 바꿔 끼운다
