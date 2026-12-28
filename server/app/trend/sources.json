@@ -1,5 +1,6 @@
 {
   "note": "하루 한 번 읽는 곳. 주는 SNS(Bluesky 공식 검색 API)이고 패션·뷰티 매체의 RSS를 함께 읽는다. robots.txt가 자동 수집을 막는 곳은 넣지 않는다(docs/tech/trend.md).",
+  "social_tags": ["코디", "패션", "룩북", "데일리룩", "메이크업", "헤어스타일"],
   "bluesky": [
     "코디",
     "패션",
