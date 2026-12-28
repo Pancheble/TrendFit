@@ -44,7 +44,7 @@ A·B 계정(`demo-a@trendfit.example`, `demo-b@trendfit.example`)은 띄운 상�
 docker compose exec server uv run python -m app.demo_accounts
 ```
 
-배포에서는 HTTPS를 쓰고 `COOKIE_SECURE`를 넣지 않는다.
+배포에서는 HTTPS를 쓰고 `COOKIE_SECURE`를 넣지 않는다. 배포하고 되돌리는 방법은 [docs/tech/deploy.md](docs/tech/deploy.md)에 있다.
 
 ### 랭킹
 
@@ -54,7 +54,7 @@ docker compose exec server uv run python -m app.demo_accounts
 docker compose exec server uv run python -m app.reco.ranking
 ```
 
-배포(#43)에서는 EventBridge 스케줄이 같은 명령을 1시간마다 부른다.
+배포에서는 `batch` 컨테이너가 같은 명령을 1시간마다 부른다.
 
 ### 칸별 취향과 개인화 홈
 
@@ -64,7 +64,7 @@ docker compose exec server uv run python -m app.reco.ranking
 docker compose exec server uv run python -m app.reco.home
 ```
 
-취향의 식과 시작값은 `server/app/reco/preference.py` 맨 위에 있고, 다른 모듈은 `load`로 읽는다. 상품 순서의 식은 `server/app/reco/home.py` 맨 위에 있다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 10분마다 부른다.
+취향의 식과 시작값은 `server/app/reco/preference.py` 맨 위에 있고, 다른 모듈은 `load`로 읽는다. 상품 순서의 식은 `server/app/reco/home.py` 맨 위에 있다. 배포에서는 `batch` 컨테이너가 같은 명령을 10분마다 부른다.
 
 점수로 줄인 후보의 마지막 순서와 이유는 LLM에 묻는다. 지금은 외부 API 없이 취향과 겹치는 값을 세는 예시가 답하고, 그 순서는 기록만 해서 홈에는 점수 순서가 나온다. 진짜 모델은 `server/app/reco/llm.py`의 `ask`를 바꿔 끼우고 `NAME`을 바꾼다. 답의 `sample`이 거짓이면 그때부터 홈에 쓴다. 물을 때마다 점수만 쓴 순서와 LLM의 순서, 시간, 토큰, 비용이 `home_orders` 표에 남는다.
 
@@ -82,7 +82,7 @@ cd server && uv run python -m experiments.llm_order
 docker compose exec server uv run python -m app.catalog.tagging
 ```
 
-실패한 상품은 저절로 다시 하지 않는다. 다시 하려면 뒤에 `--failed`를 붙인다. 상품마다 든 비용과 시간, 실패한 원인은 `tag_runs` 표에 남는다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 1시간마다 부른다.
+실패한 상품은 저절로 다시 하지 않는다. 다시 하려면 뒤에 `--failed`를 붙인다. 상품마다 든 비용과 시간, 실패한 원인은 `tag_runs` 표에 남는다. 배포에서는 `batch` 컨테이너가 같은 명령을 1시간마다 부른다.
 
 사진과 설명이 다르거나 확신도가 낮은 속성은 검토 목록에 모인다. 고친 값은 다시 태깅해도 바뀌지 않는다.
 
@@ -170,7 +170,7 @@ cd server && uv run python -m experiments.outfit_beam
 
 - 키는 환경 변수 `PHOTO_KEY`(Fernet 키)로 받는다. 없으면 사진을 저장하지 않고 실패한다.
 - 로컬에서는 `PHOTO_KEY`가 없으면 `compose.yaml`이 처음 한 번 키를 만들어 `photo_key` 볼륨에 두고 `PHOTO_KEY_FILE`로 읽는다. 키는 레포에 없다. `docker compose down -v`를 하면 DB와 함께 지워진다.
-- 올린 지 30일이 지난 사진과 결과는 1시간마다 지운다. 손으로 돌리려면 아래 명령을 쓴다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 부른다.
+- 올린 지 30일이 지난 사진과 결과는 1시간마다 지운다. 손으로 돌리려면 아래 명령을 쓴다. 배포에서는 `batch` 컨테이너가 같은 명령을 부른다.
 
 ```bash
 docker compose exec server uv run python -m app.tryon.cleanup
@@ -186,7 +186,7 @@ docker compose exec server uv run python -m app.tryon.cleanup
 | `TOSS_SECRET_KEY` | 서버가 승인하고 취소할 때 쓰는 시크릿 키 |
 
 - `test_`로 시작하는 키만 받는다. 실제 결제용 키를 넣으면 키가 없는 것으로 본다.
-- 결제하기를 누르면 재고를 10분 동안 잡는다. 그 안에 끝나지 않은 결제의 재고와, 답을 받지 못한 승인과 취소는 1분마다 정리한다. 손으로 돌리려면 아래 명령을 쓴다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 부른다.
+- 결제하기를 누르면 재고를 10분 동안 잡는다. 그 안에 끝나지 않은 결제의 재고와, 답을 받지 못한 승인과 취소는 1분마다 정리한다. 손으로 돌리려면 아래 명령을 쓴다. 배포에서는 `batch` 컨테이너가 같은 명령을 부른다.
 
 ```bash
 docker compose exec server uv run python -m app.order.sweep
@@ -194,7 +194,7 @@ docker compose exec server uv run python -m app.order.sweep
 
 ### 트렌드 판정
 
-후보 키워드의 검색량을 네이버 데이터랩에서 받아 꾸준히 유행, 반짝 유행, 시즌을 가른다. 띄울 때 한 번 돌고, 그 뒤 하루에 한 번 돈다. 손으로 돌리려면 아래 명령을 쓴다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 부른다.
+후보 키워드의 검색량을 네이버 데이터랩에서 받아 꾸준히 유행, 반짝 유행, 시즌을 가른다. 띄울 때 한 번 돌고, 그 뒤 하루에 한 번 돈다. 손으로 돌리려면 아래 명령을 쓴다. 배포에서는 `batch` 컨테이너가 같은 명령을 부른다.
 
 ```bash
 docker compose exec server uv run python -m app.trend.batch
@@ -248,5 +248,6 @@ cd server && uv run python -m experiments.cosmetic_papers
 | --- | --- |
 | `server/` | FastAPI 서버. 모든 모듈이 함께 쓰는 형식은 `app/contract.py`에 있다 |
 | `server/experiments/` | 추천 실험. 서버 실행에는 쓰지 않는다 |
+| `deploy/` | 배포용 실행 구성, 배포·백업 스크립트, AWS 템플릿 |
 | `web/` | React 화면. `src/api/schema.d.ts`는 서버의 OpenAPI에서 만든 타입이다 |
 | `docs/` | 기획 문서(GitBook)와 ADR |
