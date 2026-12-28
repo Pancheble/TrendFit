@@ -66,6 +66,14 @@ docker compose exec server uv run python -m app.reco.home
 
 취향의 식과 시작값은 `server/app/reco/preference.py` 맨 위에 있고, 다른 모듈은 `load`로 읽는다. 상품 순서의 식은 `server/app/reco/home.py` 맨 위에 있다. 배포(#43)에서는 EventBridge 스케줄이 같은 명령을 10분마다 부른다.
 
+점수로 줄인 후보의 마지막 순서와 이유는 LLM에 묻는다. 지금은 외부 API 없이 취향과 겹치는 값을 세는 예시가 답하고, 그 순서는 기록만 해서 홈에는 점수 순서가 나온다. 진짜 모델은 `server/app/reco/llm.py`의 `ask`를 바꿔 끼우고 `NAME`을 바꾼다. 답의 `sample`이 거짓이면 그때부터 홈에 쓴다. 물을 때마다 점수만 쓴 순서와 LLM의 순서, 시간, 토큰, 비용이 `home_orders` 표에 남는다.
+
+후보 순서를 섞었을 때 답이 얼마나 흔들리는지는 아래 명령으로 잰다. Docker를 켜고 돌리면 시험용 PostgreSQL을 따로 띄웠다가 지운다. 진짜 모델을 끼우면 200번쯤 불러 돈이 든다.
+
+```bash
+cd server && uv run python -m experiments.llm_order
+```
+
 ### 상품 태깅
 
 상품 사진과 설명에서 공통 속성과 임베딩을 뽑는다. 비어 있는 속성만 채우고, 새 상품과 내용이 바뀐 상품만 한다. 띄우면 한 번 돌고, 그 뒤 1시간마다 돈다. 바로 반영하려면 손으로 돌린다.
