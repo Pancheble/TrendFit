@@ -1,0 +1,138 @@
+"""시연용 A·B 상태. 홈은 진짜 배치가 만든 것을 API로 읽는다."""
+
+import secrets
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+from test_orders import FakeToss
+
+from app.catalog.models import Product, ProductSize
+from app.demo_accounts import EMAILS, create, reset
+from app.main import app
+from app.order import toss
+from app.order.models import CartItem, Order, Payment
+from app.order.payment import reserve
+from app.order.router import put_in_cart, read_cart
+from app.reco.models import Action
+from app.seed import seed
+from app.shop.models import User, WishlistItem
+
+PASSWORD = secrets.token_urlsafe(12)
+
+
+def signed_in(email: str) -> TestClient:
+    browser = TestClient(app, base_url="https://testserver")
+    sent = {"email": email, "password": PASSWORD}
+    assert browser.post("/api/login", json=sent).status_code == 200
+    return browser
+
+
+def homes() -> dict[str, dict[str, Any]]:
+    found = {}
+    for name, email in EMAILS.items():
+        home = signed_in(email).get("/api/home").json()
+        found[name] = {
+            "popular": [p["id"] for p in home["popular"]["items"]],
+            **{
+                t["tab"]: [
+                    (i["product"]["name"], [r["kind"] for r in i["reasons"]])
+                    for i in t["items"]
+                ]
+                for t in home["tabs"]
+            },
+        }
+    return found
+
+
+def test_새_DB에서_만들면_A와_B의_홈이_다르다(session: Session) -> None:
+    create(session, {"A": PASSWORD, "B": PASSWORD})
+
+    found = homes()
+
+    assert len(found["A"]["popular"]) == 7
+    assert found["A"]["popular"] == found["B"]["popular"]
+    assert found["A"]["clothes"] != found["B"]["clothes"]
+    assert found["A"]["makeup"] != found["B"]["makeup"]
+    # A는 저장한 재킷에 맞춘 옷이 앞에, B는 고른 립이 근거가 된 립이 앞에 온다
+    assert found["A"]["clothes"][0][1][0] == "jacket"
+    assert "swap" in found["B"]["makeup"][0][1]
+    assert not any("jacket" in kinds for _, kinds in found["B"]["clothes"])
+
+
+def hold(session: Session, email: str) -> None:
+    """재고를 잡은 결제까지 만든다. 결제대행사는 부르지 않는다."""
+    user_id = session.scalars(select(User.id).where(User.email == email)).one()
+    size = session.scalars(
+        select(ProductSize)
+        .where(ProductSize.stock > 0)
+        .order_by(ProductSize.product_id, ProductSize.size)
+    ).first()
+    assert size is not None
+    put_in_cart(session, user_id, size.product_id, size.size, 1)
+    reserve(session, user_id, read_cart(session, user_id).total)
+
+
+def pay_and_cancel_one(session: Session, toss: FakeToss) -> None:
+    """B가 판매자 두 곳의 상품을 결제하고 한 곳의 주문을 취소한다."""
+    browser = signed_in(EMAILS["B"])
+    sizes = {
+        seller: (product_id, size)
+        for seller, product_id, size in session.execute(
+            select(Product.seller_id, Product.id, ProductSize.size)
+            .join(ProductSize)
+            .where(ProductSize.stock > 0)
+        )
+    }
+    for product_id, size in list(sizes.values())[:2]:
+        line = {"product_id": str(product_id), "size": size, "quantity": 1}
+        assert browser.post("/api/me/cart", json=line).status_code == 200
+    total = browser.get("/api/me/cart").json()["total"]
+    payment = browser.post("/api/me/payments", json={"amount": total}).json()
+    url = f"/api/me/payments/{payment['id']}/confirm"
+    orders = browser.post(url, json=toss.pay(payment)).json()["orders"]
+    assert len(orders) == 2
+    canceled = browser.post(f"/api/me/orders/{orders[0]['id']}/cancel")
+    assert canceled.json()["status"] == "canceled"
+
+
+def stocks(session: Session) -> int:
+    return session.scalars(select(func.sum(ProductSize.stock))).one()
+
+
+def counts(session: Session) -> list[int]:
+    return [
+        session.scalars(select(func.count()).select_from(table)).one()
+        for table in (User, Action, WishlistItem, CartItem, Payment, Order)
+    ]
+
+
+def test_되돌리면_A와_B의_것만_지우고_재고가_돌아온다(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeToss()
+    monkeypatch.setattr(toss, "send", fake.send)
+    monkeypatch.setenv("TOSS_CLIENT_KEY", "test_ck_demo")
+    monkeypatch.setenv("TOSS_SECRET_KEY", "test_sk_demo")
+    # 다른 회원의 행동과 잡아 둔 재고는 되돌려도 남는다
+    seed(session)
+    other = TestClient(app, base_url="https://testserver")
+    sent = {"email": "other@example.com", "password": PASSWORD}
+    assert other.post("/api/signup", json=sent).status_code == 201
+    hold(session, "other@example.com")
+    create(session, {"A": PASSWORD, "B": PASSWORD})
+    made, kept, stock = homes(), counts(session), stocks(session)
+    # 시연에서 B가 결제하고 하나를 취소한 것과, A가 결제하다 만 것
+    pay_and_cancel_one(session, fake)
+    hold(session, EMAILS["A"])
+    assert stocks(session) == stock - 2
+
+    reset(session)
+
+    assert stocks(session) == stock
+    assert counts(session) == kept
+    assert homes() == made  # 비밀번호도 그대로다
+    reset(session)
+    assert (counts(session), stocks(session), homes()) == (kept, stock, made)
