@@ -331,7 +331,7 @@ def front_photo(row: dict[str, Any]) -> str | None:
 def read_obf(folder: Path) -> Iterator[Found]:
     found = []
     for row in lines(folder / "openbeautyfacts-products.jsonl.gz"):
-        # 전성분이 적힌 것만 원본으로 센다(docs/tech/data-pipeline.md)
+        # 전성분이 적힌 것만 원본으로 센다(docs/tech/data-sources.md)
         if str(row.get("ingredients_text") or "").strip():
             found.append(obf_item(row))
     # 'nivea'와 'Nivea'를 가장 많이 쓴 표기로 맞춘다
