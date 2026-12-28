@@ -249,7 +249,7 @@ cd server && uv run python -m experiments.trend_backtest
 docker compose exec server uv run python -m app.catalog.ingest run open_beauty_facts --from register
 ```
 
-성분 이름 사전(`server/app/cosmetics/dictionary.py`)을 고쳤으면 저장해 둔 전성분을 다시 묶는다.
+성분 이름 사전(`server/app/cosmetics/`의 `dictionary.py`, `inci.py`)이나 나누는 규칙(`parse.py`, `names.py`)을 고쳤으면 저장해 둔 전성분을 다시 묶는다.
 
 ```bash
 docker compose exec server uv run python -m app.cosmetics.store

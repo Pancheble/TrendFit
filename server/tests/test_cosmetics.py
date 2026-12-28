@@ -101,6 +101,14 @@ def test_이름이_비슷해도_다른_성분은_묶지_않는다(one: str, othe
         "바셀린",  # 사람이 부르는 말이라 전성분에서는 받지 않는다
         "글리세린비슷한것",
         "",
+        # 조각이거나 섞은 원료라 무엇이 들었는지 알 수 없는 이름
+        "Extract",
+        "Vitamin C",
+        "Palmitate",
+        "Sodium EDTA",
+        "Emulsifying Wax",
+        "Macadamia Oil",  # 두 종의 기름을 함께 부른다
+        "Wine",  # 에탄올이 들어 있다
     ],
 )
 def test_확실하지_않은_이름은_추측하지_않는다(name: str) -> None:
@@ -205,6 +213,25 @@ def test_괄호_안이나_붙여_적은_성분을_놓치지_않는다(
         ("Water, (Linalool, Citral)", ["Water", "Linalool", "Citral"]),
         ("Silica (dimethicone coated)", ["Silica", None]),
         ("CI 42090 (Blue 2)", ["CI 42090", "CI 73015"]),
+        # 산화철은 셋을 함께 부르는 이름이라 번호와 어긋나지 않는다
+        ("Mica, CI 77499 / Iron Oxides", ["Mica", "CI 77499"]),
+        ("1, 2-Hexanediol, Mica", ["1,2-Hexanediol", "Mica"]),
+        ("Aqua - Glycerin - Parfum", ["Water", "Glycerin", "Parfum"]),
+        ("Water. Glycerin. Fra - grance", ["Water", "Glycerin", "Parfum"]),
+        ("Water, Glycerin Seed OlL", ["Water", None]),
+        ("Helianthus Annuus Seed OlL", ["Helianthus Annuus Seed Oil"]),
+        ("Water, Organic Glycerin", ["Water", "Glycerin"]),
+        ("1165932 B - INGREDIENTS: Aqua / Water, Mica", ["Water", "Mica"]),
+        ("Mica, C142090, C1 17200", ["Mica", "CI 42090", "CI 17200"]),
+        ("Mica, Limonene/Ingredients: Aqua", ["Mica", "Limonene", "Water"]),
+        ("Mica, Parfum / Fragrance (F.I.L. C159447/2).", ["Mica", "Parfum"]),
+        ("Mica, Linalool. *Biologique", ["Mica", "Linalool"]),
+        ("Mica, Octocrylene 8% w/w, Parfum²", ["Mica", "Octocrylene", "Parfum"]),
+        # 이름만 이어 적은 글은 모두 아는 이름일 때만 나눈다
+        ("Limonene Linalool", ["Limonene", "Linalool"]),
+        ("Limonene Unknown Linalool", [None]),
+        # Lanolin Alcohol과 Lanolin, Alcohol 가운데 어느 쪽인지 알 수 없다
+        ("Lanolin Alcohol Water", [None]),
     ],
 )
 def test_실제_포장의_표기를_읽는다(raw: str, names: list[str | None]) -> None:
@@ -213,15 +240,40 @@ def test_실제_포장의_표기를_읽는다(raw: str, names: list[str | None])
 
 
 @pytest.mark.parametrize(
+    "name",
+    ["PEG-8 Beeswax", "Arginine PCA", "PPG-12 Dimethicone", "Shea Butter Cetyl Esters"],
+)
+def test_두_성분의_이름으로_된_한_성분을_나누지_않는다(name: str) -> None:
+    """나누면 들어 있지 않은 성분이 들었다고 말하게 된다."""
+    assert [row.ingredient for row in read(f"Water, {name}")] == ["Water", name]
+
+
+def test_모르는_PEG_성분을_아는_두_성분으로_나누지_않는다() -> None:
+    assert [row.ingredient for row in read("PEG-8 Lanolin")] == [None]
+
+
+@pytest.mark.parametrize(
     "raw",
     [
+        "Limonene " * 5000,
+        "a. " * 5000,
+        "Limonene - " * 3000 + "x",
         "CI 12345 " + "green" * 5000 + "x",
         "CI 12345 " + "red " * 5000 + "x",
         "1," * 5000,
         "Water" + " " * 5000 + "x",
         "Parfum (" * 2000 + ")" * 2000,
     ],
-    ids=["색 이름 반복", "색 낱말 반복", "숫자", "빈칸", "겹친 괄호"],
+    ids=[
+        "이름 반복",
+        "마침표",
+        "줄표",
+        "색 이름 반복",
+        "색 낱말 반복",
+        "숫자",
+        "빈칸",
+        "겹친 괄호",
+    ],
 )
 def test_까다로운_글에도_멈추지_않는다(raw: str) -> None:
     """이름을 찾는 식이 되돌아가기를 거듭하면 글 하나로 서버가 멈춘다."""
@@ -236,8 +288,13 @@ def test_까다로운_글에도_멈추지_않는다(raw: str) -> None:
         ("parabens", ["Isobutylparaben", "Sodium Methylparaben"], ["Phenoxyethanol"]),
         (
             "sulfates",
-            ["Ammonium Lauryl Sulfate", "Sodium Coco-Sulfate"],
-            ["Sodium Sulfate", "Magnesium Sulfate", "Behentrimonium Methosulfate"],
+            ["Ammonium Lauryl Sulfate", "Sodium Coco-Sulfate", "Sodium Oleth Sulfate"],
+            [
+                "Sodium Sulfate",
+                "Magnesium Sulfate",
+                "Behentrimonium Methosulfate",
+                "PEG-5 Cocomonium Methosulfate",
+            ],
         ),
         (
             "silicones",
@@ -246,6 +303,7 @@ def test_까다로운_글에도_멈추지_않는다(raw: str) -> None:
                 "Cyclohexasiloxane",
                 "Phenyl Trimethicone",
                 "Dimethiconol",
+                "Stearoxytrimethylsilane",
             ],
             ["Silica", "Silica Dimethyl Silylate"],
         ),
@@ -264,7 +322,30 @@ def test_까다로운_글에도_멈추지_않는다(raw: str) -> None:
             ],
             ["Olea Europaea Fruit Oil", "Mineral Oil"],
         ),
-        ("retinoids", ["Retinyl Acetate"], ["Resorcinol"]),
+        # 기름과 증류수는 향을 내는 식물이면 넣고, 볶거나 짠 기름은 넣지 않는다
+        (
+            "fragrances",
+            [
+                "Pine Oil",
+                "L-Limonene",
+                "Lilial",
+                "Mandarin Oil",
+                "Lavandula Angustifolia Flower Water",
+                "Citrus Limon Fruit Oil",
+            ],
+            ["Rosa Canina Seed Oil", "Carica Papaya Seed Oil"],
+        ),
+        (
+            "ceramides",
+            ["Hydroxypalmitoyl Sphinganine"],
+            ["Phytosphingosine", "Glycosphingolipids"],
+        ),
+        ("cica", ["Centella Asiatica Leaf Water"], ["Centaurea Cyanus Flower Extract"]),
+        (
+            "retinoids",
+            ["Retinyl Acetate", "Sodium Retinoyl Hyaluronate"],
+            ["Resorcinol"],
+        ),
         ("vitamin_c", ["Sodium Ascorbyl Phosphate"], ["Sorbic Acid"]),
         ("aha", ["Malic Acid"], ["Citric Acid", "Sodium Lactate"]),
         ("iron_oxides", ["CI 77489"], ["CI 77891"]),
