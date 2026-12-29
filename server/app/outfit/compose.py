@@ -33,9 +33,10 @@ from statistics import fmean
 from typing import NamedTuple
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.catalog.marketplace import LABELS
 from app.catalog.models import Product, ProductSize
 from app.contract import Attributes, Category, Color, ProductKind
 from app.reco import preference, ranking
@@ -107,8 +108,8 @@ class Item(NamedTuple):
     tone: Tone | None  # 색을 모르면 null
     # 0~1쯤. 높을수록 이 사람에게 맞는다. 유행하는 상품이면 TREND_WEIGHT까지 더 높다
     taste: float
-    # 가격 정보가 있는지. 없으면 price는 0이고 값이 아니다. 후보는 모두 있고, 고정한 상품만
-    # 없을 수 있다. 그때는 예산을 받지 않는다(narrow)
+    # 가격 정보가 있는지. 없으면 price는 0이고 값이 아니다. 예산이 있으면 후보에서 빼고
+    # (recommend), 고정한 상품에 없으면 예산을 받지 않는다(narrow)
     priced: bool = True
 
 
@@ -212,7 +213,7 @@ def narrow(
         room = None if budget is None else budget - least + cheapest[part]
         fits = sorted(
             (item for item in items if room is None or item.price <= room),
-            key=lambda item: (-item.taste, item.price, item.id),
+            key=lambda item: (-item.taste, not item.priced, item.price, item.id),
         )
         kept = fits[:limit]
         # 가장 싼 것을 남겨 둬야 예산이 빠듯해도 반드시 한 벌이 나온다
@@ -432,10 +433,21 @@ def taste_reader(
     return taste
 
 
+def offered() -> ColumnElement[bool]:
+    """코디에 새로 넣을 수 있는 상품. 여기서 살 수 있거나, 원본 쇼핑몰에서 파는 것이다.
+
+    쇼핑몰에서 온 상품은 재고를 모르고 가격도 없을 수 있다. 사는 곳이 원본 페이지라 넣는다.
+    """
+    return or_(
+        and_(Product.price.is_not(None), Product.sizes.any(ProductSize.stock > 0)),
+        Product.source.in_(tuple(LABELS)),
+    )
+
+
 def load_items(
     session: Session, user_id: UUID | None, parts: Collection[Category]
 ) -> list[tuple[Item, bool]]:
-    """그 부위의 상품과, 지금 살 수 있는지. 가격 정보가 없으면 살 수 없다."""
+    """그 부위의 상품과, 코디에 새로 넣을 수 있는지(offered)."""
     category = Product.attributes["category"].astext
     trends = rising(session)
     rows = session.execute(
@@ -444,7 +456,7 @@ def load_items(
             Product.price,
             Product.attributes,
             Ranking.score,
-            Product.sizes.any(ProductSize.stock > 0),
+            offered(),
             keyword_column(trends),
         )
         .outerjoin(Ranking, Ranking.product_id == Product.id)
@@ -473,9 +485,9 @@ def load_items(
                 taste(attributes, popular.get(product_id, 0.0)) + bonus(keyword),
                 priced=price is not None,
             ),
-            in_stock and price is not None,
+            bool(usable),
         )
-        for product_id, price, attributes, _, in_stock, keyword in rows
+        for product_id, price, attributes, _, usable, keyword in rows
     ]
 
 
@@ -493,7 +505,7 @@ def recommend(
     parts를 주지 않으면 파는 상품이 있는 부위를 모두 채운다. 고정한 상품은 품절이어도
     그대로 둔다. 이미 가진 옷일 수 있다. 예산은 고정한 상품까지 더한 총액이다.
     가격 정보가 없는 상품도 고정할 수 있지만, 예산을 함께 주면 맞출 수 없다
-    (docs/tech/data-sources.md의 "가격 없는 상품").
+    (docs/tech/data-sources.md의 "가격 없는 상품"). 예산이 있으면 후보에서도 뺀다.
     seen은 이미 본 상품이다. 되도록 빼지만, 빼면 한 벌이 안 될 때는 다시 넣는다.
     only를 주면 그 상품만 후보로 쓴다. "치마로"처럼 말한 조건에 맞는 것이다(edit.py).
     맞출 수 없으면 CannotCompose를 낸다.
@@ -515,11 +527,20 @@ def recommend(
         raise CannotCompose("함께 입을 수 없는 상품이에요. 하나만 고정해 주세요")
 
     options: dict[Category, list[Item]] = {part: [] for part in wanted}
-    for item, buyable in items:
-        if buyable and item.part in wanted and (only is None or item.id in only):
-            options[item.part].append(item)
+    unpriced = False
+    for item, usable in items:
+        if usable and item.part in wanted and (only is None or item.id in only):
+            if budget is None or item.priced:
+                options[item.part].append(item)
+            else:
+                unpriced = True
     if parts is None:
         options = {part: found for part, found in options.items() if found}
+    if not fixed and not options and unpriced:
+        raise CannotCompose(
+            "가격 정보가 있는 상품이 없어서 예산에 맞출 수 없어요."
+            " 예산을 풀면 코디를 볼 수 있어요"
+        )
     if not fixed and not options:
         raise CannotCompose("지금 살 수 있는 상품이 없어요")
 

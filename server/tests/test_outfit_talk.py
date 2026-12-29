@@ -404,3 +404,17 @@ def test_바꾼_칸이_취향_배치에서_고른_쪽과_버린_쪽이_된다(cl
     }
     assert tastes[("bottom", "white")] > 0 > tastes[("bottom", "black")]
     assert {slot for slot, _ in tastes} == {"bottom"}
+
+
+def test_가격을_모르는_쇼핑몰_상품으로_바꾸고_예산이_있으면_묻는다(
+    client: TestClient, closet: Session
+) -> None:
+    boots = put(
+        closet, "shoes", name="부츠", price=None, stock=0, kind=ProductKind.REAL,
+        source="ably",
+    )  # fmt: skip
+    assert ids(talk(client, "부츠로 바꿔 줘")["items"])[3] == boots
+
+    asked = talk(client, "부츠로 바꿔 줘", budget=1_000_000)
+    assert ids(asked["items"]) == BASE
+    assert [o["label"] for o in asked["options"]] == ["예산 풀기"]

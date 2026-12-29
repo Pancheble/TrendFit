@@ -9,10 +9,20 @@ import type { Cart, Outfit } from "./api/client";
 export const won = (price: number | null) =>
   price === null ? "가격 정보 없음" : `${price.toLocaleString("ko-KR")}원`;
 
+type Priced = { price: number | null }[];
+const noPrices = (items: Priced) =>
+  items.length > 0 && items.every((p) => p.price === null);
+
+/** 가격을 하나도 모르면 0원이라 하지 않는다 */
+export const totalOf = (items: Priced, total: number) =>
+  won(noPrices(items) ? null : total);
+
 /** 총액에 넣지 못한 상품이 있으면 알린다 */
-export function unpriced(items: { price: number | null }[]) {
+export function unpriced(items: Priced) {
   const count = items.filter((p) => p.price === null).length;
-  return count > 0 ? ` · 가격 정보 없는 상품 ${count}개 빼고` : "";
+  return count > 0 && !noPrices(items)
+    ? ` · 가격 정보 없는 상품 ${count}개 빼고`
+    : "";
 }
 
 type Item = Outfit["items"][number];

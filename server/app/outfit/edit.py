@@ -16,9 +16,9 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
-from app.catalog.models import Product, ProductSize
+from app.catalog.models import Product
 from app.contract import Category, ProductKind
-from app.outfit.compose import PART_NAMES, CannotCompose, recommend
+from app.outfit.compose import PART_NAMES, CannotCompose, offered, recommend
 from app.outfit.listen import KINDS, Heard, Rest, Want, color_name
 from app.outfit.models import Outfit, OutfitItem, OutfitSave
 from app.reco.log import Slot, Swap, record_swap
@@ -187,8 +187,7 @@ def edit(
         select(Product).where(
             Product.attributes["category"].astext.in_([part.value for part in wants]),
             Product.kind != ProductKind.SYNTHETIC,
-            Product.price.is_not(None),
-            Product.sizes.any(ProductSize.stock > 0),
+            offered(),
             Product.id.not_in([p.id for p in now]),  # 지금 것으로 바꾸는 일은 없다
         )
     ).all()

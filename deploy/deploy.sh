@@ -50,7 +50,7 @@ if [ "$mode" != rollback ]; then
     ./backup.sh
   fi
   step="DB 변경. 전 버전이 계속 돌아요"
-  docker compose run --rm --no-deps server sh -c "alembic upgrade head && python -m app.seed"
+  docker compose run --rm --no-deps server alembic upgrade head
 fi
 
 step="새 버전 띄우기"

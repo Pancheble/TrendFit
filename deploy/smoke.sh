@@ -31,6 +31,8 @@ trap finish EXIT
 
 (. ./env.sh && docker compose build -q)
 ./deploy.sh
+# 배포는 상품을 넣지 않는다. 시험할 가상 상품은 여기서만 넣는다
+(. ./env.sh && docker compose exec -T server python -m app.seed) >>"$LOG" 2>&1
 python3 smoke.py "http://127.0.0.1:$port" "$key"
 # 다시 배포하는 동안 끊기지 않는다
 while sleep 0.1; do

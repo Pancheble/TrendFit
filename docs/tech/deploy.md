@@ -120,7 +120,7 @@ aws ssm start-session --region ap-northeast-2 --document-name AWS-StartInteracti
 
 시연이 끝나면 `app.demo_accounts` 뒤에 `reset`을 붙여 처음 상태로 되돌린다. 서버에 직접 들어가려면 EC2 콘솔에서 `trendfit`을 고르고 연결 → Session Manager를 쓴다.
 
-공개 라이선스 상품은 [README](../../README.md#실제-상품-넣기)의 순서를 따르되 원본을 `trendfit-prod_catalog` 볼륨에 넣는다. 상품을 추가하지 않아도 가상 입점사 상품 300개로 돌아간다.
+공개 라이선스 상품은 [README](../../README.md#실제-상품-넣기)의 순서를 따르되 원본을 `trendfit-prod_catalog` 볼륨에 넣는다. 배포는 상품을 넣지 않는다. 배포 DB의 옷은 무신사·에이블리의 실제 상품이고, 가상 입점사 상품은 로컬과 시험에서만 쓴다. 상품이 하나도 없는 새 DB라면 서버 컨테이너에서 `python -m app.seed`를 한 번 돌린다.
 
 ### 무신사·에이블리 상품 가져오기
 

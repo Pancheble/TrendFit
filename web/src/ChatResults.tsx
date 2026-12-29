@@ -2,7 +2,7 @@
 import { Link } from "react-router";
 import type { Chat, ComposedOutfit, Conditions, Product } from "./api/client";
 import { PinItem } from "./Compose";
-import { unpriced, won } from "./LookCart";
+import { totalOf, unpriced, won } from "./LookCart";
 import { Cover } from "./Outfits";
 import { choices } from "./Search";
 import { HeartButton } from "./wish";
@@ -187,7 +187,7 @@ export function LookRows({
               색 조화·취향·인기 기준
             </p>
             <p className="text-lg tabular-nums">
-              총액 <strong>{won(look.total)}</strong>
+              총액 <strong>{totalOf(look.items, look.total)}</strong>
             </p>
             <p className="text-xs text-neutral-600 tabular-nums">
               {unpriced(look.items).replace(" · ", "")}
