@@ -9,7 +9,7 @@ import {
   type Product,
 } from "./api/client";
 import { categoryLabels } from "./labels";
-import { unpriced, won } from "./LookCart";
+import { totalOf, unpriced, won } from "./LookCart";
 import { Cover } from "./Outfits";
 import { HeartButton } from "./wish";
 
@@ -72,7 +72,7 @@ export function MadeWith({ product }: { product: Product }) {
             >
               <Cover outfit={look} />
               <p className="pt-2 text-sm font-semibold break-keep tabular-nums">
-                {won(look.total)}
+                {totalOf(look.items, look.total)}
                 {unpriced(look.items)}
               </p>
             </Link>
@@ -223,7 +223,7 @@ function Made({
       <Cover outfit={look} />
       <div className="flex min-w-0 flex-col gap-4">
         <p className="text-[15px] text-neutral-600 tabular-nums">
-          총액 <strong>{won(look.total)}</strong>
+          총액 <strong>{totalOf(look.items, look.total)}</strong>
           {unpriced(look.items)}
           {look.available_total < look.total &&
             ` · 품절 빼고 ${won(look.available_total)}`}

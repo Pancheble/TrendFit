@@ -14,7 +14,14 @@ import {
 } from "./api/client";
 import { hairLabels, slotLabels } from "./labels";
 import { clothingName, Lens } from "./Lens";
-import { AddLook, SizeSelect, unpriced, useLookCart, won } from "./LookCart";
+import {
+  AddLook,
+  SizeSelect,
+  totalOf,
+  unpriced,
+  useLookCart,
+  won,
+} from "./LookCart";
 import { BodyForm, consentOf, PersonPicker, useSetup } from "./TryOnPerson";
 import { HeartButton } from "./wish";
 
@@ -478,7 +485,7 @@ function Room({
         </ul>
         <div className="flex flex-col gap-3 pt-3">
           <p className="text-[15px] text-neutral-600 tabular-nums">
-            총액 <strong>{won(tryon.total)}</strong>
+            총액 <strong>{totalOf(cart.items, tryon.total)}</strong>
             {unpriced(cart.items)}
             {mine.length > 0 && ` · 내 옷 ${mine.length}벌 빼고`}
             {cart.soldOut.some((p) => p.stock === 0 && p.price !== null) &&

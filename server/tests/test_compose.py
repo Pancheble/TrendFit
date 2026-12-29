@@ -505,3 +505,33 @@ def test_행동을_남기지_않는다(client: TestClient, closet: Session) -> N
     me = member("a@example.com")
     assert compose(me, PANTS).status_code == 200
     assert closet.scalars(select(Action.id)).all() == []
+
+
+def test_쇼핑몰_상품은_가격과_재고를_몰라도_코디에_넣고_예산이_있으면_뺀다(
+    client: TestClient, session: Session
+) -> None:
+    mall: dict[str, Any] = {
+        "price": None,
+        "kind": ProductKind.REAL,
+        "source": "musinsa",
+        "sizes": [],
+    }
+    for part in ("outer", "top", "bottom"):
+        session.add(
+            product(name=part, attributes=Attributes(category=Category(part)), **mall)
+        )
+    session.commit()
+
+    [look, *_] = compose(client).json()
+    assert parts(look) == ["outer", "top", "bottom"]
+    assert (look["total"], look["available_total"]) == (0, 0)
+
+    # 총액을 모르니 예산 안이라고 말하지 않는다
+    answer = compose(client, budget=1_000_000)
+    assert answer.status_code == 409
+    assert "예산을 풀면" in answer.json()["detail"]
+
+    # 가격을 아는 상품이 있으면 예산 안에서는 그것만 쓴다
+    known = put(session, "top", price=10_000)
+    [look] = compose(client, budget=1_000_000).json()
+    assert ids(look) == [str(known)]

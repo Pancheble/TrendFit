@@ -3,7 +3,14 @@ import { Link, useNavigate, useParams } from "react-router";
 import { fetchMe } from "./Account";
 import { api, type Outfit } from "./api/client";
 import { categoryLabels } from "./labels";
-import { AddLook, SizeSelect, unpriced, useLookCart, won } from "./LookCart";
+import {
+  AddLook,
+  SizeSelect,
+  totalOf,
+  unpriced,
+  useLookCart,
+  won,
+} from "./LookCart";
 import { useStartTryOn } from "./TryOn";
 import { Heart, HeartButton } from "./wish";
 
@@ -92,7 +99,9 @@ function Cards({ outfits }: { outfits: Outfit[] }) {
               <p className="text-sm font-semibold break-keep">{outfit.name}</p>
               <p className="text-[13px] text-neutral-600 tabular-nums">
                 상품 {outfit.items.length}개 ·{" "}
-                <span className="whitespace-nowrap">{won(outfit.total)}</span>
+                <span className="whitespace-nowrap">
+                  {totalOf(outfit.items, outfit.total)}
+                </span>
               </p>
             </Link>
             <SaveButton outfit={outfit} />
@@ -235,7 +244,7 @@ function Look({ outfit }: { outfit: Outfit }) {
               {outfit.name}
             </h1>
             <p className="text-[15px] text-neutral-600 tabular-nums">
-              총액 <strong>{won(outfit.total)}</strong>
+              총액 <strong>{totalOf(outfit.items, outfit.total)}</strong>
               {unpriced(outfit.items)}
               {soldOut.some((p) => p.stock === 0 && p.price !== null) &&
                 ` · 품절 빼고 ${won(outfit.available_total)}`}

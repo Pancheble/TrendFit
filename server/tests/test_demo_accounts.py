@@ -2,6 +2,7 @@
 
 import secrets
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,12 +11,15 @@ from sqlalchemy.orm import Session
 from test_orders import FakeToss
 
 from app.catalog.models import Product, ProductSize
+from app.catalog.virtual import lab
+from app.contract import Attributes, Category, ColorName, ProductKind
 from app.demo_accounts import EMAILS, create, reset
 from app.main import app
 from app.order import toss
 from app.order.models import CartItem, Order, Payment
 from app.order.payment import reserve
 from app.order.router import put_in_cart, read_cart
+from app.outfit.models import Outfit, OutfitItem
 from app.reco.models import Action
 from app.seed import seed
 from app.shop.models import User, WishlistItem
@@ -164,3 +168,35 @@ def test_되돌리면_A와_B의_것만_지우고_재고가_돌아온다(
     assert homes() == made  # 비밀번호도 그대로다
     reset(session)
     assert (counts(session), stocks(session), homes()) == (kept, stock, made)
+
+
+def test_실제_상품만_있으면_가상_상품을_되살리지_않고_그것으로_만든다(
+    session: Session,
+) -> None:
+    made = [
+        Product(
+            name=f"{part} {i}",
+            kind=ProductKind.REAL,
+            source="musinsa",
+            attributes=Attributes(category=Category(part), color=lab(color)),
+        )
+        for part in ("outer", "top", "bottom")
+        for i, color in enumerate([ColorName.BLACK] * 6 + [ColorName.WHITE] * 2)
+    ]
+    session.add_all(made)
+    session.flush()
+    items = [OutfitItem(position=i, product_id=made[i * 8].id) for i in range(3)]
+    session.add(Outfit(id=uuid4(), name="첫 코디", position=0, items=items))
+    session.commit()
+
+    create(session, {"A": PASSWORD, "B": PASSWORD})
+    first = homes()
+    reset(session)
+
+    kinds = session.scalars(select(Product.kind).distinct()).all()
+    assert kinds == [ProductKind.REAL]
+    assert first["A"]["clothes"] and first["A"]["clothes"] != first["B"]["clothes"]
+    assert homes() == first
+    for email in EMAILS.values():
+        [saved] = signed_in(email).get("/api/me/outfits").json()
+        assert saved["name"] == "첫 코디"

@@ -11,7 +11,9 @@ A·B 계정의 것만 지우고 다시 쌓는다. 다른 회원, 상품, 주문�
 
 import os
 import sys
+from collections.abc import Iterable
 from getpass import getpass
+from typing import NamedTuple
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from pydantic import ValidationError
@@ -22,7 +24,7 @@ from app.catalog.models import Product
 from app.db import get_engine
 from app.order.models import Order, OrderLine, OrderStatus, Payment, PaymentStatus
 from app.order.payment import give_back
-from app.outfit.models import OutfitSave
+from app.outfit.models import Outfit, OutfitSave
 from app.outfit.seed import OUTFITS
 from app.reco import home, preference, ranking
 from app.reco.log import Slot, Swap, record, record_swap
@@ -106,57 +108,128 @@ def wipe(session: Session) -> None:
     session.execute(delete(User).where(User.email.in_(EMAILS.values())))
 
 
+class Story(NamedTuple):
+    """두 사람이 저장한 코디와, 각자 바꿔 보고 찜한 상품."""
+
+    outfit_id: UUID
+    worn: dict[Slot, UUID]
+    a_bottoms: list[UUID]
+    a_wishes: list[UUID]
+    b_slot: Slot
+    b_picks: list[UUID]
+    b_wishes: list[UUID]
+
+
+def story(session: Session) -> Story:
+    outfit_id = uuid5(NAMESPACE_URL, f"trendfit:virtual:outfit:{LOOK}")
+    if session.get(Outfit, outfit_id) is None:
+        return real_story(session)
+    ids = dict(session.execute(select(Product.name, Product.id)).all())
+    return Story(
+        outfit_id,
+        {
+            Slot.OUTER: ids[JACKET],
+            Slot.TOP: ids[KNIT],
+            Slot.BOTTOM: ids[SKIRT],
+            Slot.LIP: ids[TINT],
+        },
+        a_bottoms=[ids[name] for name in A_BOTTOMS],
+        a_wishes=[ids[name] for name in A_WISHES],
+        b_slot=Slot.LIP,
+        b_picks=[ids[name] for name in B_LIPS],
+        b_wishes=[ids[name] for name in B_WISHES],
+    )
+
+
+def real_story(session: Session) -> Story:
+    """가상 상품을 내린 DB. 첫 번째 미리 묶은 코디에서 시작한다.
+
+    실제 상품에는 립이 없어 B는 립 대신 상의를 바꾼다. 취향이 드러나게 같은 색끼리 고른다.
+    """
+    by_slot: dict[str, list[Product]] = {}
+    for product in session.scalars(select(Product).order_by(Product.id)):
+        by_slot.setdefault(product.attributes.category.value, []).append(product)
+
+    def picks(slot: Slot, count: int, worn: UUID) -> list[UUID]:
+        colors: dict[str, list[UUID]] = {}
+        for product in by_slot.get(slot.value, []):
+            if product.attributes.color and product.id != worn:
+                colors.setdefault(product.attributes.color.name, []).append(product.id)
+        most = max(colors.values(), key=len, default=[])
+        if len(most) < count:
+            raise SystemExit(f"시연에 쓸 상품이 모자라요: {slot.value}")
+        return most[:count]
+
+    for outfit in session.scalars(
+        select(Outfit)
+        .where(Outfit.user_id.is_(None))
+        .order_by(Outfit.position, Outfit.name)
+    ):
+        worn = {
+            Slot(item.product.attributes.category.value): item.product_id
+            for item in outfit.items
+        }
+        if {Slot.OUTER, Slot.TOP, Slot.BOTTOM} <= worn.keys():
+            bottoms = picks(Slot.BOTTOM, 3, worn[Slot.BOTTOM])
+            tops = picks(Slot.TOP, 4, worn[Slot.TOP])
+            return Story(
+                outfit.id,
+                worn,
+                a_bottoms=bottoms[:2],
+                a_wishes=bottoms[2:],
+                b_slot=Slot.TOP,
+                b_picks=tops[:3],
+                b_wishes=tops[3:],
+            )
+    raise SystemExit("아우터, 상의, 하의가 든 미리 묶은 코디가 있어야 해요")
+
+
 def behave(session: Session, a: UUID, b: UUID) -> None:
     """화면에서 한 것과 같은 모양으로 남긴다. 추천 결과는 넣지 않는다."""
-    ids = dict(session.execute(select(Product.name, Product.id)).all())
-    outfit_id = uuid5(NAMESPACE_URL, f"trendfit:virtual:outfit:{LOOK}")
-    jacket = ids[JACKET]
+    plot = story(session)
 
-    def view(user: UUID, *names: str) -> None:
-        for name in names:
-            record(session, user, ActionKind.VIEW, ids[name])
+    def view(user: UUID, products: Iterable[UUID]) -> None:
+        for product_id in products:
+            record(session, user, ActionKind.VIEW, product_id)
 
-    def wish(user: UUID, *names: str) -> None:
-        for name in names:
-            session.add(WishlistItem(user_id=user, product_id=ids[name]))
-            record(session, user, ActionKind.WISH, ids[name])
+    def wish(user: UUID, products: Iterable[UUID]) -> None:
+        for product_id in products:
+            session.add(WishlistItem(user_id=user, product_id=product_id))
+            record(session, user, ActionKind.WISH, product_id)
 
-    def swaps(user: UUID, slot: Slot, start: str, names: tuple[str, ...]) -> None:
-        worn = {Slot.OUTER: JACKET, Slot.TOP: KNIT, Slot.BOTTOM: SKIRT, Slot.LIP: TINT}
-        worn[slot] = start
-        for name in names:
+    def swaps(user: UUID, slot: Slot, products: Iterable[UUID]) -> None:
+        worn = dict(plot.worn)
+        for product_id in products:
             record_swap(
                 session,
                 user,
                 Swap(
                     # 다시 만들어도 근거의 순서가 같게 늘 같은 번호를 쓴다
-                    swap_id=uuid5(NAMESPACE_URL, f"trendfit:demo:{user}:{name}"),
+                    swap_id=uuid5(NAMESPACE_URL, f"trendfit:demo:{user}:{product_id}"),
                     slot=slot,
-                    before=str(ids[worn[slot]]),
-                    after=str(ids[name]),
-                    kept={
-                        s: str(jacket if s is Slot.OUTER else ids[n])
-                        for s, n in worn.items()
-                        if s is not slot
-                    },
+                    before=str(worn[slot]),
+                    after=str(product_id),
+                    kept={s: str(p) for s, p in worn.items() if s is not slot},
                 ),
             )
-            worn[slot] = name
+            worn[slot] = product_id
 
     for user in (a, b):
-        session.add(OutfitSave(user_id=user, outfit_id=outfit_id))
-        view(user, *OUTFITS[LOOK])
-    view(a, *A_BOTTOMS)
-    wish(a, *A_WISHES)
-    swaps(a, Slot.BOTTOM, SKIRT, A_BOTTOMS)
-    view(b, *B_LIPS)
-    wish(b, *B_WISHES)
-    swaps(b, Slot.LIP, TINT, B_LIPS)
+        session.add(OutfitSave(user_id=user, outfit_id=plot.outfit_id))
+        view(user, plot.worn.values())
+    view(a, plot.a_bottoms)
+    wish(a, plot.a_wishes)
+    swaps(a, Slot.BOTTOM, plot.a_bottoms)
+    view(b, plot.b_picks)
+    wish(b, plot.b_wishes)
+    swaps(b, plot.b_slot, plot.b_picks)
 
 
 def restore(session: Session, hashes: dict[str, str]) -> None:
-    # 새 DB에서도 이 명령만으로 되게 상품과 코디를 넣는다. 있으면 그대로 둔다
-    seed(session)
+    # 새 DB에서도 이 명령만으로 되게 상품과 코디를 넣는다. 실제 상품으로 바꾼 DB에는
+    # 가상 상품을 되살리지 않는다
+    if session.scalar(select(Product.id).limit(1)) is None:
+        seed(session)
     wipe(session)
     users = {name: uuid4() for name in EMAILS}
     session.add_all(
