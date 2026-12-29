@@ -32,7 +32,7 @@ from app.reco.log import Slot
 from app.reco.models import Action, ActionKind, Forgotten, Ranking, SlotPreference
 
 # 정한 시작값이다. 가상 사용자 실험(#61)에서 바꿀 만한 차이가 없어 그대로 뒀다
-# (docs/validation/virtual-users.md)
+# (docs/algorithms/validation/virtual-users.md)
 STRENGTH = {
     ActionKind.VIEW: 0.25,  # 호기심일 수 있어 약하게 본다
     ActionKind.WISH: 1.0,

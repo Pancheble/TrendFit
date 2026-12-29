@@ -11,7 +11,7 @@ class IngredientList(Base):
     """상품 하나의 전성분. 원문과 출처를 그대로 남긴다.
 
     줄이 없으면 전성분을 확인하지 못한 상품이다. Open Beauty Facts에서 온 것은 ODbL이라
-    상품 표와 섞지 않고 여기에만 둔다(docs/tech/data-sources.md).
+    상품 표와 섞지 않고 여기에만 둔다(docs/architecture/reference/DATA_SOURCES.md).
     """
 
     __tablename__ = "ingredient_lists"

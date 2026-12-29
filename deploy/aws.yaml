@@ -1,5 +1,5 @@
 # 서버 한 대와 CloudFront. iam.yaml과 Parameter Store의 값이 먼저 있어야 한다.
-# 순서는 docs/tech/deploy.md에 있다.
+# 순서는 docs/architecture/DEPLOY.md에 있다.
 AWSTemplateFormatVersion: "2010-09-09"
 Description: TrendFit single EC2 server behind CloudFront
 

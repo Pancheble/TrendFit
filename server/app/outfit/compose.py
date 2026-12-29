@@ -1,4 +1,4 @@
-"""코디 조합(docs/tech/outfit.md). 고정한 상품은 두고 나머지 부위를 채운다.
+"""코디 조합(docs/algorithms/OUTFIT.md). 고정한 상품은 두고 나머지 부위를 채운다.
 
 1. 부위마다 재고, 가격, 예산으로 거르고, 취향 점수로 CANDIDATES개를 남긴다.
 2. 고정한 상품에서 시작해 부위를 하나씩 붙이고, 단계마다 점수가 높은 BEAM벌만 남긴다.
@@ -62,7 +62,7 @@ PART_NAMES = dict(
 INSTEAD_OF_DRESS = frozenset({Category.TOP, Category.BOTTOM})
 
 CANDIDATES = 100
-# 10벌은 네 부위를 채울 때 열에 하나를 놓쳐서 넓혔다(docs/validation/outfit-beam.md)
+# 10벌은 네 부위를 채울 때 열에 하나를 놓쳐서 넓혔다(docs/algorithms/validation/outfit-beam.md)
 BEAM = 20
 RESULTS = 5
 # 재지 않고 정한 시작값이다. 사람의 평가(#65)로 고친다
@@ -296,7 +296,7 @@ def taste_reader(
     """상품의 속성과 인기(0~1)를 주면 이 사람의 취향 점수를 돌려주는 함수를 만든다.
 
     칸별 취향의 점수에서 인기 자리에 있는 속성 값의 몫을 상품 자체의 인기로 바꾼다.
-    그래야 인기순보다 나았다(docs/validation/virtual-users.md). 기록이 없으면 인기다.
+    그래야 인기순보다 나았다(docs/algorithms/validation/virtual-users.md). 기록이 없으면 인기다.
     """
     mine = (
         session.scalars(
@@ -398,7 +398,7 @@ def recommend(
     parts를 주지 않으면 파는 상품이 있는 부위를 모두 채운다. 고정한 상품은 품절이어도
     그대로 둔다. 이미 가진 옷일 수 있다. 예산은 고정한 상품까지 더한 총액이다.
     가격 정보가 없는 상품도 고정할 수 있지만, 예산을 함께 주면 맞출 수 없다
-    (docs/tech/data-sources.md의 "가격 없는 상품").
+    (docs/architecture/reference/DATA_SOURCES.md의 "가격 없는 상품").
     seen은 이미 본 상품이다. 되도록 빼지만, 빼면 한 벌이 안 될 때는 다시 넣는다.
     only를 주면 그 상품만 후보로 쓴다. "치마로"처럼 말한 조건에 맞는 것이다(edit.py).
     맞출 수 없으면 CannotCompose를 낸다.

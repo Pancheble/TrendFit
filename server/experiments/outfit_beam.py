@@ -2,7 +2,7 @@
 
     uv run python -m experiments.outfit_beam
 
-재는 방법과 결과는 docs/validation/outfit-beam.md에 있다. Docker로 시험용
+재는 방법과 결과는 docs/algorithms/validation/outfit-beam.md에 있다. Docker로 시험용
 PostgreSQL을 새로 띄우고 끝나면 지운다. 이미 있는 DB는 건드리지 않는다.
 
 점수, 후보 줄이기, 탐색은 앱의 함수(app.outfit.compose)를 그대로 부른다. 사람은
@@ -60,7 +60,7 @@ from experiments.virtual_users import (
     table,
 )
 
-OUT = Path(__file__).parents[2] / "docs/validation/outfit-beam/results.json"
+OUT = Path(__file__).parents[2] / "docs/algorithms/validation/outfit-beam/results.json"
 
 SEEDS = range(1, 11)
 PEOPLE, ACTIONS = 5, 60  # 난수마다 종류별로

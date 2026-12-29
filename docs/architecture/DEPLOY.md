@@ -1,6 +1,6 @@
 # 배포
 
-첫 배포는 EC2 한 대다. 왜 그렇게 정했는지는 [기술 아키텍처](architecture.md)에 있다. 2026-12-28에 이 문서대로 만들어 첫 배포를 했고, `dev` 머지로 자동 배포되는 것과 되돌리기도 실제 서버에서 확인했다. 주소는 <https://djozxahwq68c8.cloudfront.net>이다. 복구와 서버 다시 만들기는 실제 서버에서 아직 해 보지 않았다(복구는 `deploy/smoke.sh`가 매번 해 본다).
+첫 배포는 EC2 한 대다. 왜 그렇게 정했는지는 [기술 아키텍처](SYSTEM.md#기술-아키텍처)에 있다. 2026-12-28에 이 문서대로 만들어 첫 배포를 했고, `dev` 머지로 자동 배포되는 것과 되돌리기도 실제 서버에서 확인했다. 주소는 <https://djozxahwq68c8.cloudfront.net>이다. 복구와 서버 다시 만들기는 실제 서버에서 아직 해 보지 않았다(복구는 `deploy/smoke.sh`가 매번 해 본다).
 
 ```mermaid
 flowchart LR
@@ -133,7 +133,7 @@ sudo docker exec trendfit-prod-server-1 python -m app.catalog.marketplace --impo
 
 처리 건수는 새로 추가한 건수와 갱신한 건수를 합친 값이다. 다시 실행해도 같은 상품이 늘어나지 않는다. 등록 후 상품 목록과 상세에서 원본 링크, 판매가, 대표 이미지와 상세 이미지를 확인한다. 브라우저가 외부 이미지 주소에 직접 접근하므로 상품 DB에 주소가 있다고 이미지 로딩이 보장되지는 않는다.
 
-배포용 이미지로 로컬 Docker에서 시험했다. 실제 EC2 적용과 무인 수집은 별도 검증이 필요하다. [검증 내용](../validation/catalog-import.md)
+배포용 이미지로 로컬 Docker에서 시험했다. 실제 EC2 적용과 무인 수집은 별도 검증이 필요하다. [검증 내용](reference/catalog-import.md)
 
 ## 배포
 

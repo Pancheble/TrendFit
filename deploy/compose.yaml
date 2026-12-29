@@ -1,5 +1,5 @@
 # 배포용. EC2 한 대에서 deploy.sh가 띄운다. 로컬 개발은 레포 맨 위의 compose.yaml을 쓴다.
-# 값은 env.sh가 채운다. 설명은 docs/tech/deploy.md에 있다.
+# 값은 env.sh가 채운다. 설명은 docs/architecture/DEPLOY.md에 있다.
 name: trendfit-prod
 
 x-common: &common

@@ -438,7 +438,7 @@ def test_예산은_총액의_위쪽_한도로만_읽는다(said: str, budget: in
 
 
 def test_코디_시나리오의_정확도가_잰_값보다_낮아지지_않는다() -> None:
-    """값은 docs/validation/chat.md에 있다."""
+    """값은 docs/algorithms/validation/chat.md에 있다."""
     seen, unseen = (check_outfit(file) for file in OUTFIT_FILES.values())
     assert (seen.right.total(), seen.total.total()) == (40, 40)
     assert (unseen.right.total(), unseen.total.total()) == (44, 48)

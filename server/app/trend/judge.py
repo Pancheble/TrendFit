@@ -1,6 +1,6 @@
 """트렌드 유형 판정. 검색량만 보고 꾸준히 유행, 반짝 유행, 시즌을 가른다.
 
-기준과 이유는 docs/validation/trend-backtest.md에 먼저 적어 두었다. 바꾸면 그 문서도
+기준과 이유는 docs/algorithms/validation/trend-backtest.md에 먼저 적어 두었다. 바꾸면 그 문서도
 함께 고친다. 그 주까지의 값만 쓰고, 전체에 같은 수를 곱해도 결과가 같다.
 
 - 예년 값: 작년 같은 때와, 지난 3년 같은 때의 중앙값 가운데 높은 쪽. 작년 겨울이
@@ -16,7 +16,7 @@ from typing import NamedTuple
 
 from app.trend.models import TrendType
 
-# 백테스트 전에 정한 기준이다(docs/validation/trend-backtest.md)
+# 백테스트 전에 정한 기준이다(docs/algorithms/validation/trend-backtest.md)
 YEAR = 52
 PAST_YEARS = 3  # 한 해가 이상해도 나머지가 바로잡는 가장 작은 수
 MONTH = 4  # 설과 추석이 해마다 움직이는 폭이기도 하다

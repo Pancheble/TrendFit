@@ -6,7 +6,7 @@ Open Beauty Facts의 전성분에서 많이 나온 이름을 하나씩 보고 �
 나온 오타다. 한글 이름은 식약처 원료성분정보를 받으면(#34) 채운다.
 
 #122에서 더한 이름은 FDA의 물질 목록(GSRS), GBIF의 학명, Open Beauty Facts의 성분 분류,
-INCIDecoder 가운데 하나에 있는지 확인했다. 방법과 결과는 docs/tech/cosmetics.md에 있다.
+INCIDecoder 가운데 하나에 있는지 확인했다. 방법과 결과는 docs/algorithms/COSMETICS.md에 있다.
 """
 
 # 향을 내는 성분과 정유. "향료"를 빼면 함께 뺀다. 유럽이 2023년에 따로 적게 한 향료

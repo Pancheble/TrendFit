@@ -1,4 +1,4 @@
-# 권한을 여는 사람(@a01030704572-bit)이 한 번 만든다. 순서는 docs/tech/deploy.md에 있다.
+# 권한을 여는 사람(@a01030704572-bit)이 한 번 만든다. 순서는 docs/architecture/DEPLOY.md에 있다.
 AWSTemplateFormatVersion: "2010-09-09"
 Description: TrendFit roles and budget alert
 

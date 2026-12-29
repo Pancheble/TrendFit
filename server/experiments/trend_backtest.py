@@ -1,7 +1,7 @@
 """트렌드 판정 백테스트(#53): `python -m experiments.trend_backtest`
 
 과거의 한 주 한 주로 돌아가, 그 주까지의 검색량만 보고 판정했으면 맞았을지 본다.
-기준과 재는 방법은 docs/validation/trend-backtest.md에 먼저 적어 두었다.
+기준과 재는 방법은 docs/algorithms/validation/trend-backtest.md에 먼저 적어 두었다.
 
 - 어떤 말로 잴지는 trend_cases.json에 적는다. 목록은 팀이 정한다.
 - 데이터랩 키가 있어야 한다. 키 없이 코드가 도는지만 볼 때는 --made-up을 붙인다.

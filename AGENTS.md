@@ -10,7 +10,7 @@
 
 ## 문서 위치
 
-- `docs/`는 GitBook 루트다. `docs/SUMMARY.md`에 있는 파일만 GitBook에 나온다.
+- `docs/`는 GitBook 루트다. `docs/SUMMARY.md`에 있는 파일만 GitBook에 나온다. 공개 문서는 `docs/architecture/`, `docs/algorithms/`, `docs/design/` 세 분류로 관리한다. DB/API/공통 계약 변경 시 해당 설계 문서도 같은 PR에서 갱신한다.
 - 개발 문서(`docs/NEXT.md`, `docs/idea.md`, `docs/adr/`, `docs/agents/`)는 `docs/SUMMARY.md`에 넣지 않는다. 용어집은 레포 루트의 `GLOSSARY.md`다.
 - GitBook 웹에서는 문서를 고치지 않는다. 문서도 PR로 고친다(`dev`는 PR 필수라 GitBook의 push가 막힌다).
 
