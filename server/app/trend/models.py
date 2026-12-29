@@ -1,7 +1,8 @@
 from datetime import date, datetime
 from enum import StrEnum
+from uuid import UUID
 
-from sqlalchemy import DateTime, String
+from sqlalchemy import REAL, DateTime, ForeignKey, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -64,3 +65,47 @@ class FoundKeyword(Base):
 
     name: Mapped[str] = mapped_column(primary_key=True)
     found_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PhotoTrend(Base):
+    """SNS 코디 사진에서 작년보다 비중이 늘어난 옷(app.trend.looks)."""
+
+    __tablename__ = "photo_trends"
+
+    name: Mapped[str] = mapped_column(primary_key=True)
+    share_before: Mapped[float] = mapped_column(REAL)  # 작년 같은 기간의 비중(0~1)
+    share_now: Mapped[float] = mapped_column(REAL)
+    posts: Mapped[int]  # 올해 이 옷이 나온 게시물 수
+    sure: Mapped[bool]  # 검색도 함께 강한지. 검색량은 저장하지 않고 이 판정만 남긴다
+    judged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TrendLook(Base):
+    """그 옷을 입은 사진 한 장. 사진, 글, 주소, 쓴 사람은 두지 않는다."""
+
+    __tablename__ = "trend_looks"
+
+    digest: Mapped[str] = mapped_column(primary_key=True)  # 주소를 바꾼 값
+    trend: Mapped[str] = mapped_column(
+        ForeignKey("photo_trends.name", ondelete="CASCADE"), index=True
+    )
+    source: Mapped[str]
+    posted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    vote: Mapped[float] = mapped_column(REAL)  # 1~2. 반응이 클수록 높다
+    part: Mapped[
+        str
+    ]  # 유행하는 옷의 부위. 이 부위의 닮은 상품은 모두 유행하는 그 옷이다
+
+
+class TrendLookProduct(Base):
+    """그 사진 속 옷과 닮은 상품."""
+
+    __tablename__ = "trend_look_products"
+
+    look: Mapped[str] = mapped_column(
+        ForeignKey("trend_looks.digest", ondelete="CASCADE"), primary_key=True
+    )
+    product_id: Mapped[UUID] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    closeness: Mapped[float] = mapped_column(REAL)  # 0~1. 같은 부위에서 가장 닮으면 1

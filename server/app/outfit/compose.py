@@ -13,6 +13,9 @@
   랭킹의 인기만 쓴다.
 - 유행하는 키워드의 관련 상품(app.trend.related)이면 취향에 TREND_WEIGHT x 트렌드 점수를
   더한다. 유행이 없으면 더하는 것이 없어 취향과 인기만으로 정한다.
+- 트렌드 사진(app.trend.looks)이 있으면 한 벌마다 사진 한 장을 본보기로 삼아, 사진 속 옷과
+  닮은 상품의 취향에 LOOK_WEIGHT x 닮은 정도를 더한다. 유행하는 옷은 반드시 넣는다.
+  사진이 모자라면 나머지는 전과 같다.
 - 점수는 추천할 코디를 고르는 데만 쓰고 밖으로 내보내지 않는다.
 
 이 파일의 `search`까지는 DB를 모른다. 실험(experiments/outfit_beam.py)이 같은 함수를 잰다.
@@ -38,6 +41,7 @@ from app.contract import Attributes, Category, Color, ProductKind
 from app.reco import preference, ranking
 from app.reco.models import Ranking, RankingRun, SlotPreference
 from app.reco.preference import features
+from app.trend.looks import Guide, examples
 from app.trend.related import keyword_column, rising
 
 # 붙이는 순서. 넓은 부위부터 정한다
@@ -70,6 +74,9 @@ HARMONY_WEIGHT = 0.5
 # 재지 않고 정한 시작값이다. 트렌드 점수가 가장 높은 100이면 취향에 이만큼 더한다.
 # 취향과 인기(0~1)보다 작아서, 취향에 맞는 상품을 유행이 쉽게 뒤집지 않는다
 TREND_WEIGHT = 0.2
+# 재지 않고 정한 시작값이다. 사진을 따라 입으려면 취향과 인기(0~1)보다 작지 않아야 한다.
+# 비슷하게 닮은 상품끼리는 취향이 가른다
+LOOK_WEIGHT = 1.0
 # 색을 모르면 상도 벌도 주지 않는다. 가상 입점사 상품에서 무작위로 고른 두 색의 평균이다
 UNKNOWN = 0.9
 # 채도(Lab의 C)가 이보다 낮으면 무채색처럼, 높으면 진한 색으로 본다. 베이지, 카키, 남색,
@@ -248,26 +255,65 @@ def search(
     return looks[0]
 
 
+def follow(
+    guide: Guide, options: Mapping[Category, Sequence[Item]]
+) -> dict[Category, list[Item]] | None:
+    """사진 속 옷과 닮은 상품의 취향을 올린다. 유행하는 옷의 부위는 그 옷만 남긴다.
+
+    점수만 올리면 취향이나 색에 밀려 유행하는 옷이 빠진 코디가 나온다. 넣을 수 있는
+    그 옷이 없으면 따라 입을 수 없으므로 None이다.
+    """
+    wanted = {
+        part: [
+            item._replace(taste=item.taste + LOOK_WEIGHT * guide.close[item.id])
+            if item.id in guide.close
+            else item
+            for item in items
+            if part != guide.part or item.id in guide.close
+        ]
+        for part, items in options.items()
+    }
+    return None if wanted.get(guide.part) == [] else wanted
+
+
 def compose(
     pinned: Sequence[Item],
     options: Mapping[Category, Sequence[Item]],
     budget: int | None = None,
     seen: Collection[UUID] = (),
+    guides: Iterable[Guide] = (),
 ) -> list[Look]:
     """서로 다른 코디를 좋은 것부터 RESULTS벌까지 만든다.
+
+    guides는 본보기로 삼을 사진이다. 앞에서부터 한 벌에 하나씩 쓰고, 예산이나 재고 때문에
+    따라 입을 수 없는 사진은 건너뛴다. 다 쓰면 나머지는 사진 없이 만든다.
 
     앞 코디에 쓴 상품과 이미 본 상품을 빼고 찾는다. 이미 본 것을 빼서 한 벌도 안 되면
     그것까지 다시 넣는다. 채울 부위가 없으면 고정한 것만으로 한 벌이다.
     """
-    looks: list[Look] = []
-    used = set(seen)
-    while len(looks) < (RESULTS if options else 1):
-        left = {
+
+    def left() -> dict[Category, list[Item]]:
+        return {
             part: [item for item in items if item.id not in used]
             for part, items in options.items()
         }
+
+    looks: list[Look] = []
+    used = set(seen)
+    size = RESULTS if options else 1
+    for guide in guides:
+        if len(looks) == size:
+            break
+        if wanted := follow(guide, left()):
+            try:
+                look = search(pinned, narrow(wanted, pinned, budget), budget)
+            except CannotCompose:
+                continue
+            looks.append(look)
+            used.update(item.id for item in look.items)
+    while len(looks) < size:
         try:
-            look = search(pinned, narrow(left, pinned, budget), budget)
+            look = search(pinned, narrow(left(), pinned, budget), budget)
         except CannotCompose:
             if looks:
                 break
@@ -428,7 +474,7 @@ def recommend(
     if not fixed and not options:
         raise CannotCompose("지금 살 수 있는 상품이 없어요")
 
-    looks = compose(fixed, options, budget, seen)
+    looks = compose(fixed, options, budget, seen, examples(session, pinned))
     products = {
         product.id: product
         for product in session.scalars(

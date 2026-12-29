@@ -23,6 +23,11 @@ strict = true
 plugins = ["pydantic.mypy"]
 files = ["app", "tests", "migrations", "experiments"]
 
+# 배포 이미지에 넣지 않는 무거운 모델. experiments/trend_looks.py를 돌릴 때만 더한다
+[[tool.mypy.overrides]]
+module = ["numpy", "open_clip", "torch", "transformers"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
