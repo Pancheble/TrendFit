@@ -12,12 +12,13 @@
 trend_looks_posts.jsonl은 2026-12-30에 읽은 결과에서 사진, 주소, 계정, 글, 정확한 날짜와
 반응 수를 뺀 것이다. 게시물마다 수집처, 검색어, 올린 달, 표(1~2), 장면별 옷 종류만 있다.
 원본은 사람을 알아볼 수 있어 커밋하지 않는다.
+이 파일의 옷 종류는 한 번만 읽은 결과라 빠진 것이 많다. 두 번 읽은 결과로 바꿔야 한다.
 
 - 같은 사진: 여러 글에 올라온 같은 사진은 가장 먼저 올라온 글에서만 센다.
 
 - 검색: 데이터랩에 옷 이름만 보내 작년 같은 주와 견준다. 키(DATALAB_CLIENT_ID,
   DATALAB_CLIENT_SECRET)가 없으면 확신을 나누지 않는다. 받은 검색량은 남기지 않는다.
-- 옷 읽기: Bedrock의 Nova 2 Lite. 사진만 보내고 글과 쓴 사람은 보내지 않는다.
+- 옷 읽기: Bedrock의 Nova 2 Lite로 두 번 읽어 겹치는 것만 센다. 사진만 보내고 글과 쓴 사람은 보내지 않는다.
 - 상품 찾기: 사진에서 부위를 나누고(segformer_b2_clothes) 부위마다 모양(Marqo-FashionSigLIP),
   색, 읽은 옷 이름을 함께 견준다. 처음 보는 사진 14장에서 부위를 나누지 않은 것보다
   조금 나았다(사진과 닮은 정도 7.1 대 6.5, 10점 만점).
@@ -68,11 +69,12 @@ from app.trend.looks import (
 
 SNAPS = Path(__file__).parent / "trend_crawl" / "out" / "yearly"
 READ = SNAPS / "read.jsonl"
+KINDS_READ = SNAPS / "kinds.jsonl"  # 두 번째 읽기에서 고른 옷의 종류
 CHECKED = SNAPS / "products.jsonl"  # 상품 사진에서 읽은 옷의 종류
 SOURCES = {"YouTubeScenes": 3, "Instagram": 1, "TikTok": 1}  # 사진 한 장의 장면 수
 YEAR = 2026
 MODEL = "global.amazon.nova-2-lite-v1:0"
-GAP = 1.5  # 초. 더 빠르면 한도에 걸린다
+GAP = 1.0  # 초. 한도에 걸리면 기다렸다가 다시 보낸다
 TURN = Lock()
 CLOSE = 50  # 사진마다 부위별로 남길 상품 수
 # 부위의 모양이 닮은 정도(1)에 견준 옷 이름과 색의 몫
@@ -106,8 +108,7 @@ WEARS = {
     "wide_jeans": "와이드 데님",
     "skinny_jeans": "스키니진",
     "shorts": "쇼트 팬츠",
-    "short_padding": "숏패딩",
-    "long_padding": "롱패딩",
+    "padding": "패딩",  # 숏패딩과 롱패딩은 읽는 모델이 길이를 가리지 못해 합친다
     "fur": "퍼 아우터",
     "shearling": "무스탕",
     "long_coat": "롱코트",
@@ -131,8 +132,7 @@ SEARCHED = {
     "와이드 데님": ("와이드데님", "와이드청바지", "와이드데님팬츠"),
     "스키니진": ("스키니진", "스키니청바지"),
     "쇼트 팬츠": ("숏팬츠", "쇼트팬츠", "반바지"),
-    "숏패딩": ("숏패딩",),
-    "롱패딩": ("롱패딩",),
+    "패딩": ("패딩", "숏패딩", "롱패딩"),
     "퍼 아우터": ("퍼자켓", "퍼재킷", "퍼코트"),
     "무스탕": ("무스탕", "무스탕자켓", "무스탕코트"),
     "롱코트": ("롱코트",),
@@ -150,12 +150,35 @@ SEARCHED = {
 # 옷의 부위. 상품이 그 옷인지 확인할 때 같은 부위의 다른 옷과 견준다
 KINDS = {
     Category.BOTTOM: tuple(WEARS)[:7],
-    Category.OUTER: tuple(WEARS)[7:15],
+    Category.OUTER: tuple(WEARS)[7:14],
     Category.TOP: ("turtleneck",),
-    Category.SHOES: tuple(WEARS)[16:],
+    Category.SHOES: tuple(WEARS)[15:],
 }
 PART_OF = {kind: part for part, kinds in KINDS.items() for kind in kinds}
+# 첫 번째 읽기의 설명에 이 말이 있으면 그 종류일 수 있다
+SAID = {
+    "turtleneck": "turtleneck|high.?neck|mock neck|roll.?neck",
+    "cardigan": "cardigan",
+    "blazer": "blazer|suit jacket",
+    "leather_jacket": "leather (jacket|coat|blazer)",
+    "shearling": "shearling|sherpa|suede|fleece",
+    "fur": r"\bfur|fuzzy|fluffy|shaggy",
+    "padding": "puffer|padded|quilted|down jacket|down coat|padding",
+}
+SAID_SHOES = {
+    "heels": "heel|pump|stiletto",
+    "flats": "flat|ballet|mary jane",
+    "loafers": "loafer",
+    "sneakers": "sneaker|trainer",
+}
 PARTS = ("outer", "top", "bottom", "dress", "shoes")
+# 이미 읽은 글과 기준이 달라지지 않게 고치지 않는다. 여기의 kinds는 빠뜨리는 것이 많아 쓰지 않는다
+FIRST_KINDS = (
+    "mini_skirt, midi_long_skirt, wide_pants, slim_pants, wide_jeans, skinny_jeans, "
+    "shorts, short_padding, long_padding, fur, shearling, long_coat, leather_jacket, "
+    "blazer, cardigan, turtleneck, long_boots, ankle_boots, heels, flats, loafers, "
+    "sneakers"
+)
 PROMPT = f"""This image shows 1 to 3 panels from one fashion post, left to right.
 For each panel return one object:
 "real": true only if one real person is wearing a clearly visible outfit; false for
@@ -163,8 +186,33 @@ For each panel return one object:
 If real is true, also give each garment as a short English phrase with color, material and
 length such as "black leather mini skirt", or null when absent or not visible:
 "outer", "top", "bottom", "dress", "shoes". A skirt is "bottom", never "dress".
-"kinds": every matching value from {", ".join(WEARS)}. Use only what is clearly visible.
+"kinds": every matching value from {FIRST_KINDS}. Use only what is clearly visible.
 JSON only: {{"panels": [...]}}"""
+# 두 번째 읽기. 장면을 하나씩 보여 주고 부위마다 하나를 고르게 한다. 보기를 촘촘히 두어야
+# 맞는 것이 없을 때 엉뚱한 것을 고르지 않는다. 패딩을 앞에 두면 어두운 겉옷을 누빔이라 한다
+KIND_PROMPT = """Look at the main person in this photo. For each garment that is worn and visible,
+first describe what you see, then choose the closest kind. Use null for a garment that
+is absent, hidden, or only held in the hand. Ignore words written on the image. Tights
+and stockings are not bottoms.
+JSON only: {"outer": {"look": "...", "kind": "..."} or null, "top": ..., "bottom":
+..., "shoes": ...}
+"look" is a short English phrase with color, material, shape and length.
+"kind" for outer: long_coat (smooth wool or trench coat reaching the knee), short_coat
+(smooth wool, above the knee), blazer (suit jacket with lapels), leather_jacket,
+cardigan (knit, opens in front), hoodie, fleece (short curly pile), shearling (suede
+or leather outside, fleece inside), fur (long shaggy hair), short_padding (puffy down
+jacket ending at the waist or hip), long_padding (puffy down coat reaching the knee),
+other_jacket. Choose padding only when you can clearly see puffy stitched sections; a
+dark or thick coat is not padding.
+for top: sweater, turtleneck (collar folds up around the neck; a scarf is not a
+collar), cardigan (knit, opens in front), hoodie, tshirt_or_shirt, other
+for bottom: mini_skirt (ends above the knee), midi_long_skirt (ends at or below the
+knee), shorts, wide_pants (loose legs, including loose sweatpants), straight_pants,
+flared_pants, slim_pants (tight to the ankle), wide_jeans (loose denim),
+straight_jeans, flared_jeans, skinny_jeans (tight denim to the ankle)
+for shoes: sneakers, loafers, flats (ballet flats), heels, ankle_boots (shaft ends
+just above the ankle, including short fur-lined boots), long_boots (shaft reaches mid-calf
+or higher), sandals_or_slippers, other"""
 CHECK_PROMPT = """What is the main product in this photo when worn by an adult?
 The shop calls it "{name}". Use the name when the photo alone is not clear.
 Choose one: {kinds}, other.
@@ -255,6 +303,77 @@ def read_all(posts: Sequence[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]
         ]
         for url, panels in done.items()
     }
+
+
+def possible(panel: dict[str, Any]) -> set[str]:
+    """첫 번째 읽기의 설명으로 보아 그럴 수 있는 종류. 폭이나 길이를 안 적었으면 막지 않는다."""
+    text = {part: str(panel.get(part) or "").lower() for part in PARTS}
+    upper = f"{text['outer']} | {text['top']}"
+    lower = f"{text['bottom']} | {text['dress']}"
+    outer, shoes = text["outer"], text["shoes"]
+
+    def has(words: str, where: str) -> bool:
+        return re.search(words, where) is not None
+
+    found = {kind for kind, words in SAID.items() if has(words, upper)}
+    if has("skirt|dress", lower):
+        if not has("long|midi|maxi|ankle|knee", lower):
+            found.add("mini_skirt")
+        if not has("mini|short", lower):
+            found.add("midi_long_skirt")
+    if has(r"\bshorts\b", lower):
+        found.add("shorts")
+    slim = has("slim|skinny|fitted|tight|legging", lower)
+    wide = has("wide|loose|baggy|sweatpants|jogger", lower)
+    if has("jean|denim", lower):
+        found |= set() if slim else {"wide_jeans"}
+        found |= set() if wide else {"skinny_jeans"}
+    elif has("pants|trousers|slacks|chinos|leggings|corduroys", lower):
+        # 청바지를 색만 보고 바지라고 적는 일이 많다
+        found |= set() if slim else {"wide_pants", "wide_jeans"}
+        found |= set() if wide else {"slim_pants"}
+    if has("coat", outer) and not has("short|fur|puffer|quilted|padded", outer):
+        found.add("long_coat")
+    if "boot" in shoes:
+        found |= set() if has("ankle|short", shoes) else {"long_boots"}
+        found |= set() if has("knee|long|tall|high", shoes) else {"ankle_boots"}
+    else:
+        found |= {kind for kind, words in SAID_SHOES.items() if has(words, shoes)}
+    return found
+
+
+def confirm(posts: Sequence[dict[str, Any]], panels: dict[str, list[Any]]) -> None:
+    """장면마다 옷의 종류를 다시 읽어, 두 번의 읽기가 모두 맞다고 한 것만 남긴다.
+
+    한 번만 읽으면 많이 틀린다. 정답을 붙인 72장에서 고른 종류가 맞는 비율이 67%에서
+    86%로, 분명히 보이는 옷을 찾는 비율이 62%에서 73%로 올랐다.
+    정답은 Claude가 붙였고, 규칙도 이 72장을 보며 다듬어 처음 보는 사진에서는 더 낮을 수 있다.
+    """
+    done = {(row["url"], row["place"]): row["kinds"] for row in saved(KINDS_READ)}
+
+    def read(job: tuple[dict[str, Any], int]) -> tuple[str, int, list[str]]:
+        post, place = job
+        found = ask(scene(post, place), KIND_PROMPT) or {}
+        kinds = [str(g.get("kind")) for g in found.values() if isinstance(g, dict)]
+        return post["url"], place, kinds
+
+    left = [
+        (post, panel["place"])
+        for post in posts
+        for panel in panels[post["url"]]
+        if (post["url"], panel["place"]) not in done
+    ]
+    with KINDS_READ.open("a") as out, ThreadPoolExecutor(5) as pool:
+        for url, place, kinds in pool.map(read, left):
+            done[url, place] = kinds
+            row = {"url": url, "place": place, "kinds": kinds}
+            out.write(json.dumps(row, ensure_ascii=False) + "\n")
+            out.flush()
+    for post in posts:
+        for panel in panels[post["url"]]:
+            kinds = done[post["url"], panel["place"]]
+            second = {"padding" if "padding" in kind else kind for kind in kinds}
+            panel["kinds"] = sorted(second & possible(panel) & set(WEARS))
 
 
 def as_post(row: dict[str, Any], panels: Sequence[dict[str, Any]]) -> Post:
@@ -525,6 +644,7 @@ def garments_of(panel: dict[str, Any]) -> dict[str, str]:
 def main(dry: bool) -> None:
     kept = [row for row in rows() if row["year"] in (YEAR - 1, YEAR)]
     panels = read_all(kept)
+    confirm(kept, panels)
     matcher = Matcher()
     found_scenes = [(row, panel) for row in kept for panel in panels[row["url"]]]
     new = first_seen(
