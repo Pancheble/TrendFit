@@ -400,7 +400,10 @@ function Goods({ product }: { product: Detail }) {
       </div>
 
       {tab === "info" ? (
-        <Info product={product} />
+        <>
+          <Info product={product} />
+          <DetailImages product={product} />
+        </>
       ) : (
         <div className="flex flex-col gap-6">
           {wearable && userId && (saved.isError || setup.isError) && (
@@ -427,6 +430,30 @@ function Goods({ product }: { product: Detail }) {
       )}
       <MadeWith product={product} />
     </div>
+  );
+}
+
+/** 쇼핑몰의 상세 이미지. 긴 설명 그림도 있어 자르지 않고 이어서 보여 준다 */
+function DetailImages({ product }: { product: Detail }) {
+  const urls = product.detail_image_urls ?? [];
+  if (urls.length === 0) return null;
+  return (
+    <section
+      aria-label="상세 이미지"
+      className="mx-auto flex w-full max-w-[720px] flex-col"
+    >
+      {urls.map((url, i) => (
+        <img
+          key={url}
+          src={url}
+          alt={`${product.name} 상세 이미지 ${i + 1}`}
+          loading="lazy"
+          className="w-full"
+          // 쇼핑몰에서 지운 그림은 깨진 채로 두지 않는다
+          onError={(event) => (event.currentTarget.hidden = true)}
+        />
+      ))}
+    </section>
   );
 }
 
