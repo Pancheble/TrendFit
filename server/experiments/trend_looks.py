@@ -52,10 +52,11 @@ from sqlalchemy.orm import Session
 
 from app.catalog.models import Product
 from app.catalog.photos import file_of
-from app.contract import Category, ProductKind
+from app.contract import Attributes, Category, Fit, Length, ProductKind
 from app.db import get_engine
 from app.trend import datalab
 from app.trend.looks import (
+    Comparison,
     Example,
     Found,
     Post,
@@ -307,16 +308,18 @@ def read_all(posts: Sequence[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]
 
 def possible(panel: dict[str, Any]) -> set[str]:
     """첫 번째 읽기의 설명으로 보아 그럴 수 있는 종류. 폭이나 길이를 안 적었으면 막지 않는다."""
-    text = {part: str(panel.get(part) or "").lower() for part in PARTS}
+    text = {
+        part: str(panel.get(part) or "").lower().replace("_", " ") for part in PARTS
+    }
     upper = f"{text['outer']} | {text['top']}"
-    lower = f"{text['bottom']} | {text['dress']}"
+    lower = text["bottom"]
     outer, shoes = text["outer"], text["shoes"]
 
     def has(words: str, where: str) -> bool:
         return re.search(words, where) is not None
 
     found = {kind for kind, words in SAID.items() if has(words, upper)}
-    if has("skirt|dress", lower):
+    if has("skirt", lower):
         if not has("long|midi|maxi|ankle|knee", lower):
             found.add("mini_skirt")
         if not has("mini|short", lower):
@@ -332,7 +335,8 @@ def possible(panel: dict[str, Any]) -> set[str]:
         # 청바지를 색만 보고 바지라고 적는 일이 많다
         found |= set() if slim else {"wide_pants", "wide_jeans"}
         found |= set() if wide else {"slim_pants"}
-    if has("coat", outer) and not has("short|fur|puffer|quilted|padded", outer):
+    coat = re.sub(r"fur (collar|trim|hood)", "", outer)
+    if has("coat", coat) and not has("short|fur|puffer|quilted|padded", coat):
         found.add("long_coat")
     if "boot" in shoes:
         found |= set() if has("ankle|short", shoes) else {"long_boots"}
@@ -349,13 +353,24 @@ def confirm(posts: Sequence[dict[str, Any]], panels: dict[str, list[Any]]) -> No
     86%로, 분명히 보이는 옷을 찾는 비율이 62%에서 73%로 올랐다.
     정답은 Claude가 붙였고, 규칙도 이 72장을 보며 다듬어 처음 보는 사진에서는 더 낮을 수 있다.
     """
-    done = {(row["url"], row["place"]): row["kinds"] for row in saved(KINDS_READ)}
+    done = {(row["url"], row["place"]): row for row in saved(KINDS_READ)}
 
-    def read(job: tuple[dict[str, Any], int]) -> tuple[str, int, list[str]]:
+    def read(job: tuple[dict[str, Any], int]) -> dict[str, Any]:
         post, place = job
-        found = ask(scene(post, place), KIND_PROMPT) or {}
-        kinds = [str(g.get("kind")) for g in found.values() if isinstance(g, dict)]
-        return post["url"], place, kinds
+        found = ask(scene(post, place), KIND_PROMPT)
+        if not found or not any(part in found for part in PARTS):
+            raise ValueError("두 번째 사진 판독에 부위별 응답이 없습니다")
+        parts = {
+            part: {"kind": value.get("kind"), "look": value.get("look")}
+            for part, value in found.items()
+            if part in PARTS and isinstance(value, dict)
+        }
+        return {
+            "url": post["url"],
+            "place": place,
+            "parts": parts,
+            "kinds": [str(value["kind"]) for value in parts.values() if value["kind"]],
+        }
 
     left = [
         (post, panel["place"])
@@ -364,16 +379,104 @@ def confirm(posts: Sequence[dict[str, Any]], panels: dict[str, list[Any]]) -> No
         if (post["url"], panel["place"]) not in done
     ]
     with KINDS_READ.open("a") as out, ThreadPoolExecutor(5) as pool:
-        for url, place, kinds in pool.map(read, left):
-            done[url, place] = kinds
-            row = {"url": url, "place": place, "kinds": kinds}
+        for row in pool.map(read, left):
+            done[row["url"], row["place"]] = row
             out.write(json.dumps(row, ensure_ascii=False) + "\n")
             out.flush()
     for post in posts:
         for panel in panels[post["url"]]:
-            kinds = done[post["url"], panel["place"]]
-            second = {"padding" if "padding" in kind else kind for kind in kinds}
-            panel["kinds"] = sorted(second & possible(panel) & set(WEARS))
+            confirm_panel(panel, done[post["url"], panel["place"]])
+
+
+def generic_trousers(words: str, kinds: set[str]) -> str | None:
+    """두 판독이 바지에는 동의하고 핏만 다르면 바지 이름까지만 쓴다."""
+    if not re.search(
+        r"\b(pants|trousers|jeans?|denim|slacks)\b",
+        words.replace("_", " "),
+        re.IGNORECASE,
+    ):
+        return None
+    if not any(k.endswith(("_pants", "_jeans")) for k in kinds):
+        return None
+    if re.search(r"jean|denim", words, re.IGNORECASE) and any(
+        k.endswith("_jeans") for k in kinds
+    ):
+        return "jeans"
+    return "pants"
+
+
+def confirm_panel(panel: dict[str, Any], reading: dict[str, Any]) -> None:
+    """집계용 종류와 추천에 쓸 부위별 설명을 나눈다. 옛 캐시는 종류만 있다."""
+    second = {
+        "padding" if kind in ("short_padding", "long_padding") else kind
+        for kind in reading["kinds"]
+    }
+    agreed = second & possible(panel) & set(WEARS)
+    panel["kinds"] = sorted(agreed)
+    panel.pop("shoe_kind", None)
+    first = {
+        p: panel[p]
+        for p in PARTS
+        if isinstance(panel.get(p), str)
+        and panel[p].lower() not in ("none", "null", "not visible", "")
+    }
+    parts = reading.get("parts")
+    verified: dict[str, str] = {}
+    for part, words in first.items():
+        if (
+            part == "bottom"
+            and re.search(
+                r"\b(tights|stockings|pantyhose|dress)\b", words, re.IGNORECASE
+            )
+            and not re.search(r"\b(skirt|shorts|pants|jeans)\b", words, re.IGNORECASE)
+        ):
+            continue
+        if part == "dress":
+            # 두 번째 판독에서는 원피스를 따로 묻지 않는다.
+            verified[part] = words
+            continue
+        if parts is not None and part not in parts:
+            continue
+        detail = parts.get(part, {}) if parts is not None else {}
+        kind = detail.get("kind")
+        if kind in ("short_padding", "long_padding"):
+            kind = "padding"
+        allowed = possible({part: words})
+        if part == "shoes":
+            # 한쪽에서만 부츠 길이를 말하면 특정 기장을 강제하지 않는다.
+            shoe_words = detail.get("look")
+            shoe_options = possible({"shoes": shoe_words}) if shoe_words else allowed
+            if (
+                len(allowed) != 1
+                or not (allowed & agreed & shoe_options)
+                or (kind and kind not in agreed)
+            ):
+                verified[part] = "shoes"
+                continue
+            panel["shoe_kind"] = next(iter(allowed))
+        elif part == "bottom" and not (allowed & agreed):
+            # 일자 바지처럼 집계 대상 밖인 표현도 바지라면 추천에는 쓸 수 있다.
+            generic = generic_trousers(words, second if parts is None else {str(kind)})
+            if generic:
+                verified[part] = generic
+            continue
+        elif kind in WEARS and kind not in allowed:
+            continue
+        elif parts is None and allowed and not (allowed & agreed):
+            # 종류가 엇갈려도 두 번 모두 겉옷을 봤다면 겉옷 전체로만 비교한다.
+            if part == "outer" and second & {
+                *KINDS[Category.OUTER],
+                "short_coat",
+                "fleece",
+                "other_jacket",
+            }:
+                verified[part] = "jacket"
+            elif part == "top" and second & {"sweater", "tshirt_or_shirt", "hoodie"}:
+                verified[part] = "top"
+            continue
+        look = detail.get("look")
+        verified[part] = look if isinstance(look, str) and look.strip() else words
+    panel["verified"] = verified
 
 
 def as_post(row: dict[str, Any], panels: Sequence[dict[str, Any]]) -> Post:
@@ -414,6 +517,54 @@ class Region(NamedTuple):
     color: Any  # Lab
 
 
+# 현재 수집 기간은 겨울 코디다. 상품명에서 확실한 정보만 먼저 쓴다.
+SUMMER = re.compile(
+    r"샌들|쪼리|슬리퍼|오픈토|여름용|썸머|민소매|나시|\b(sandals?|flip flops?|"
+    r"open.toe|peep.toe|summer|sleeveless|tank top|short.sleeve)\b",
+    re.IGNORECASE,
+)
+NOT_BOTTOM = re.compile(
+    r"스타킹|타이즈|팬티|\b(tights|stockings|pantyhose|lingerie)\b", re.IGNORECASE
+)
+SHOE_NAMES = {
+    "long_boots": r"롱부츠|니하이|싸이하이|knee.high|tall boots|long boots",
+    "ankle_boots": r"앵클부츠|첼시부츠|숏부츠|ankle boots|bootie|chelsea",
+    "loafers": r"로퍼|모카신|loafer|moccasin",
+    "sneakers": r"스니커즈|운동화|sneaker|trainer",
+    "flats": r"플랫슈즈|발레리나|ballet flat",
+    "heels": r"하이힐|펌프스|stiletto|pump",
+}
+
+
+def shoe_kind(name: str) -> str | None:
+    name = (
+        re.sub(r"\s+", "", name.lower()) if re.search("[가-힣]", name) else name.lower()
+    )
+    return next(
+        (k for k, pattern in SHOE_NAMES.items() if re.search(pattern, name)), None
+    )
+
+
+def proportions(words: str) -> tuple[Length | None, Fit | None]:
+    """사진 설명에 직접 나온 기장과 핏만 쓴다."""
+    text = words.lower().replace("_", " ")
+    length = None
+    if re.search(r"\b(cropped|mini|short|shorts)\b|미니|숏|크롭", text):
+        length = Length.SHORT
+    elif re.search(r"\b(long|midi|maxi|full.length)\b|롱|미디|맥시", text):
+        length = Length.LONG
+    fit = None
+    if re.search(r"\b(slim|skinny|tight|fitted)\b|슬림|스키니", text):
+        fit = Fit.SLIM
+    elif re.search(
+        r"\b(wide|loose|baggy|oversized|relaxed)\b|와이드|루즈|오버핏", text
+    ):
+        fit = Fit.OVERSIZED
+    elif re.search(r"\b(straight|regular)\b|일자|스트레이트|레귤러", text):
+        fit = Fit.REGULAR
+    return length, fit
+
+
 class Matcher:
     """사진 속 부위와 우리 상품의 모양, 색, 이름을 견준다."""
 
@@ -436,6 +587,8 @@ class Matcher:
         self.vectors: dict[str, Any] = {}
         self.colors: dict[str, Any] = {}
         self.usual: dict[str, Any] = {}
+        self.catalog: dict[UUID, tuple[Attributes, str]] = {}
+        self.shoe_types: dict[UUID, str] = {}
 
     def learn_products(self, products: Iterable[tuple[UUID, Category, str]]) -> None:
         images: dict[str, list[Image.Image]] = {}
@@ -451,6 +604,34 @@ class Matcher:
             self.vectors[part] = self.embed(found)
             colors = [self.center_color(image) for image in found]
             self.colors[part] = self.torch.stack(colors)
+
+    def classify_shoes(self) -> None:
+        """상품명으로 구분하기 어려운 신발은 사진과 종류별 설명을 비교한다."""
+        if "shoes" not in self.ids:
+            return
+        prompts = {kind: kind.replace("_", " ") for kind in SHOE_NAMES}
+        prompts["open"] = "open toe sandals or flip flops"
+        with self.torch.inference_mode():
+            text = self.words([f"a photo of {name}" for name in prompts.values()])
+            vectors = self.model.encode_text(text, normalize=True)
+            scores = self.vectors["shoes"] @ vectors.T
+        classes = list(prompts)
+        for product, index in zip(
+            self.ids["shoes"], scores.argmax(1).tolist(), strict=True
+        ):
+            _, name = self.catalog[product]
+            self.shoe_types[product] = shoe_kind(name) or classes[index]
+
+    def eligible(self, product: UUID, shoe: str | None) -> bool:
+        attrs, name = self.catalog[product]
+        if SUMMER.search(name) or (
+            attrs.category == Category.BOTTOM and NOT_BOTTOM.search(name)
+        ):
+            return False
+        if attrs.category != Category.SHOES:
+            return True
+        kind = self.shoe_types[product]
+        return kind != "open" and (shoe is None or shoe == kind)
 
     def named(self, part: str, words: str) -> Any:
         """그 부위의 상품마다 사진이 이름과 가까운 정도."""
@@ -545,6 +726,9 @@ class Matcher:
         photo: dict[str, Region],
         garments: dict[str, str],
         trend: tuple[str, Collection[UUID]] | None = None,
+        *,
+        shoe: str | None = None,
+        comparisons: dict[UUID, Comparison] | None = None,
     ) -> dict[UUID, float]:
         """부위마다 가장 닮은 상품 CLOSE개와 닮은 정도(0~1).
 
@@ -560,11 +744,17 @@ class Matcher:
         found: dict[UUID, float] = {}
         for part, words in garments.items():
             if part not in self.vectors:
-                continue
+                return {}
             vectors = self.vectors[part]
             total = NAME_WEIGHT * spread(self.named(part, words))
             region = REGION_OF[part]
-            if region in photo and region in self.usual:
+            shape = None
+            # 상체 한 영역을 겉옷과 이너에 중복 적용하지 않는다.
+            if (
+                region in photo
+                and region in self.usual
+                and not (part == "top" and "outer" in garments)
+            ):
                 seen = photo[region]
                 shape = unit(vectors - vectors.mean(0)) @ unit(
                     seen.vector - self.usual[region]
@@ -575,13 +765,38 @@ class Matcher:
             if trend and part == trend[0]:
                 order = [i for i in order if self.ids[part][i] in trend[1]]
                 if not order:
-                    continue
+                    return {}
+            if comparisons is not None:
+                order = [i for i in order if self.eligible(self.ids[part][i], shoe)]
+                if not order:
+                    # 확인한 부위의 조건을 지킬 수 없으면 다른 사진을 쓴다.
+                    return {}
+            length, fit = proportions(words)
             order = order[: CLOSE + 1]
             top, last = float(total[order[0]]), float(total[order[-1]])
             gap = top - last
             for i in order[:CLOSE]:
                 near = (float(total[i]) - last) / gap if gap else 1.0
-                found[self.ids[part][i]] = near
+                product = self.ids[part][i]
+                found[product] = near
+                if comparisons is not None:
+                    attrs, name = self.catalog[product]
+                    name_length, name_fit = proportions(name)
+                    product_length = attrs.length or name_length
+                    product_fit = attrs.fit or name_fit
+                    delta = None
+                    if shape is not None:
+                        diff = self.colors[part][i] - photo[region].color
+                        delta = (float(diff[0]), float(diff[1]), float(diff[2]))
+                    comparisons[product] = Comparison(
+                        part=part,
+                        visual=float(shape[i]) if shape is not None else None,
+                        delta=delta,
+                        length_differs=bool(
+                            length and product_length and length != product_length
+                        ),
+                        fit_differs=bool(fit and product_fit and fit != product_fit),
+                    )
         return found
 
 
@@ -633,12 +848,8 @@ def products_of(
 
 
 def garments_of(panel: dict[str, Any]) -> dict[str, str]:
-    return {
-        part: panel[part]
-        for part in PARTS
-        if isinstance(panel.get(part), str)
-        and panel[part].lower() not in ("none", "null", "not visible", "")
-    }
+    """첫 번째 설명을 그대로 검색에 쓰면 제외한 옷이 다시 들어온다."""
+    return dict(panel["verified"])
 
 
 def main(dry: bool) -> None:
@@ -694,6 +905,8 @@ def main(dry: bool) -> None:
             )
         ).all()
         matcher.learn_products((i, a.category, url or "") for i, a, url, _ in products)
+        matcher.catalog = {i: (a, name or "") for i, a, _, name in products}
+        matcher.classify_shoes()
         shown = {i: (name or "", url or "") for i, _, url, name in products}
         kind_of = {name: kind for kind, name in WEARS.items()}
         right = {t.name: products_of(kind_of[t.name], matcher, shown) for t in rising}
@@ -720,14 +933,26 @@ def main(dry: bool) -> None:
         for (trend, row, weight, panel), look in zip(places, looks, strict=True):
             kind = kind_of[trend.name]
             part = PART_OF[kind]
-            # 종류는 읽었는데 그 부위의 설명이 없으면 종류의 이름으로 찾는다
-            garments = {part.value: kind.replace("_", " "), **garments_of(panel)}
-            close = matcher.close(look, garments, (part.value, right[trend.name]))
+            garments = garments_of(panel)
+            if part.value not in garments:
+                continue
+            if part == Category.SHOES and panel.get("shoe_kind") != kind:
+                continue
+            comparisons: dict[UUID, Comparison] = {}
+            close = matcher.close(
+                look,
+                garments,
+                (part.value, right[trend.name]),
+                shoe=panel.get("shoe_kind"),
+                comparisons=comparisons,
+            )
             if right[trend.name] & close.keys():
                 posted = datetime.fromisoformat(row["posted_at"])
                 key = f"{row['url']}#{panel['place']}"
                 trend.examples.append(
-                    Example(key, row["source"], posted, weight, part, close)
+                    Example(
+                        key, row["source"], posted, weight, part, close, comparisons
+                    )
                 )
         print("저장한 트렌드", save(session, rising), "사진", len(places))
 

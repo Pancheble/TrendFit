@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from enum import StrEnum
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import REAL, DateTime, ForeignKey, String
@@ -109,3 +110,5 @@ class TrendLookProduct(Base):
         ForeignKey("products.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     closeness: Mapped[float] = mapped_column(REAL)  # 0~1. 같은 부위에서 가장 닮으면 1
+    # 앞선 분석 결과에는 부위별 비교값이 없다.
+    comparison: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)

@@ -14,7 +14,7 @@
 - 유행하는 키워드의 관련 상품(app.trend.related)이면 취향에 TREND_WEIGHT x 트렌드 점수를
   더한다. 유행이 없으면 더하는 것이 없어 취향과 인기만으로 정한다.
 - 트렌드 사진(app.trend.looks)이 있으면 한 벌마다 사진 한 장을 본보기로 삼아, 사진 속 옷과
-  닮은 상품의 취향에 LOOK_WEIGHT x 닮은 정도를 더한다. 유행하는 옷은 반드시 넣는다.
+  닮은 상품의 취향에 사진 비교점수를 더한다. 유행하는 옷은 반드시 넣는다.
   사진이 모자라면 나머지는 전과 같다.
 - 점수는 추천할 코디를 고르는 데만 쓰고 밖으로 내보내지 않는다.
 
@@ -28,7 +28,7 @@ from datetime import datetime
 from functools import cache
 from heapq import nsmallest
 from itertools import accumulate, combinations
-from math import atan2, hypot, inf, pi, radians, sin, tau
+from math import atan2, dist, exp, hypot, inf, pi, radians, sin, tau
 from statistics import fmean
 from typing import NamedTuple
 from uuid import UUID
@@ -41,7 +41,7 @@ from app.contract import Attributes, Category, Color, ProductKind
 from app.reco import preference, ranking
 from app.reco.models import Ranking, RankingRun, SlotPreference
 from app.reco.preference import features
-from app.trend.looks import Guide, examples
+from app.trend.looks import Comparison, Guide, examples
 from app.trend.related import keyword_column, rising
 
 # 붙이는 순서. 넓은 부위부터 정한다
@@ -77,6 +77,9 @@ TREND_WEIGHT = 0.2
 # 재지 않고 정한 시작값이다. 사진을 따라 입으려면 취향과 인기(0~1)보다 작지 않아야 한다.
 # 비슷하게 닮은 상품끼리는 취향이 가른다
 LOOK_WEIGHT = 1.0
+# 30장 비교에서 선택한 값. LOOK_WEIGHT는 설명·색·모양을 합친 상대 점수에만 쓴다.
+IMAGE_WEIGHT = 2.0
+LENGTH_WEIGHT = FIT_WEIGHT = 0.18
 # 색을 모르면 상도 벌도 주지 않는다. 가상 입점사 상품에서 무작위로 고른 두 색의 평균이다
 UNKNOWN = 0.9
 # 채도(Lab의 C)가 이보다 낮으면 무채색처럼, 높으면 진한 색으로 본다. 베이지, 카키, 남색,
@@ -232,6 +235,7 @@ def search(
     candidates: Mapping[Category, Sequence[Item]],
     budget: int | None = None,
     beam: int = BEAM,
+    comparisons: Mapping[UUID, Comparison] | None = None,
 ) -> Look:
     """Beam Search로 찾은 가장 높은 점수의 코디. candidates는 narrow를 거친 것이다."""
     parts = [part for part in PARTS if part in candidates]
@@ -252,28 +256,68 @@ def search(
                 hopes = [hope[i](cheapest[i] + spare) for i in later]
                 grown.append(Look(items, price, score(items, hopes)))
         looks = nsmallest(beam, grown, key=by_score)
-    return looks[0]
+    if not comparisons:
+        return looks[0]
+    # 완성된 상위 코디끼리만 원본의 색 배치와 모양을 비교한다.
+    return min(
+        (look._replace(score=photo_score(look, comparisons)) for look in looks),
+        key=by_score,
+    )
+
+
+def photo_score(look: Look, comparisons: Mapping[UUID, Comparison]) -> float:
+    """옷 사이의 색 차이가 원본과 얼마나 다른지 비교한다. 안 보인 부위는 뺀다."""
+    visible = [comparisons[it.id] for it in look.items if it.id in comparisons]
+    changes = [match.delta for match in visible if match.delta is not None]
+    shapes = [match.visual for match in visible if match.visual is not None]
+    total = look.score
+    if shapes:
+        total += 0.25 * fmean(shapes)
+    if changes:
+        total += 0.15 * exp(-fmean(hypot(*d) for d in changes) / 45)
+    if len(changes) > 1:
+        error = fmean(dist(a, b) for a, b in combinations(changes, 2))
+        total += 0.25 * exp(-error / 45)
+    return total
+
+
+def photo_bonus(near: float, match: Comparison | None) -> float:
+    bonus = LOOK_WEIGHT * near
+    if match is None:
+        return bonus
+    if match.visual is not None:
+        bonus += IMAGE_WEIGHT * match.visual
+    if match.delta is not None:
+        bonus -= 0.22 * (1 - exp(-hypot(*match.delta) / 35))
+    return bonus - LENGTH_WEIGHT * match.length_differs - FIT_WEIGHT * match.fit_differs
 
 
 def follow(
     guide: Guide, options: Mapping[Category, Sequence[Item]]
 ) -> dict[Category, list[Item]] | None:
-    """사진 속 옷과 닮은 상품의 취향을 올린다. 유행하는 옷의 부위는 그 옷만 남긴다.
+    """사진 속 옷과 닮은 상품의 취향을 올린다. 확인한 부위에는 걸러 둔 후보만 쓴다.
 
     점수만 올리면 취향이나 색에 밀려 유행하는 옷이 빠진 코디가 나온다. 넣을 수 있는
     그 옷이 없으면 따라 입을 수 없으므로 None이다.
     """
+    comparisons = guide.comparisons or {}
+    # 사진에서 확인한 부위는 분석할 때 거른 후보 안에서만 고른다.
+    # 옛 사진에는 비교값이 없으므로 유행하는 부위만 제한한다.
+    restricted = {guide.part, *(Category(match.part) for match in comparisons.values())}
     wanted = {
         part: [
-            item._replace(taste=item.taste + LOOK_WEIGHT * guide.close[item.id])
+            item._replace(
+                taste=item.taste
+                + photo_bonus(guide.close[item.id], comparisons.get(item.id))
+            )
             if item.id in guide.close
             else item
             for item in items
-            if part != guide.part or item.id in guide.close
+            if part not in restricted or item.id in guide.close
         ]
         for part, items in options.items()
     }
-    return None if wanted.get(guide.part) == [] else wanted
+    return None if any(wanted.get(part) == [] for part in restricted) else wanted
 
 
 def compose(
@@ -306,7 +350,12 @@ def compose(
             break
         if wanted := follow(guide, left()):
             try:
-                look = search(pinned, narrow(wanted, pinned, budget), budget)
+                look = search(
+                    pinned,
+                    narrow(wanted, pinned, budget),
+                    budget,
+                    comparisons=guide.comparisons,
+                )
             except CannotCompose:
                 continue
             looks.append(look)
