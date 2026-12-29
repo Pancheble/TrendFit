@@ -11,6 +11,7 @@ from test_compose import compose, put
 from app.catalog.models import Product
 from app.contract import Category
 from app.trend.looks import (
+    Comparison,
     Example,
     Found,
     Post,
@@ -220,3 +221,42 @@ def test_검색도_강한_유행을_먼저_쓴다(client: TestClient, session: S
     # 검색이 약해도 유행에서 빼지는 않는다
     shown = {p["id"] for look in compose(client).json() for p in look["items"]}
     assert {str(skirt), str(trousers)} <= shown
+
+
+def test_사진의_신발_후보와_이미지_점수를_저장하고_추천에_쓴다(
+    client: TestClient, session: Session
+) -> None:
+    made = closet(session, 3)
+    skirt = made["bottom"][1]
+    boots, other, sandals = made["shoes"]
+    photo = example({skirt: 1.0, boots: 0.7, other: 1.0})
+    photo.comparisons = {
+        skirt: Comparison("bottom", 0.4, (0.0, 0.0, 0.0)),
+        boots: Comparison("shoes", 0.6, (0.0, 0.0, 0.0)),
+        other: Comparison("shoes", 0.2, (0.0, 0.0, 0.0), fit_differs=True),
+    }
+    save(session, [Found("미니스커트", UP, examples=[photo])])
+    guide = examples(session)[0]
+    assert guide.comparisons and guide.comparisons[boots].visual == 0.6
+    first = {p["id"] for p in compose(client).json()[0]["items"]}
+    assert str(boots) in first and str(skirt) in first and str(sandals) not in first
+
+
+def test_완성된_코디의_색_배치를_다시_비교한다() -> None:
+    from app.outfit.compose import Item, search
+
+    top, first, second = UUID(int=1), UUID(int=2), UUID(int=3)
+    parts = {
+        Category.TOP: [Item(top, Category.TOP, 1, None, 1.0)],
+        Category.BOTTOM: [
+            Item(first, Category.BOTTOM, 1, None, 1.0),
+            Item(second, Category.BOTTOM, 1, None, 0.99),
+        ],
+    }
+    matches = {
+        top: Comparison("top", delta=(0.0, 0.0, 0.0)),
+        first: Comparison("bottom", delta=(60.0, 0.0, 0.0)),
+        second: Comparison("bottom", delta=(1.0, 0.0, 0.0)),
+    }
+    assert search((), parts).items[-1].id == first
+    assert search((), parts, comparisons=matches).items[-1].id == second

@@ -13,7 +13,7 @@
 
 from collections import Counter
 from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from statistics import median
@@ -144,6 +144,17 @@ def strong(changes: Mapping[str, float]) -> set[str]:
     return {name for name, value in changes.items() if value > middle}
 
 
+@dataclass(frozen=True)
+class Comparison:
+    """사진의 한 부위와 상품을 비교한 값. 원본 사진이나 설명은 남기지 않는다."""
+
+    part: str
+    visual: float | None = None
+    delta: tuple[float, float, float] | None = None  # 상품 Lab - 사진 Lab
+    length_differs: bool = False
+    fit_differs: bool = False
+
+
 @dataclass
 class Example:
     """유행하는 옷을 입은 사진 한 장."""
@@ -154,6 +165,7 @@ class Example:
     vote: float
     part: Category  # 유행하는 옷의 부위. 이 부위의 상품은 모두 유행하는 그 옷이다
     products: Mapping[UUID, float]  # 닮은 상품 → 닮은 정도(0~1)
+    comparisons: Mapping[UUID, Comparison] = field(default_factory=dict)
 
 
 @dataclass
@@ -205,7 +217,14 @@ def save(session: Session, trends: Iterable[Found]) -> int:
             )
             session.flush()
             session.add_all(
-                TrendLookProduct(look=key, product_id=product, closeness=closeness)
+                TrendLookProduct(
+                    look=key,
+                    product_id=product,
+                    closeness=closeness,
+                    comparison=asdict(example.comparisons[product])
+                    if product in example.comparisons
+                    else None,
+                )
                 for product, closeness in example.products.items()
             )
         saved += 1
@@ -218,6 +237,7 @@ class Guide(NamedTuple):
 
     part: Category  # 유행하는 옷의 부위
     close: dict[UUID, float]  # 상품의 닮은 정도. part의 상품은 유행하는 그 옷뿐이다
+    comparisons: dict[UUID, Comparison] | None = None
 
 
 def examples(session: Session, pinned: Collection[UUID] = ()) -> list[Guide]:
@@ -232,13 +252,18 @@ def examples(session: Session, pinned: Collection[UUID] = ()) -> list[Guide]:
             TrendLook.part,
             TrendLookProduct.product_id,
             TrendLookProduct.closeness,
+            TrendLookProduct.comparison,
         )
         .join(TrendLookProduct, TrendLookProduct.look == TrendLook.digest)
         .join(PhotoTrend, PhotoTrend.name == TrendLook.trend)
         .order_by(PhotoTrend.sure.desc(), TrendLook.vote.desc(), TrendLook.digest)
     )
     looks: dict[str, Guide] = {}
-    for key, part, product, closeness in rows:
-        guide = looks.setdefault(key, Guide(Category(part), {}))
+    for key, part, product, closeness, comparison in rows:
+        guide = looks.setdefault(key, Guide(Category(part), {}, {}))
         guide.close[product] = closeness
+        if comparison and guide.comparisons is not None:
+            if comparison.get("delta") is not None:
+                comparison = {**comparison, "delta": tuple(comparison["delta"])}
+            guide.comparisons[product] = Comparison(**comparison)
     return [look for look in looks.values() if all(p in look.close for p in pinned)]

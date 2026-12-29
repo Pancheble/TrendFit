@@ -3,9 +3,11 @@
 import json
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 
+from app.contract import Attributes, Category, Fit, Length
 from experiments import trend_looks
 
 
@@ -61,3 +63,92 @@ def test_두_번의_읽기가_모두_맞다고_한_옷만_센다(
         assert panel["kinds"] == ["mini_skirt"]
     assert asked == [trend_looks.KIND_PROMPT]
     assert json.loads(saved.read_text())["url"] == "a"
+
+
+def test_거절한_하의는_검색하지_않고_불확실한_부츠는_기장을_강제하지_않는다() -> None:
+    panel = {
+        "bottom": "black tights",
+        "shoes": "black leather boots",
+        "outer": "long coat",
+    }
+    trend_looks.confirm_panel(
+        panel,
+        {
+            "kinds": ["ankle_boots", "long_coat"],
+            "parts": {
+                "shoes": {"kind": "ankle_boots", "look": "black ankle boots"},
+                "outer": {"kind": "long_coat", "look": "navy wool long coat"},
+            },
+        },
+    )
+    assert trend_looks.garments_of(panel) == {
+        "outer": "navy wool long coat",
+        "shoes": "shoes",
+    }
+    assert "shoe_kind" not in panel
+
+
+def test_옛_판독에서_일치한_신발만_종류를_고정한다() -> None:
+    panel = {"shoes": "black ankle boots", "bottom": "white mini skirt"}
+    trend_looks.confirm_panel(panel, {"kinds": ["ankle_boots", "mini_skirt"]})
+    assert panel["shoe_kind"] == "ankle_boots"
+    assert trend_looks.garments_of(panel)["bottom"] == "white mini skirt"
+    trend_looks.confirm_panel(panel, {"kinds": ["flats", "midi_long_skirt"]})
+    assert "shoe_kind" not in panel
+    assert trend_looks.garments_of(panel) == {"shoes": "shoes"}
+
+
+def test_신발_종류가_불확실해도_여름용_신발은_제외한다() -> None:
+    matcher = object.__new__(trend_looks.Matcher)
+    boots, loafers, sandals = uuid4(), uuid4(), uuid4()
+    matcher.catalog = {
+        key: (Attributes(category=Category.SHOES), name)
+        for key, name in [
+            (boots, "앵클부츠"),
+            (loafers, "로퍼"),
+            (sandals, "여름 샌들"),
+        ]
+    }
+    matcher.shoe_types = {boots: "ankle_boots", loafers: "loafers", sandals: "flats"}
+    assert matcher.eligible(boots, None) and matcher.eligible(loafers, None)
+    assert not matcher.eligible(sandals, None)
+    assert matcher.eligible(boots, "ankle_boots")
+    assert not matcher.eligible(loafers, "ankle_boots")
+    assert trend_looks.proportions("long wide pants") == (Length.LONG, Fit.OVERSIZED)
+
+
+def test_영역이_없는_하의는_앞_부위의_색과_모양을_쓰지_않는다() -> None:
+    torch = pytest.importorskip("torch")
+    matcher = object.__new__(trend_looks.Matcher)
+    top, bottom = uuid4(), uuid4()
+    matcher.ids = {"top": [top], "bottom": [bottom]}
+    matcher.torch = torch
+    matcher.catalog = {
+        top: (Attributes(category=Category.TOP), "knit"),
+        bottom: (Attributes(category=Category.BOTTOM, fit=Fit.SLIM), "trousers"),
+    }
+    matcher.vectors = {part: torch.tensor([[1.0, 0.0]]) for part in matcher.ids}
+    matcher.colors = {part: torch.tensor([[20.0, 0.0, 0.0]]) for part in matcher.ids}
+    matcher.usual = {"upper": torch.tensor([0.0, 1.0])}
+    matcher.named = lambda part, words: torch.tensor([1.0])  # type: ignore[method-assign]
+    details: dict[Any, Any] = {}
+    matcher.close(
+        {
+            "upper": trend_looks.Region(
+                torch.tensor([1.0, 0.0]), torch.tensor([10.0, 0.0, 0.0])
+            )
+        },
+        {"top": "knit", "bottom": "wide pants"},
+        comparisons=details,
+    )
+    assert details[top].delta == (10.0, 0.0, 0.0)
+    assert details[bottom].visual is None and details[bottom].delta is None
+    assert details[bottom].fit_differs
+
+
+def test_핏이_다르면_바지만_남기고_유행으로_세지_않는다() -> None:
+    panel = {"bottom": "black wide pants"}
+    trend_looks.confirm_panel(panel, {"kinds": ["slim_pants"]})
+    assert not panel["kinds"]
+    assert trend_looks.garments_of(panel) == {"bottom": "pants"}
+    assert trend_looks.proportions("와이드 데님") == (None, Fit.OVERSIZED)
