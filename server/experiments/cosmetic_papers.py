@@ -4,7 +4,7 @@
 
 기계로 볼 수 있는 것만 본다. 제목, 첫 저자와 저자 수, 학술지, 연도가 같은지, 그리고 우리가
 적은 숫자가 초록에 있는지다. 뜻이 맞는지는 초록을 읽어야 안다. 읽은 결과는
-docs/validation/cosmetic-papers.md에 있다.
+docs/algorithms/validation/cosmetic-papers.md에 있다.
 """
 
 import re

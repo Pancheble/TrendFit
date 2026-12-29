@@ -4,7 +4,7 @@
 키는 환경 변수 DATALAB_CLIENT_ID, DATALAB_CLIENT_SECRET으로만 받는다.
 
 **받은 값을 저장하지 않는다.** 저장해도 되는 기간이 약관에 없어, 필요할 때마다 다시
-묻고 쓰고 나면 버린다(docs/tech/data-sources.md의 "데이터랩 결과 저장").
+묻고 쓰고 나면 버린다(docs/architecture/reference/DATA_SOURCES.md의 "데이터랩 결과 저장").
 """
 
 import json

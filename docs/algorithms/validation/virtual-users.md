@@ -1,6 +1,6 @@
 # 가상 사용자 실험
 
-칸별 취향 모델([개인화 엔진](../tech/personalization.md))이 행동 몇 번 만에 취향을 맞히고 언제 틀리는지 잰다. **여기 나오는 사용자는 모두 사람이 아니라 취향을 코드로 정해 둔 가상 사용자다.** 사람에게도 그렇다는 뜻이 아니다.
+칸별 취향 모델([개인화 엔진](../PERSONALIZATION.md))이 행동 몇 번 만에 취향을 맞히고 언제 틀리는지 잰다. **여기 나오는 사용자는 모두 사람이 아니라 취향을 코드로 정해 둔 가상 사용자다.** 사람에게도 그렇다는 뜻이 아니다.
 
 ## 한눈에
 
@@ -352,4 +352,4 @@ cd server && uv run python -m experiments.virtual_users
 cd server && uv run python -m experiments.virtual_users mixed
 ```
 
-표는 화면에 나오고, 그래프와 난수마다의 숫자는 `docs/validation/virtual-users/`에 쓴다. 코드는 `server/experiments/`에 있다.
+표는 화면에 나오고, 그래프와 난수마다의 숫자는 `docs/algorithms/validation/virtual-users/`에 쓴다. 코드는 `server/experiments/`에 있다.

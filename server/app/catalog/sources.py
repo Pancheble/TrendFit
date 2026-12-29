@@ -1,6 +1,6 @@
 """실제 상품의 공급처. 이용 조건과, 받은 파일을 우리 형식으로 바꾸는 법이 함께 있다.
 
-조건을 확인한 곳만 여기에 더한다(docs/tech/data-sources.md). 파일은 믿지 않는 데이터다.
+조건을 확인한 곳만 여기에 더한다(docs/architecture/reference/DATA_SOURCES.md). 파일은 믿지 않는 데이터다.
 """
 
 import csv
@@ -331,7 +331,7 @@ def front_photo(row: dict[str, Any]) -> str | None:
 def read_obf(folder: Path) -> Iterator[Found]:
     found = []
     for row in lines(folder / "openbeautyfacts-products.jsonl.gz"):
-        # 전성분이 적힌 것만 원본으로 센다(docs/tech/data-pipeline.md)
+        # 전성분이 적힌 것만 원본으로 센다(docs/architecture/DATA_PIPELINE.md)
         if str(row.get("ingredients_text") or "").strip():
             found.append(obf_item(row))
     # 'nivea'와 'Nivea'를 가장 많이 쓴 표기로 맞춘다

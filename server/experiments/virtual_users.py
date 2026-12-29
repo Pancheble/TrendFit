@@ -3,7 +3,7 @@
     uv run python -m experiments.virtual_users
     uv run python -m experiments.virtual_users mixed  # 기록 없는 상품을 섞은 것(#111)
 
-재는 방법과 결과는 docs/validation/virtual-users.md에 있다. Docker로 시험용
+재는 방법과 결과는 docs/algorithms/validation/virtual-users.md에 있다. Docker로 시험용
 PostgreSQL을 새로 띄우고 끝나면 지운다. 이미 있는 DB는 건드리지 않는다.
 
 정답 취향(Person)은 이 파일에만 있다. 추천 코드(app.reco)에는 DB에 쌓은 행동과
@@ -54,7 +54,7 @@ from app.reco.preference import (
 from app.shop.models import User
 from experiments import charts
 
-OUT = Path(__file__).parents[2] / "docs/validation/virtual-users"
+OUT = Path(__file__).parents[2] / "docs/algorithms/validation/virtual-users"
 
 FINAL_SEEDS = range(1, 21)
 TUNING_SEEDS = range(101, 111)

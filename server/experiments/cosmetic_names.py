@@ -3,7 +3,7 @@
     uv run python -m experiments.cosmetic_names 덤프.jsonl.gz
 
 Open Beauty Facts 덤프를 읽기만 한다. 우리 사전을 우리 사전으로 재지 않으려고 두 가지를
-따로 본다. 결과는 docs/tech/cosmetics.md에 있다.
+따로 본다. 결과는 docs/algorithms/COSMETICS.md에 있다.
 
 - **다른 분류와 대조**: Open Beauty Facts가 스스로 붙인 성분 분류와 우리가 묶은 이름이
   같은 성분을 가리키는지 본다. 이름이 다른 짝만 사람이 읽게 남긴다.

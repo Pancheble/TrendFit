@@ -315,7 +315,7 @@ def test_뜻이_분명한_것만_고친다(
 
 
 def test_시나리오의_정확도가_잰_값보다_낮아지지_않는다() -> None:
-    """정확도는 `python -m experiments.chat`으로 본다. 값은 docs/validation/chat.md에 있다."""
+    """정확도는 `python -m experiments.chat`으로 본다. 값은 docs/algorithms/validation/chat.md에 있다."""
     seen, unseen = (check(file) for file in FILES.values())
     assert (seen.scenarios, seen.right.total(), seen.total.total()) == (30, 104, 107)
     assert (unseen.scenarios, unseen.right.total()) == (20, 70)

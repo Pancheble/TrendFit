@@ -5,7 +5,7 @@
 - 차이가 없었던 연구와 결과가 엇갈린 연구도 함께 둔다. 숫자는 모두 초록에 있는 값이다.
 - 우리 문장은 words.py의 `forbidden`에 걸리지 않게 쓴다. 제목은 원문이라 고치지 않는다.
 - 고치거나 더한 뒤에는 `python -m experiments.cosmetic_papers`로 PubMed와 대조한다.
-  골라 읽은 방법과 대조한 결과는 docs/validation/cosmetic-papers.md에 있다.
+  골라 읽은 방법과 대조한 결과는 docs/algorithms/validation/cosmetic-papers.md에 있다.
 """
 
 from enum import StrEnum

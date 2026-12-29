@@ -6,7 +6,7 @@
 
 **[TrendFit 기획안 (GitBook)](https://pancheble.gitbook.io/trendfit/)**
 
-원본은 `docs/`에 있고, PR이 `dev`에 머지되면 GitBook에 자동으로 반영된다.
+원본은 [docs/README.md](docs/README.md)에 있으며 아키텍처·알고리즘·설계 세 분류로 정리했다. [ERD](docs/design/ERD.md), [API 명세](docs/design/API.md), [데이터 계약](docs/design/DATA_CONTRACT.md)은 설계 문서에 있다. PR이 `dev`에 머지되면 GitBook에 자동으로 반영된다.
 
 ## 개발
 
@@ -56,7 +56,7 @@ docker compose exec server uv run python -m app.demo_accounts reset
 
 A·B의 행동, 찜, 저장한 코디, 입어 보기, 장바구니, 주문, 사진, 치수와 동의를 지우고 처음 행동과 시연용 입어 보기 설정을 다시 넣는다. 주문이 잡은 재고는 돌려놓는다(테스트 결제라 결제대행사의 결제는 취소하지 않는다). 다른 회원, 상품, 주문은 건드리지 않는다.
 
-배포에서는 HTTPS를 쓰고 `COOKIE_SECURE`를 넣지 않는다. 배포하고 되돌리는 방법은 [docs/tech/deploy.md](docs/tech/deploy.md)에 있다.
+배포에서는 HTTPS를 쓰고 `COOKIE_SECURE`를 넣지 않는다. 배포하고 되돌리는 방법은 [docs/architecture/DEPLOY.md](docs/architecture/DEPLOY.md)에 있다.
 
 ### 브라우저 시험
 
@@ -139,7 +139,7 @@ docker compose exec server uv run python -m app.search.index
 
 "이 바지에 어울리는 코디"라고 하면 코디를 부른다. 해석기는 상품을 보지 못하고 "바지"라고만 답한다. 어느 상품인지는 `server/app/agent/outfit.py`가 화면에 보이는 상품에서 찾고, 하나로 정해지지 않으면 묻는다. 코디는 `recommend`(`server/app/outfit/compose.py`)가 만든다. 고정한 상품과 예산은 찾는 조건과 따로 이어진다.
 
-지금은 외부 API 없이 정해 둔 말만 알아듣는 예시다. 진짜 모델은 `server/app/agent/listen.py`의 `ask`를 바꿔 끼운다. 조건을 얼마나 맞게 고치는지는 아래 명령으로 잰다. 결과는 [docs/validation/chat.md](docs/validation/chat.md)에 있다.
+지금은 외부 API 없이 정해 둔 말만 알아듣는 예시다. 진짜 모델은 `server/app/agent/listen.py`의 `ask`를 바꿔 끼운다. 조건을 얼마나 맞게 고치는지는 아래 명령으로 잰다. 결과는 [docs/algorithms/validation/chat.md](docs/algorithms/validation/chat.md)에 있다.
 
 ```bash
 cd server && uv run python -m experiments.chat
@@ -147,7 +147,7 @@ cd server && uv run python -m experiments.chat
 
 ### 실제 상품 넣기
 
-가상 입점사 상품 300개로 시작한다. 무신사·에이블리 상품은 로컬 브라우저에서 수집하고, 공개 라이선스 상품은 공급처의 파일에서 가져온다. [검증 결과](docs/validation/catalog-import.md)
+가상 입점사 상품 300개로 시작한다. 무신사·에이블리 상품은 로컬 브라우저에서 수집하고, 공개 라이선스 상품은 공급처의 파일에서 가져온다. [검증 결과](docs/architecture/reference/catalog-import.md)
 
 #### 무신사·에이블리 상품
 
@@ -161,7 +161,7 @@ uv run python -m app.catalog.marketplace outer https://www.musinsa.com/products/
 uv run python -m app.catalog.marketplace --export data/marketplace.json
 ```
 
-파일에는 제목, 대표 이미지 주소, 판매가, 상세 이미지 주소 목록과 등록에 필요한 원본 URL·분류·수집일이 담긴다. 네 항목이 모두 있는 상품만 내보낸다. 동일한 상품을 다시 가져오면 기존 상품의 정보가 갱신된다. [배포용 가져오기](docs/tech/deploy.md)
+파일에는 제목, 대표 이미지 주소, 판매가, 상세 이미지 주소 목록과 등록에 필요한 원본 URL·분류·수집일이 담긴다. 네 항목이 모두 있는 상품만 내보낸다. 동일한 상품을 다시 가져오면 기존 상품의 정보가 갱신된다. [배포용 가져오기](docs/architecture/DEPLOY.md)
 
 #### 공개 라이선스 상품
 
@@ -196,7 +196,7 @@ docker compose exec server uv run python -m app.catalog.ingest run open_beauty_f
 - 애매한 짝 보기: `pairs`. 같으면 `same <공급처> <번호> <번호>`, 다르면 `different …`로 정하고 `run <공급처> --from register`로 반영한다
 - 그 출처의 상품과 사진을 모두 내리기: `remove <공급처>`
 
-공개 라이선스 상품은 가격 정보가 없어 찜까지만 된다. 무신사·에이블리 상품은 원본 판매 페이지로 연결한다. 센 수와 중복 기준은 [docs/validation/catalog-import.md](docs/validation/catalog-import.md)에 있다.
+공개 라이선스 상품은 가격 정보가 없어 찜까지만 된다. 무신사·에이블리 상품은 원본 판매 페이지로 연결한다. 센 수와 중복 기준은 [docs/architecture/reference/catalog-import.md](docs/architecture/reference/catalog-import.md)에 있다.
 
 ### 가상 사용자 실험
 
@@ -206,7 +206,7 @@ docker compose exec server uv run python -m app.catalog.ingest run open_beauty_f
 cd server && uv run python -m experiments.virtual_users
 ```
 
-결과와 재는 방법은 [docs/validation/virtual-users.md](docs/validation/virtual-users.md)에 있다.
+결과와 재는 방법은 [docs/algorithms/validation/virtual-users.md](docs/algorithms/validation/virtual-users.md)에 있다.
 
 ### 코디 조합 실험
 
@@ -216,7 +216,7 @@ Beam Search가 가장 좋은 코디를 얼마나 놓치는지와 응답 시간�
 cd server && uv run python -m experiments.outfit_beam
 ```
 
-결과와 재는 방법은 [docs/validation/outfit-beam.md](docs/validation/outfit-beam.md)에 있다.
+결과와 재는 방법은 [docs/algorithms/validation/outfit-beam.md](docs/algorithms/validation/outfit-beam.md)에 있다.
 
 ### 입어 보기 이미지 워커
 
@@ -265,10 +265,10 @@ docker compose exec server uv run python -m app.trend.batch
 
 - 레포 맨 위의 `.env`(커밋되지 않는다)나 셸에 `DATALAB_CLIENT_ID`와 `DATALAB_CLIENT_SECRET`을 넣는다. 없으면 판정을 쉬고 마지막 판정을 그대로 둔다.
 - 후보 키워드는 `server/app/trend/keywords.json`에 적는다. 지금 든 것은 예시다.
-- `.env`에 `TREND_COLLECT=1`을 넣으면 Bluesky 글과 패션·뷰티 매체의 RSS를 모아 새 키워드 후보를 찾고, 검색량으로 확인된 것만 트렌드에 올린다([트렌드 알고리즘](docs/tech/trend.md)). 기본은 꺼져 있고 배포에서는 켠다. 돌리고 나면 `모은 글 → 거른 뒤 → 후보 → 확인` 수를 알려 준다.
-- 검색량은 저장하지 않는다. 저장해도 되는 기간을 아직 확인하지 못했다([이용 조건](docs/tech/data-sources.md)).
+- `.env`에 `TREND_COLLECT=1`을 넣으면 Bluesky 글과 패션·뷰티 매체의 RSS를 모아 새 키워드 후보를 찾고, 검색량으로 확인된 것만 트렌드에 올린다([트렌드 알고리즘](docs/algorithms/TREND.md)). 기본은 꺼져 있고 배포에서는 켠다. 돌리고 나면 `모은 글 → 거른 뒤 → 후보 → 확인` 수를 알려 준다.
+- 검색량은 저장하지 않는다. 저장해도 되는 기간을 아직 확인하지 못했다([이용 조건](docs/architecture/reference/DATA_SOURCES.md#상품-공급처와-데이터-이용-조건)).
 
-과거로 돌아가 판정이 맞았을지 재는 백테스트는 명령 하나다. 재는 말은 `server/experiments/trend_cases.json`에 적는다. 기준과 재는 방법은 [docs/validation/trend-backtest.md](docs/validation/trend-backtest.md)에 있다.
+과거로 돌아가 판정이 맞았을지 재는 백테스트는 명령 하나다. 재는 말은 `server/experiments/trend_cases.json`에 적는다. 기준과 재는 방법은 [docs/algorithms/validation/trend-backtest.md](docs/algorithms/validation/trend-backtest.md)에 있다.
 
 ```bash
 cd server && uv run python -m experiments.trend_backtest
@@ -294,13 +294,13 @@ docker compose exec server uv run python -m app.cosmetics.store
 docker compose exec server uv run python -m app.cosmetics.count
 ```
 
-성분 추천의 응답 시간은 지금 DB에서 읽기만 해서 잰다. `--here` 대신 `--real`을 주면 받아 둔 원본을 시험용 PostgreSQL에 사진 없이 등록해서 재고, 아무것도 주지 않으면 흉내 낸 화장품으로 잰다. 둘은 Docker가 있는 `server/`에서 돌린다. 결과는 [docs/tech/cosmetics.md](docs/tech/cosmetics.md)에 있다.
+성분 추천의 응답 시간은 지금 DB에서 읽기만 해서 잰다. `--here` 대신 `--real`을 주면 받아 둔 원본을 시험용 PostgreSQL에 사진 없이 등록해서 재고, 아무것도 주지 않으면 흉내 낸 화장품으로 잰다. 둘은 Docker가 있는 `server/`에서 돌린다. 결과는 [docs/algorithms/COSMETICS.md](docs/algorithms/COSMETICS.md)에 있다.
 
 ```bash
 docker compose exec server uv run python -m experiments.cosmetic_speed --here
 ```
 
-추천 이유에 붙이는 논문은 `server/app/cosmetics/papers.py`에 있다. 고치거나 더했으면 PubMed 기록과 대조한다. 뜻이 맞는지는 초록을 직접 읽어 확인한다([대조한 결과](docs/validation/cosmetic-papers.md)).
+추천 이유에 붙이는 논문은 `server/app/cosmetics/papers.py`에 있다. 고치거나 더했으면 PubMed 기록과 대조한다. 뜻이 맞는지는 초록을 직접 읽어 확인한다([대조한 결과](docs/algorithms/validation/cosmetic-papers.md)).
 
 ```bash
 cd server && uv run python -m experiments.cosmetic_papers
@@ -314,4 +314,4 @@ cd server && uv run python -m experiments.cosmetic_papers
 | `server/experiments/` | 추천 실험. 서버 실행에는 쓰지 않는다 |
 | `deploy/` | 배포용 실행 구성, 배포·백업 스크립트, AWS 템플릿 |
 | `web/` | React 화면. `src/api/schema.d.ts`는 서버의 OpenAPI에서 만든 타입이다 |
-| `docs/` | 기획 문서(GitBook)와 ADR |
+| `docs/` | 아키텍처·알고리즘·설계 문서(GitBook)와 ADR |

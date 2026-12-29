@@ -7,7 +7,7 @@
   보고, "이번만"과 어색해서 되돌린 것, 사용자가 지운 근거는 세지 않는다.
 
 이미 산 재킷은 기준으로 쓰지 않는다. 그때는 비슷한 옷을 줄이기만 한다
-(docs/tech/personalization.md의 사용자 B).
+(docs/algorithms/PERSONALIZATION.md의 사용자 B).
 
 어울리는 정도는 여기서 매기지 않는다. 재킷을 고정하고 코디 조합(compose.recommend)에 묻는다.
 """

@@ -1,4 +1,4 @@
-// 실제 상품의 출처 안내. 이용 조건은 docs/tech/data-sources.md에 있다
+// 실제 상품의 출처 안내. 이용 조건은 docs/architecture/reference/DATA_SOURCES.md에 있다
 const link = { target: "_blank", rel: "noreferrer", className: "underline" };
 
 export function Sources() {

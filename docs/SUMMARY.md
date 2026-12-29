@@ -1,47 +1,34 @@
 # Table of contents
 
-* [TrendFit 기획안](README.md)
+* [TrendFit 문서 홈](README.md)
 
-## 개요
+## 아키텍처
 
-* [방향](overview/direction.md)
-* [플랫폼 구조](overview/platform.md)
-* [리뷰 피드백과 대응](overview/review-feedback.md)
+* [시스템 아키텍처](architecture/SYSTEM.md)
+* [데이터 파이프라인](architecture/DATA_PIPELINE.md)
+  * [공급처 및 수집 경로](architecture/reference/DATA_SOURCES.md)
+  * [상품 수집 검증](architecture/reference/catalog-import.md)
+* [배포·운영](architecture/DEPLOY.md)
 
-## 제품
+## 알고리즘
 
-* [전체 기능 지도](product/feature-map.md)
-* [핵심 기능](product/core-features.md)
-* [쇼핑몰 골격과 결제](product/commerce.md)
+* [개인화 엔진](algorithms/PERSONALIZATION.md)
+  * [가상 사용자 실험](algorithms/validation/virtual-users.md)
+* [코디 조합](algorithms/OUTFIT.md)
+  * [Beam Search 실험](algorithms/validation/outfit-beam.md)
+* [트렌드 판정](algorithms/TREND.md)
+  * [트렌드 백테스트](algorithms/validation/trend-backtest.md)
+* [화장품 성분 추천](algorithms/COSMETICS.md)
+  * [논문 근거 대조](algorithms/validation/cosmetic-papers.md)
+* [LLM 입력·대화 조건](algorithms/LLM_INPUTS.md)
+  * [대화 조건 정확도](algorithms/validation/chat.md)
 
-## 기술
+## 설계
 
-* [개인화 엔진](tech/personalization.md)
-* [LLM에 보낼 정보](tech/llm-inputs.md)
-* [코디 조합](tech/outfit.md)
-* [화장품 성분 추천](tech/cosmetics.md)
-* [데이터 파이프라인](tech/data-pipeline.md)
-* [상품 공급처와 데이터 이용 조건](tech/data-sources.md)
-* [SNS 수집 경로](tech/sns-sources.md)
-* [트렌드 알고리즘](tech/trend.md)
-* [기술 아키텍처](tech/architecture.md)
-* [배포](tech/deploy.md)
-* [기술 챌린지와 담당](tech/challenges.md)
-
-## 검증
-
-* [검증 지표](validation/metrics.md)
-* [가상 사용자 실험](validation/virtual-users.md)
-* [실제 상품 수집 결과](validation/catalog-import.md)
-* [트렌드 판정 백테스트](validation/trend-backtest.md)
-* [코디 조합 실험](validation/outfit-beam.md)
-* [대화로 찾는 AI 추천의 조건 정확도](validation/chat.md)
-* [화장품 논문 근거 대조](validation/cosmetic-papers.md)
-* [과제 요건 대응](validation/requirements.md)
-
-## 진행
-
-* [MVP](roadmap/mvp.md)
-* [다음 회의에서 정할 것](roadmap/open-items.md)
-* [발표 구성안](presentation/outline.md)
-* [변경 기록](changelog.md)
+* [제품 기획·기능 명세](design/PRODUCT.md)
+* [ERD](design/ERD.md)
+* [API 명세](design/API.md)
+* [데이터 계약](design/DATA_CONTRACT.md)
+* [MVP 일정·검증 목표](design/ROADMAP.md)
+  * [기획 결정·리뷰 이력](design/reference/PROJECT_HISTORY.md)
+  * [발표 구성안](design/reference/PRESENTATION.md)

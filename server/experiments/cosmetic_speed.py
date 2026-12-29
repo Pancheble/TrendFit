@@ -7,7 +7,7 @@
 뒤의 둘은 Docker로 시험용 PostgreSQL을 새로 띄웠다가 끝나면 지운다. --real은
 data/open_beauty_facts/의 파일을 읽고 사진은 받지 않는다. 흉내 낸 화장품은 수, 성분을
 알아본 비율, 상품마다 적힌 성분 수를 실제 자료에 맞춘 것이고 실제 상품이 아니다. 둘 다
-신발은 수만 맞춘 가짜다. 결과는 docs/tech/cosmetics.md에 있다.
+신발은 수만 맞춘 가짜다. 결과는 docs/algorithms/COSMETICS.md에 있다.
 """
 
 import argparse
@@ -38,10 +38,10 @@ from app.seed import seed
 
 URL = "/api/cosmetics/recommendations"
 REQUESTS = 20
-# 등록한 실제 상품의 수(docs/validation/catalog-import.md)
+# 등록한 실제 상품의 수(docs/architecture/reference/catalog-import.md)
 CARE = {Category.SKINCARE: 4_929, Category.HAIRCARE: 3_597, Category.LIP: 716}
 OTHERS = 8_165
-# 전성분이 적힌 27,302개에서 센 비율(docs/tech/cosmetics.md)
+# 전성분이 적힌 27,302개에서 센 비율(docs/algorithms/COSMETICS.md)
 WHOLE = 7_438 / 27_302  # 이름을 모두 알아본 제품
 KNOWN = 0.826  # 알아본 연결
 EACH = 19  # 상품마다 적힌 성분 수

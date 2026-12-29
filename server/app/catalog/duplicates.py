@@ -1,7 +1,7 @@
 """한 공급처 안에서 같은 상품을 찾는다. 분명한 것은 묶고, 애매한 짝은 사람에게 넘긴다.
 
 공급처가 다르면 묶지 않는다. Open Beauty Facts(ODbL)는 다른 출처와 섞을 수 없다.
-기준과 맞은 비율은 docs/validation/catalog-import.md에 있다.
+기준과 맞은 비율은 docs/architecture/reference/catalog-import.md에 있다.
 """
 
 import re

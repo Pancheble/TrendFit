@@ -29,7 +29,7 @@ flowchart TB
 | 논문 | 성분과 피부 고민의 연구 근거 | [PubMed](https://pubmed.ncbi.nlm.nih.gov/), [PMC](https://pmc.ncbi.nlm.nih.gov/), [Europe PMC](https://europepmc.org/) |
 | 안전성·규제 | 배합 금지·제한 확인 | 식약처 고시, [CIR](https://cir-reports.cir-safety.org/), [SCCS](https://health.ec.europa.eu/scientific-committees/scientific-committee-consumer-safety-sccs_en) |
 
-출처마다 이용 조건을 확인한 뒤 수집한다. 2026-12-24에 확인한 조건과 확보할 수 있는 수는 [상품 공급처와 데이터 이용 조건](data-sources.md)에 있다. 리뉴얼로 성분이 바뀐 제품은 버전을 나눠 기록한다.
+출처마다 이용 조건을 확인한 뒤 수집한다. 2026-12-24에 확인한 조건과 확보할 수 있는 수는 [상품 공급처와 데이터 이용 조건](../architecture/reference/DATA_SOURCES.md#상품-공급처와-데이터-이용-조건)에 있다. 리뉴얼로 성분이 바뀐 제품은 버전을 나눠 기록한다.
 
 **수집 목표** (확보한 수량이 아니다. 1차 목표는 2026-12-24에 확보할 수 있는 수에 맞춰 낮췄다 [결정])
 
@@ -76,7 +76,7 @@ flowchart TB
 - **상품과 다를 수 있다고 함께 적는다.** 연구마다 농도, 제형, 대상, 사람 수, 견준 것을 보여 주고, 초록에 없으면 없다고 적는다. 히알루론산 연구를 소듐하이알루로네이트가 든 상품에 붙일 때처럼 성분이 다르면 두 이름을 모두 적는다.
 - 우리가 쓴 문장은 추천 문장과 같은 규칙으로 거른다. 논문 제목은 원문이라 고치지 않아서 `wrinkle`, `eczema` 같은 말이 남는다. 상품 옆에 이런 제목을 보여도 되는지는 법률 검토를 받지 않았다.
 
-처음 대조에서 맞은 비율은 81.5%, 고친 뒤에는 95.4%였다. 사람이 아니라 Claude가 채점했다. 고른 방법과 결과는 [화장품 논문 근거 대조](../validation/cosmetic-papers.md)에 있다.
+처음 대조에서 맞은 비율은 81.5%, 고친 뒤에는 95.4%였다. 사람이 아니라 Claude가 채점했다. 고른 방법과 결과는 [화장품 논문 근거 대조](validation/cosmetic-papers.md)에 있다.
 
 ## 실제 전성분으로 확인한 것 (2026-12-24)
 
@@ -107,7 +107,7 @@ cd server && uv run python -m experiments.cosmetic_names 덤프.jsonl.gz
 상품을 등록할 때 전성분 원문과 출처를 추천이 읽는 표에 함께 넣는다. 다시 넣으면 바뀐 상품만 고치고, 원문이 사라지거나 상품을 내리면 성분도 지운다(`server/app/cosmetics/store.py`의 `sync`).
 
 - 같은 상품으로 묶인 줄이 여럿이면 대표 줄의 원문을 쓴다. 줄끼리 성분이 다르면 어느 쪽이 맞는지 알 수 없어 확인하지 못한 상품으로 둔다. 이 자료에는 그런 상품이 없었다.
-- 2026-12-28 덤프를 시험용 PostgreSQL에 사진 없이 등록해서 셌다. [2026-12-27에 등록한 9,242개](../validation/catalog-import.md)보다 81개 많은 것은 자료가 그 사이 바뀌었기 때문이다(전성분이 적힌 줄 27,743 → 27,916개).
+- 2026-12-28 덤프를 시험용 PostgreSQL에 사진 없이 등록해서 셌다. [2026-12-27에 등록한 9,242개](../architecture/reference/catalog-import.md)보다 81개 많은 것은 자료가 그 사이 바뀌었기 때문이다(전성분이 적힌 줄 27,743 → 27,916개).
 
 | 항목 | 수 | 1차 목표 |
 | --- | ---: | ---: |

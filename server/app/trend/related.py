@@ -1,7 +1,7 @@
 """키워드의 관련 상품을 찾는 규칙과, 지금 유행하는 키워드.
 
 트렌드 화면(trend/router.py), 홈(reco/router.py), 코디 조합(outfit/compose.py)이 함께 쓴다.
-시즌은 유행으로 보지 않는다(docs/tech/trend.md).
+시즌은 유행으로 보지 않는다(docs/algorithms/TREND.md).
 """
 
 from collections.abc import Collection, Iterable, Mapping
