@@ -174,3 +174,33 @@ test("가격 없는 실제 상품은 살 수 없고 출처를 보인다", async 
     screen.getByRole("link", { name: "ODbL 1.0" }).getAttribute("href"),
   ).toBe(real.source!.license_url);
 });
+
+test("상세 이미지를 상품정보에 순서대로 보이고, 못 받은 그림은 숨긴다", async () => {
+  const urls = ["https://img.example/1.jpg", "https://img.example/2.jpg"];
+  vi.stubGlobal("fetch", async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    if (path === "/api/outfits/compose") return Response.json([]);
+    if (path === "/api/me")
+      return Response.json({ detail: "로그인이 필요해요" }, { status: 401 });
+    return Response.json({ ...jacket, detail_image_urls: urls });
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[`/products/${jacket.id}`]}>
+        <Routes>
+          <Route path="/products/:id" element={<ProductDetail />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  const shown = await screen.findAllByRole("img", { name: /상세 이미지/ });
+  expect(shown.map((img) => img.getAttribute("src"))).toEqual(urls);
+  fireEvent.error(shown[0]!);
+  expect(screen.getAllByRole("img", { name: /상세 이미지/ })).toEqual([
+    shown[1],
+  ]);
+
+  fireEvent.click(screen.getByRole("button", { name: "사이즈" }));
+  expect(screen.queryByRole("img", { name: /상세 이미지/ })).toBeNull();
+});
