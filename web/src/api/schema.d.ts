@@ -1230,6 +1230,20 @@ export interface components {
              */
             after: string;
         };
+        /** ChatCosmetics */
+        ChatCosmetics: {
+            found: components["schemas"]["TurnOut"];
+            /**
+             * Options
+             * @default []
+             */
+            options: components["schemas"]["CosmeticOption"][];
+            /**
+             * Empty
+             * @default false
+             */
+            empty: boolean;
+        };
         /** ChatIn */
         ChatIn: {
             /**
@@ -1257,6 +1271,13 @@ export interface components {
              *     }
              */
             outfit: components["schemas"]["OutfitConditions"];
+            /**
+             * @default {
+             *       "include": [],
+             *       "exclude": []
+             *     }
+             */
+            cosmetics: components["schemas"]["Conditions"];
             /** @default products */
             tool: components["schemas"]["Tool"];
             /**
@@ -1286,6 +1307,7 @@ export interface components {
         ChatOut: {
             conditions: components["schemas"]["SearchConditions"];
             outfit: components["schemas"]["OutfitConditions"];
+            cosmetics: components["schemas"]["Conditions"];
             /** Pinned */
             pinned: components["schemas"]["ProductOut"][];
             /** Unused */
@@ -1294,11 +1316,15 @@ export interface components {
             sample: boolean;
             /** Failed */
             failed: boolean;
+            /** Limited */
+            limited: boolean;
             tool: components["schemas"]["Tool"];
             products: components["schemas"]["SearchOut"] | null;
             /** Options */
             options: components["schemas"]["ChatOption"][];
             composed: components["schemas"]["ChatOutfit"] | null;
+            recommended: components["schemas"]["ChatCosmetics"] | null;
+            detail: components["schemas"]["ProductDetail"] | null;
         };
         /**
          * ChatOutfit
@@ -1461,6 +1487,17 @@ export interface components {
             text: string;
             /** Agreed */
             agreed: boolean;
+        };
+        /**
+         * CosmeticOption
+         * @description 조건 하나를 푸는 방법. 풀면 화장품이 나오는 것만 있다.
+         */
+        CosmeticOption: {
+            /** Label */
+            label: string;
+            conditions: components["schemas"]["Conditions"];
+            /** Total */
+            total: number;
         };
         /** Decision */
         Decision: {
@@ -2371,10 +2408,10 @@ export interface components {
          * Tool
          * @description 대화가 부를 수 있는 일. 여기에 없는 이름은 형식에서 걸러진다.
          *
-         *     모두 읽기만 한다. 화장품 추천은 여기에 이름을 더하고 router.py의 `chat`에서 부른다.
+         *     모두 읽기만 한다. router.py의 `chat`에서 부른다.
          * @enum {string}
          */
-        Tool: "products" | "outfit";
+        Tool: "products" | "outfit" | "cosmetics" | "detail";
         /** TrendGraph */
         TrendGraph: {
             /** Keyword */

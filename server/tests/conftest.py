@@ -17,6 +17,9 @@ from testcontainers.core.wait_strategies import HttpWaitStrategy
 from app.db import Base, get_engine
 from app.main import app
 
+# 셸에 켜 두었어도 시험은 진짜 LLM을 부르지 않는다
+os.environ.pop("AGENT_MODEL", None)
+
 
 @pytest.fixture(scope="session")
 def alembic_config() -> Iterator[Config]:

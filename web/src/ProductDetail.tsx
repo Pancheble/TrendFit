@@ -33,7 +33,7 @@ import { HeartButton } from "./wish";
 // 실측을 재는 분류. 화장품과 가방에는 핏 비교를 보이지 않는다
 const worn = ["outer", "top", "bottom", "dress", "shoes"];
 
-const columns: [keyof Measurements, string][] = [
+export const columns: [keyof Measurements, string][] = [
   ["length", "총장"],
   ["shoulder", "어깨"],
   ["chest", "가슴단면"],

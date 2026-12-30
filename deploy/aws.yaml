@@ -23,9 +23,15 @@ Parameters:
     Type: String
     AllowedValues: ["yes", "no"]
     Default: "yes"
+  ContainerRole:
+    Description: "yes면 컨테이너가 서버의 권한을 쓴다(대화의 LLM에 필요하다). 백업과 비밀 값의 권한도 함께 준다"
+    Type: String
+    AllowedValues: ["yes", "no"]
+    Default: "no"
 
 Conditions:
   HasServer: !Equals [!Ref ServerOn, "yes"]
+  ContainerRole: !Equals [!Ref ContainerRole, "yes"]
 
 Resources:
   Repository:
@@ -94,8 +100,8 @@ Resources:
           SubnetId: !Ref SubnetId
           AssociatePublicIpAddress: true
           GroupSet: [!Ref Firewall]
-      # 컨테이너 안에서는 서버의 권한을 얻지 못한다. Bedrock을 붙일 때 다시 정한다
-      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1 }
+      # 1이면 컨테이너 안에서 서버의 권한을 얻지 못한다. 2면 모든 컨테이너가 얻는다
+      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: !If [ContainerRole, 2, 1] }
       BlockDeviceMappings:
         - DeviceName: /dev/xvda
           Ebs: { VolumeType: gp3, VolumeSize: 10, Encrypted: true }
