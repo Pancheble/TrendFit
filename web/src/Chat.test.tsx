@@ -19,6 +19,7 @@ afterEach(() => {
 const pants: Product = {
   id: "00000000-0000-4000-8000-000000000001",
   kind: "virtual_seller",
+  gender: "unknown",
   name: "기모 와이드 바지",
   price: 29000,
   list_price: 29000,

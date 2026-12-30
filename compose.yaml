@@ -34,6 +34,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://trendfit:trendfit@db/trendfit
       SEARCH_URL: http://search:9200
+      # 이미지의 기본값(/data)은 배포용이다. 로컬은 server/data를 워커와 함께 쓴다
+      CATALOG_DATA: /app/data
+      REAL_PRODUCTS_ONLY: ${REAL_PRODUCTS_ONLY:-}
       # 로컬은 http라서 쿠키의 Secure를 끈다. 배포에서는 넣지 않는다
       COOKIE_SECURE: "false"
       # 사진 암호화 키. 셸이나 .env에 PHOTO_KEY가 없으면 로컬용 키를 처음 한 번 만들어 쓴다
@@ -71,6 +74,7 @@ services:
       DATABASE_URL: postgresql+psycopg://trendfit:trendfit@db/trendfit
       PHOTO_KEY: ${PHOTO_KEY:-}
       PHOTO_KEY_FILE: /keys/photo.key
+      REAL_PRODUCTS_ONLY: ${REAL_PRODUCTS_ONLY:-}
       PYTHONDONTWRITEBYTECODE: 1
     volumes: ["./server:/app", "server_venv:/venv", "photo_key:/keys:ro"]
     restart: unless-stopped

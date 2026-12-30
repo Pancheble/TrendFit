@@ -21,8 +21,8 @@ from sqlalchemy import select, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
-from app.catalog.models import Product
-from app.contract import Category, ProductKind
+from app.catalog.models import Product, visible
+from app.contract import Category
 from app.outfit.compose import CannotCompose, recommend
 from app.outfit.models import OutfitItem, OutfitSave
 from app.reco.log import Slot
@@ -91,7 +91,7 @@ def candidates(
         .join(Product, Product.id == OutfitItem.product_id)
         .where(
             OutfitSave.user_id.in_(users),
-            Product.kind != ProductKind.SYNTHETIC,
+            visible(),
             type_coerce(Product.attributes, JSONB)["category"].astext == Category.OUTER,
         )
     ):

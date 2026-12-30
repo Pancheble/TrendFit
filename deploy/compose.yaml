@@ -20,6 +20,8 @@ x-app: &app
     DATALAB_CLIENT_ID: ${DATALAB_CLIENT_ID:-}
     DATALAB_CLIENT_SECRET: ${DATALAB_CLIENT_SECRET:-}
     TREND_COLLECT: ${TREND_COLLECT:-1}
+    # 1이면 가상 상품을 보이지 않는다(docs/tech/deploy.md)
+    REAL_PRODUCTS_ONLY: ${REAL_PRODUCTS_ONLY:-}
   volumes: ["catalog:/data"]
   depends_on:
     db: { condition: service_healthy }

@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import DateTime, ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.contract import SkinType
+from app.contract import Gender, SkinType
 from app.db import Base
 
 
@@ -18,6 +18,8 @@ class User(Base):
     email: Mapped[str] = mapped_column(unique=True)  # 소문자로 저장한다
     password_hash: Mapped[str]  # Argon2id
     tryon_person: Mapped[str | None]  # 입어 보기에 쓸 모습(tryon.models.Person)
+    # 추천받을 옷(male, female). 이 사람의 성별이 아니다. null이면 가리지 않는다
+    clothes_for: Mapped[Gender | None] = mapped_column(String)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

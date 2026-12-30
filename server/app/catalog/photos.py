@@ -3,6 +3,7 @@
 받은 사진은 레포에 없다. ponytail: 디스크에 둔다. S3가 생기면(#34) 여기서 바꾼다.
 """
 
+import hashlib
 import os
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -42,6 +43,38 @@ def file_of(url: str) -> Path:
             if path.is_relative_to(folder.resolve()):
                 return path
     raise ValueError(f"상품 사진 주소가 아니다: {url}")
+
+
+def local(url: str) -> Path:
+    """상품 사진 주소의 파일. 바깥 주소면 받아 둔 자리다(fitting.py가 받는다)."""
+    if url.startswith("https://"):
+        name = hashlib.sha256(url.encode()).hexdigest()[:32]
+        return PHOTOS / "outside" / f"{name}.jpg"
+    return file_of(url)
+
+
+def save(url: str, data: bytes) -> None:
+    """바깥 사진을 `local` 자리에 둔다. 쓰다 멈춰도 반쪽 파일이 남지 않는다."""
+    path = local(url)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    half = path.with_suffix(".part")
+    half.write_bytes(data)
+    half.replace(path)
+
+
+def load(url: str) -> bytes:
+    """상품 사진을 읽는다. 태깅(#98)과 입어 보기가 함께 쓴다.
+
+    파일이 없으면 OSError, 열리지 않는 사진이면 ValueError다. 바깥 주소도 받아 둔
+    파일만 읽는다. 여기서 받으면 요청 한 번이 남의 서버 속도에 묶인다.
+    """
+    data = local(url).read_bytes()
+    try:
+        with Image.open(BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as image:
+            image.load()
+    except (OSError, SyntaxError, Image.DecompressionBombError) as error:
+        raise ValueError(f"열리지 않는 사진이다: {url}") from error
+    return data
 
 
 def fetch(url: str) -> bytes:

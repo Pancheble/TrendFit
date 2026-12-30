@@ -25,6 +25,32 @@ export function unpriced(items: Priced) {
     : "";
 }
 
+/**
+ * 가격은 알지만 우리가 팔지 않는 실제 상품. 재고를 모르니 품절이라고 하지 않고,
+ * 판매처로 보낸다(docs/product/commerce.md)
+ */
+export const outside = (p: { kind: string; price: number | null }) =>
+  p.kind === "real" && p.price !== null;
+
+/** 쇼핑몰 상품의 가격은 모을 때 본 값이다. 지금 파는 값처럼 보이지 않게 총액에 붙인다 */
+export const SeenPrices = ({
+  items,
+}: {
+  items: Parameters<typeof outside>[0][];
+}) =>
+  items.some(outside) ? (
+    <p className="text-xs text-neutral-600">
+      쇼핑몰 상품은 모을 때 본 가격이에요. 지금 파는 가격과 다를 수 있어요.
+    </p>
+  ) : null;
+
+/** 총액 옆에 붙이는 말. 여기서 살 수 있는 상품만 더한 값이다 */
+export const buyable = (
+  items: { kind: string; price: number | null }[],
+  total: number,
+) =>
+  `${items.some(outside) ? "여기서 살 수 없는 상품" : "품절"} 빼고 ${won(total)}`;
+
 type Item = Outfit["items"][number];
 
 export function useLookCart({
@@ -136,6 +162,8 @@ export function SizeSelect({
   product: Item;
 }) {
   if (product.price === null) return null;
+  if (outside(product))
+    return <span className="text-xs text-neutral-600">판매처에서 구매</span>;
   if (product.stock === 0)
     return (
       <span className="rounded bg-neutral-100 px-1.5 py-1 text-[11px] leading-none font-semibold text-neutral-600">
@@ -178,7 +206,9 @@ export function AddLook({
   children?: ReactNode;
 }) {
   const { items, soldOut, available, add } = cart;
-  const what = soldOut.some((p) => p.price === null) ? "살 수 없는" : "품절";
+  const what = soldOut.some((p) => p.price === null || outside(p))
+    ? "살 수 없는"
+    : "품절";
   return (
     <>
       {cart.asking && soldOut.length > 0 && (
@@ -197,7 +227,7 @@ export function AddLook({
               disabled={disabled || add.isPending}
               onClick={() => cart.submit(true)}
             >
-              {what === "품절" ? "품절" : "살 수 없는 상품"} 빼고{" "}
+              {what === "품절" ? "품절" : "여기서 살 수 없는 상품"} 빼고{" "}
               {won(availableTotal)} 담기
             </button>
           )}
@@ -222,7 +252,7 @@ export function AddLook({
         {items.length === 0
           ? "담을 상품이 없어요"
           : available.length === 0
-            ? `모두 ${what === "품절" ? "품절이에요" : "살 수 없는 상품이에요"}`
+            ? `모두 ${what === "품절" ? "품절이에요" : "여기서 살 수 없는 상품이에요"}`
             : label}
       </button>
       <p role="status" className="min-h-5 text-sm text-[#c81e5b]">

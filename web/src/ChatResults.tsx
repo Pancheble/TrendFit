@@ -2,7 +2,7 @@
 import { Link } from "react-router";
 import type { Chat, ComposedOutfit, Conditions, Product } from "./api/client";
 import { PinItem } from "./Compose";
-import { totalOf, unpriced, won } from "./LookCart";
+import { buyable, outside, totalOf, unpriced, won } from "./LookCart";
 import { Cover } from "./Outfits";
 import { choices } from "./Search";
 import { HeartButton } from "./wish";
@@ -132,7 +132,9 @@ export function ProductRows({
                     </s>
                   )}
                 {price !== null && stock === 0 && (
-                  <p className="text-xs font-semibold text-neutral-600">품절</p>
+                  <p className="text-xs font-semibold text-neutral-600">
+                    {outside(product) ? "판매처에서 구매" : "품절"}
+                  </p>
                 )}
               </div>
               <HeartButton id={id} name={name} className="size-11 flex-none" />
@@ -192,7 +194,7 @@ export function LookRows({
             <p className="text-xs text-neutral-600 tabular-nums">
               {unpriced(look.items).replace(" · ", "")}
               {look.available_total < look.total &&
-                ` 품절 빼고 ${won(look.available_total)}`}
+                ` ${buyable(look.items, look.available_total)}`}
             </p>
           </div>
         </li>

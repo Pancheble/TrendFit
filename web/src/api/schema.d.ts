@@ -30,7 +30,7 @@ export interface paths {
         };
         /**
          * Get Product
-         * @description from과 position은 어디서 몇 번째를 눌렀는지다. 조회 기록에만 쓴다.
+         * @description from�� position�� ��� �� ��°�� ����������. ��ȸ ��Ͽ��� ����.
          */
         get: operations["get_product_api_products__product_id__get"];
         put?: never;
@@ -191,9 +191,9 @@ export interface paths {
         post?: never;
         /**
          * Delete Measurements
-         * @description keep_body면 상품 화면의 치수(cm)만 지운다. 키, 몸무게, 신발은 남긴다.
+         * @description keep_body�� ��ǰ ȭ���� ġ��(cm)�� �����. Ű, ������, �Ź��� �����.
          *
-         *     피부 타입은 치수가 아니라서 어느 쪽이든 남긴다. DELETE /me/skin-type이 지운다.
+         *     �Ǻ� Ÿ���� ġ���� �ƴ϶� ��� ���̵� �����. DELETE /me/skin-type�� �����.
          */
         delete: operations["delete_measurements_api_me_measurements_delete"];
         options?: never;
@@ -215,6 +215,27 @@ export interface paths {
         post?: never;
         /** Delete Skin Type */
         delete: operations["delete_skin_type_api_me_skin_type_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/clothes-for": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Clothes For */
+        get: operations["get_clothes_for_api_me_clothes_for_get"];
+        /**
+         * Put Clothes For
+         * @description ��õ���� ����. ��ϰ� �˻��� �Ÿ��� �ʴ´�.
+         */
+        put: operations["put_clothes_for_api_me_clothes_for_put"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -267,7 +288,7 @@ export interface paths {
         put?: never;
         /**
          * Add To Cart
-         * @description 같은 상품과 사이즈를 다시 담으면 수량을 더한다.
+         * @description ���� ��ǰ�� ����� �ٽ� ������ ������ ���Ѵ�.
          */
         post: operations["add_to_cart_api_me_cart_post"];
         delete?: never;
@@ -322,7 +343,7 @@ export interface paths {
         put?: never;
         /**
          * Start Payment
-         * @description 장바구니에서 고른 상품의 재고를 잡는다. 결제창은 이 뒤에 연다.
+         * @description ��ٱ��Ͽ��� ���� ��ǰ�� ����� ��´�. ����â�� �� �ڿ� ����.
          */
         post: operations["start_payment_api_me_payments_post"];
         delete?: never;
@@ -342,9 +363,9 @@ export interface paths {
         put?: never;
         /**
          * Confirm Payment
-         * @description 결제창에서 돌아온 뒤 승인한다. 같은 요청을 여러 번 보내도 된다.
+         * @description ����â���� ���ƿ� �� �����Ѵ�. ���� ��û�� ���� �� ������ �ȴ�.
          *
-         *     `confirming`이면 결과를 아직 모르는 것이니 잠시 뒤 같은 요청을 다시 보낸다.
+         *     `confirming`�̸� ����� ���� �𸣴� ���̴� ��� �� ���� ��û�� �ٽ� ������.
          */
         post: operations["confirm_payment_api_me_payments__payment_id__confirm_post"];
         delete?: never;
@@ -364,9 +385,9 @@ export interface paths {
         put?: never;
         /**
          * Release Payment
-         * @description 결제창을 닫거나 실패했을 때 잡아 둔 재고를 바로 돌려놓는다.
+         * @description ����â�� �ݰų� �������� �� ��� �� ����� �ٷ� �������´�.
          *
-         *     이미 승인을 요청했거나 끝난 결제, 남의 결제는 건드리지 않는다.
+         *     �̹� ������ ��û�߰ų� ���� ����, ���� ������ �ǵ帮�� �ʴ´�.
          */
         post: operations["release_payment_api_me_payments__payment_id__release_post"];
         delete?: never;
@@ -403,7 +424,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel Order
-         * @description 판매자 한 곳의 주문을 취소한다. `canceling`이면 결과를 확인하는 중이다.
+         * @description �Ǹ��� �� ���� �ֹ��� ����Ѵ�. `canceling`�̸� ����� Ȯ���ϴ� ���̴�.
          */
         post: operations["cancel_order_api_me_orders__order_id__cancel_post"];
         delete?: never;
@@ -421,7 +442,7 @@ export interface paths {
         };
         /**
          * List Owned
-         * @description 산 상품이 곧 가진 상품이다. 따로 저장하지 않아 주문과 어긋날 수 없다.
+         * @description �� ��ǰ�� �� ���� ��ǰ�̴�. ���� �������� �ʾ� �ֹ��� ��߳� �� ����.
          */
         get: operations["list_owned_api_me_owned_get"];
         put?: never;
@@ -441,7 +462,7 @@ export interface paths {
         };
         /**
          * List Outfits
-         * @description 미리 묶은 코디. 회원이 고쳐 저장한 것은 저장한 코디에만 나온다.
+         * @description �̸� ���� �ڵ�. ȸ���� ���� ������ ���� ������ �ڵ𿡸� ���´�.
          */
         get: operations["list_outfits_api_outfits_get"];
         put?: never;
@@ -463,9 +484,9 @@ export interface paths {
         put?: never;
         /**
          * Compose Outfits
-         * @description 고정한 상품은 그대로 두고 나머지 부위를 채운 코디를 좋은 것부터 준다.
+         * @description ������ ��ǰ�� �״�� �ΰ� ������ ������ ä�� �ڵ� ���� �ͺ��� �ش�.
          *
-         *     점수는 고르는 데만 쓰고 돌려주지 않는다.
+         *     ������ ������ ���� ���� �������� �ʴ´�.
          */
         post: operations["compose_outfits_api_outfits_compose_post"];
         delete?: never;
@@ -502,9 +523,9 @@ export interface paths {
         put?: never;
         /**
          * Talk
-         * @description 말로 코디를 고친다. 말한 칸만 바꾸고 고정한 상품은 바꾸지 않는다.
+         * @description ���� �ڵ� ��ģ��. ���� ĭ�� �ٲٰ� ������ ��ǰ�� �ٲ��� �ʴ´�.
          *
-         *     저장하지 않고 행동도 남기지 않는다. 마음에 들면 `/edits`로 저장한다.
+         *     �������� �ʰ� �ൿ�� ������ �ʴ´�. ������ ��� `/edits`�� �����Ѵ�.
          */
         post: operations["talk_api_outfits__outfit_id__talk_post"];
         delete?: never;
@@ -524,7 +545,7 @@ export interface paths {
         put?: never;
         /**
          * Save Edited
-         * @description 고친 코디를 새 코디로 저장한다. 바꾼 칸은 이때 행동으로 남는다.
+         * @description ��ģ �ڵ� �� �ڵ�� �����Ѵ�. �ٲ� ĭ�� �̶� �ൿ���� ���´�.
          */
         post: operations["save_edited_api_outfits__outfit_id__edits_post"];
         delete?: never;
@@ -544,7 +565,7 @@ export interface paths {
         put?: never;
         /**
          * Add Outfit To Cart
-         * @description 상품마다 하나씩 담는다. 하나라도 담을 수 없으면 아무것도 담지 않는다.
+         * @description ��ǰ���� �ϳ��� ��´�. �ϳ��� ���� �� ������ �ƹ��͵� ���� �ʴ´�.
          */
         post: operations["add_outfit_to_cart_api_outfits__outfit_id__cart_post"];
         delete?: never;
@@ -597,11 +618,12 @@ export interface paths {
         };
         /**
          * Get Home
-         * @description 품절된 상품도 랭킹처럼 그대로 보인다. 지워진 상품은 저절로 빠진다.
+         * @description ǰ���� ��ǰ�� ��ŷó�� �״�� ���δ�. ������ ��ǰ�� ������ ������.
          *
-         *     위쪽은 누가 봐도 같다. 유행하는 상품이 먼저고, 산 것과 찜한 것도 빼지 않는다.
-         *     내 기록으로 만든 추천이 없으면 아래쪽도 유행하는 상품을 앞에 놓고 인기순으로 채운다.
-         *     기록은 있는데 추천이 비면 인기순으로만 채운다. 둘 다 산 것과 찜한 것은 뺀다.
+         *     ������ ���� ���� ����. �����ϴ� ��ǰ�� ������, �� �Ͱ� ���� �͵� ���� �ʴ´�.
+         *     �� ������� ���� ��õ�� ������ �Ʒ��ʵ� �����ϴ� ��ǰ�� �տ� ���� �α������ ä���.
+         *     ����� �ִµ� ��õ�� ��� �α�����θ� ä���. �� �� �� �Ͱ� ���� ���� ����.
+         *     ��õ���� ��(����, ����)�� �Ʒ��ʿ��� ����.
          */
         get: operations["get_home_api_home_get"];
         put?: never;
@@ -658,7 +680,7 @@ export interface paths {
         put?: never;
         /**
          * Start Tryon
-         * @description 코디의 옷을 칸마다 넣는다. 스킨케어처럼 칸이 없는 상품은 뺀다.
+         * @description �ڵ��� ���� ĭ���� �ִ´�. ��Ų�ɾ�ó�� ĭ�� ���� ��ǰ�� ����.
          */
         post: operations["start_tryon_api_tryons_post"];
         delete?: never;
@@ -695,7 +717,7 @@ export interface paths {
         put?: never;
         /**
          * Add Tryon To Cart
-         * @description 지금 모습의 상품을 담는다. 고르기 전인 바꾼 뒤는 담지 않는다.
+         * @description ���� ����� ��ǰ�� ��´�. ������ ���� �ٲ� �ڴ� ���� �ʴ´�.
          */
         post: operations["add_tryon_to_cart_api_tryons__tryon_id__cart_post"];
         delete?: never;
@@ -714,7 +736,7 @@ export interface paths {
         get?: never;
         /**
          * Set Locks
-         * @description 고정할 칸 전체를 받는다. 바꿔 보던 칸을 고정하면 바꾼 뒤를 버린다.
+         * @description ������ ĭ ��ü�� �޴´�. �ٲ� ���� ĭ�� �����ϸ� �ٲ� �ڸ� ������.
          */
         put: operations["set_locks_api_tryons__tryon_id__locks_put"];
         post?: never;
@@ -735,9 +757,9 @@ export interface paths {
         put?: never;
         /**
          * Swap
-         * @description 지금 모습에서 칸 하나를 바꾼 이미지를 부탁하고 바로 답한다.
+         * @description ���� ������� ĭ �ϳ��� �ٲ� �̹����� ��Ź�ϰ� �ٷ� ���Ѵ�.
          *
-         *     작업 번호는 candidate.job_id다. 앞서 부탁한 것은 새것으로 바뀐다.
+         *     �۾� ��ȣ�� candidate.job_id��. �ռ� ��Ź�� ���� �������� �ٲ��.
          */
         post: operations["swap_api_tryons__tryon_id__swaps_post"];
         delete?: never;
@@ -757,7 +779,7 @@ export interface paths {
         put?: never;
         /**
          * Wear
-         * @description 렌즈로 넣은 내 옷을 종류에 맞는 칸에 넣어 본다. 그 뒤는 칸 바꾸기와 같다.
+         * @description ����� ���� �� ���� ������ �´� ĭ�� �־� ����. �� �ڴ� ĭ �ٲٱ�� ����.
          */
         post: operations["wear_api_tryons__tryon_id__clothes_post"];
         delete?: never;
@@ -776,7 +798,7 @@ export interface paths {
         get?: never;
         /**
          * Set Person
-         * @description 내 사진이나 가상 얼굴을 고르고 지금 모습을 다시 만든다. 칸은 그대로다.
+         * @description �� �����̳� ���� ���� ������ ���� ����� �ٽ� �����. ĭ�� �״�δ�.
          */
         put: operations["set_person_api_tryons__tryon_id__person_put"];
         post?: never;
@@ -797,9 +819,9 @@ export interface paths {
         put?: never;
         /**
          * Decide
-         * @description 바꾼 결과를 보고 고른다. 행동은 이때 한 번 남는다.
+         * @description �ٲ� ����� ���� ������. �ൿ�� �̶� �� �� ���´�.
          *
-         *     고르지 않고 지나친 것은 좋아서 바꾼 것인지 알 수 없어 남기지 않는다.
+         *     ������ �ʰ� ����ģ ���� ���Ƽ� �ٲ� ������ �� �� ���� ������ �ʴ´�.
          */
         post: operations["decide_api_tryons__tryon_id__swaps__job_id__decision_post"];
         delete?: never;
@@ -887,7 +909,7 @@ export interface paths {
         get: operations["get_photo_api_me_photo_get"];
         /**
          * Put Photo
-         * @description 사진은 한 장이다. 새로 올리면 앞의 사진과 그 결과는 지운다.
+         * @description ������ �� ���̴�. ���� �ø��� ���� ������ �� ����� �����.
          */
         put: operations["put_photo_api_me_photo_put"];
         post?: never;
@@ -909,7 +931,7 @@ export interface paths {
         put?: never;
         /**
          * Read Clothes
-         * @description 사진에서 옷을 알아본다. 사진은 저장하지 않는다.
+         * @description �������� ���� �˾ƺ���. ������ �������� �ʴ´�.
          */
         post: operations["read_clothes_api_me_clothes_read_post"];
         delete?: never;
@@ -927,13 +949,13 @@ export interface paths {
         };
         /**
          * List Clothes
-         * @description 마지막에 넣은 것부터.
+         * @description �������� ���� �ͺ���.
          */
         get: operations["list_clothes_api_me_clothes_get"];
         put?: never;
         /**
          * Add Clothing
-         * @description 사용자가 확인하고 고친 종류와 색으로 등록한다.
+         * @description ����ڰ� Ȯ���ϰ� ��ģ ������ ������ ����Ѵ�.
          */
         post: operations["add_clothing_api_me_clothes_post"];
         delete?: never;
@@ -971,7 +993,7 @@ export interface paths {
         post?: never;
         /**
          * Delete Clothing
-         * @description 옷과 사진, 그 옷을 입혀 만든 결과를 바로 지운다. 이미 없으면 그대로 둔다.
+         * @description �ʰ� ����, �� ���� ���� ���� ����� �ٷ� �����. �̹� ������ �״�� �д�.
          */
         delete: operations["delete_clothing_api_me_clothes__clothing_id__delete"];
         options?: never;
@@ -1005,7 +1027,7 @@ export interface paths {
         };
         /**
          * Get Graph
-         * @description 검색량을 저장하지 않아서 볼 때마다 다시 받아 계산하고 버린다.
+         * @description �˻����� �������� �ʾƼ� �� ������ �ٽ� �޾� ����ϰ� ������.
          */
         get: operations["get_graph_api_trends__keyword__graph_get"];
         put?: never;
@@ -1025,7 +1047,7 @@ export interface paths {
         };
         /**
          * Find Ingredients
-         * @description 조건에 넣을 성분을 이름으로 찾는다. 다른 이름이나 옛 이름으로도 찾는다.
+         * @description ���ǿ� ���� ������ �̸����� ã�´�. �ٸ� �̸��̳� �� �̸����ε� ã�´�.
          */
         get: operations["find_ingredients_api_cosmetics_ingredients_get"];
         put?: never;
@@ -1047,7 +1069,7 @@ export interface paths {
         put?: never;
         /**
          * Recommend Cosmetics
-         * @description 조건을 고치고 추천한다. 모르는 성분 열쇠가 든 조건은 거절한다.
+         * @description ������ ��ġ�� ��õ�Ѵ�. �𸣴� ���� ���谡 �� ������ �����Ѵ�.
          */
         post: operations["recommend_cosmetics_api_cosmetics_recommendations_post"];
         delete?: never;
@@ -1062,7 +1084,7 @@ export interface components {
     schemas: {
         /**
          * AddLook
-         * @description 코디 하나를 한 번에 담기. 담을 상품은 서버가 정한다.
+         * @description �ڵ� �ϳ��� �� ���� ���. ���� ��ǰ�� ������ ���Ѵ�.
          */
         AddLook: {
             /** Sizes */
@@ -1098,7 +1120,7 @@ export interface components {
         };
         /**
          * Attributes
-         * @description 공통 속성. 모르거나 해당 없는 값은 추측하지 않고 null이나 빈 목록으로 둔다.
+         * @description ���� �Ӽ�. �𸣰ų� �ش� ���� ���� �������� �ʰ� null�̳� �� ������� �д�.
          */
         Attributes: {
             category: components["schemas"]["Category"];
@@ -1128,7 +1150,7 @@ export interface components {
         };
         /**
          * Candidate
-         * @description 바꾼 뒤. 골라야 지금 모습이 된다.
+         * @description �ٲ� ��. ���� ���� ����� �ȴ�.
          */
         Candidate: {
             slot: components["schemas"]["Slot"];
@@ -1145,7 +1167,7 @@ export interface components {
         };
         /**
          * Cart
-         * @description 합계에는 고른 줄 중에서 살 수 있는(ok) 줄만 넣는다.
+         * @description �հ迡�� ���� �� �߿��� �� �� �ִ�(ok) �ٸ� �ִ´�.
          */
         Cart: {
             /** Groups */
@@ -1220,7 +1242,7 @@ export interface components {
         };
         /**
          * Changed
-         * @description 원래 코디에서 바뀐 상품.
+         * @description ���� �ڵ𿡼� �ٲ� ��ǰ.
          */
         Changed: {
             before: components["schemas"]["OutfitProduct"];
@@ -1274,7 +1296,7 @@ export interface components {
         };
         /**
          * ChatOption
-         * @description 조건 하나를 푸는 방법. 풀면 상품이 나오는 것만 있다.
+         * @description ���� �ϳ��� Ǫ�� ���. Ǯ�� ��ǰ�� ������ �͸� �ִ�.
          */
         ChatOption: {
             group: components["schemas"]["Group"];
@@ -1302,7 +1324,7 @@ export interface components {
         };
         /**
          * ChatOutfit
-         * @description 부른 코디. 점수는 주지 않는다.
+         * @description �θ� �ڵ�. ������ ���� �ʴ´�.
          */
         ChatOutfit: {
             /** Looks */
@@ -1325,10 +1347,18 @@ export interface components {
         };
         /**
          * Choice
-         * @description 바꾼 결과를 보고 고른 것.
+         * @description �ٲ� ����� ���� ���� ��.
          * @enum {string}
          */
         Choice: "keep" | "only_this_time" | "awkward";
+        /**
+         * ClothesFor
+         * @description ��õ���� ��. ����� ������ ���� ���� �ƴϴ�. null�̸� ������ �ʴ´�.
+         */
+        ClothesFor: {
+            /** Clothes For */
+            clothes_for: ("male" | "female") | null;
+        };
         /** ClothingOut */
         ClothingOut: {
             /**
@@ -1352,7 +1382,7 @@ export interface components {
         };
         /**
          * Color
-         * @description 대표 색. 이름은 필터에, Lab은 색 사이의 거리 계산에 쓴다.
+         * @description ��ǥ ��. �̸��� ���Ϳ�, Lab�� �� ������ �Ÿ� ��꿡 ����.
          */
         Color: {
             name: components["schemas"]["ColorName"];
@@ -1385,7 +1415,7 @@ export interface components {
         };
         /**
          * ComposedOut
-         * @description 지금 만든 코디. 저장해 둔 것이 아니라 이름과 번호가 없다.
+         * @description ���� ���� �ڵ�. ������ �� ���� �ƴ϶� �̸��� ��ȣ�� ����.
          */
         ComposedOut: {
             /** Items */
@@ -1403,6 +1433,7 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["ProductKind"];
+            gender: components["schemas"]["Gender"];
             /** Name */
             name: string;
             /** Price */
@@ -1423,7 +1454,7 @@ export interface components {
         };
         /**
          * Conditions
-         * @description include와 exclude에는 names.py의 묶음이나 성분 열쇠를 넣는다.
+         * @description include�� exclude���� names.py�� �����̳� ���� ���踦 �ִ´�.
          */
         Conditions: {
             /** Category */
@@ -1495,6 +1526,14 @@ export interface components {
             slot: "outer" | "top" | "bottom" | "dress" | "shoes" | "bag";
             color: components["schemas"]["ColorName"] | null;
         };
+        /**
+         * Gender
+         * @description �������� �Ĵ� ��ǰ����. Ȯ������ �������� ������ �ƴ϶� unknown�̴�.
+         *
+         *     �Ӽ�(Attributes)�� �ƴ϶� ��ǰ�� ĭ�̴�. ����� ������ �� �� ������ �ʰ� �Ѵ�.
+         * @enum {string}
+         */
+        Gender: "male" | "female" | "unisex" | "unknown";
         /** GraphPoint */
         GraphPoint: {
             /**
@@ -1507,7 +1546,7 @@ export interface components {
         };
         /**
          * Group
-         * @description 함께 지우고 함께 푸는 조건.
+         * @description �Բ� ����� �Բ� Ǫ�� ����.
          * @enum {string}
          */
         Group: "type" | "color" | "price" | "fit" | "pattern" | "length" | "material" | "mood" | "text";
@@ -1518,7 +1557,7 @@ export interface components {
         };
         /**
          * HairStyle
-         * @description 입어 보기에서만 고르는 헤어. 파는 상품이 아니라서 상품 표에 넣지 않는다.
+         * @description �Ծ� ���⿡���� ������ ���. �Ĵ� ��ǰ�� �ƴ϶� ��ǰ ǥ�� ���� �ʴ´�.
          * @enum {string}
          */
         HairStyle: "long_straight" | "long_wave" | "medium" | "bob";
@@ -1576,7 +1615,7 @@ export interface components {
         JobStatus: "queued" | "running" | "done" | "failed" | "canceled";
         /**
          * Kind
-         * @description 칸 안의 종류. 공통 속성에 없어서 상품 이름으로 가른다.
+         * @description ĭ ���� ����. ���� �Ӽ��� ��� ��ǰ �̸����� ������.
          * @enum {string}
          */
         Kind: "jacket" | "coat" | "puffer" | "fleece" | "tshirt" | "shirt" | "knit" | "hoodie" | "pants" | "jeans" | "slacks" | "shorts" | "skirt" | "mini_skirt" | "long_skirt" | "sneakers" | "loafers" | "boots" | "tint" | "lipstick";
@@ -1644,9 +1683,9 @@ export interface components {
         };
         /**
          * Measurements
-         * @description 옷을 평평하게 놓고 잰 실측(cm). 가슴·허리·엉덩이·허벅지는 단면이다.
+         * @description ���� �����ϰ� ���� �� ����(cm). �������㸮�������̡�������� �ܸ��̴�.
          *
-         *     해당 없는 부위는 null이다.
+         *     �ش� ���� ������ null�̴�.
          */
         Measurements: {
             /** Length */
@@ -1668,7 +1707,7 @@ export interface components {
         };
         /**
          * Memory
-         * @description 둘 다 최근 것부터. 지운 것은 없다.
+         * @description �� �� �ֱ� �ͺ���. ���� ���� ����.
          */
         Memory: {
             /** Remembered */
@@ -1683,7 +1722,7 @@ export interface components {
         Mood: "minimal" | "casual" | "street" | "formal" | "romantic" | "sporty" | "vintage";
         /**
          * MyMeasurements
-         * @description 내 치수(cm). 어깨너비만 너비이고 나머지는 둘레다.
+         * @description �� ġ��(cm). ����ʺ� �ʺ��̰� �������� �ѷ���.
          */
         MyMeasurements: {
             /** Shoulder */
@@ -1708,7 +1747,7 @@ export interface components {
         Op: "include" | "exclude" | "forget" | "category" | "skin_type" | "reset";
         /**
          * Option
-         * @description 조건을 푸는 방법 하나. 고르면 이대로 다시 보낸다.
+         * @description ������ Ǫ�� ��� �ϳ�. ������ �̴�� �ٽ� ������.
          */
         Option: {
             /** Label */
@@ -1722,7 +1761,7 @@ export interface components {
         };
         /**
          * OrderOut
-         * @description 판매자 한 곳의 주문.
+         * @description �Ǹ��� �� ���� �ֹ�.
          */
         OrderOut: {
             /**
@@ -1755,7 +1794,7 @@ export interface components {
         Outcome: "none" | "mixed" | "difference" | "rate";
         /**
          * OutfitConditions
-         * @description 코디를 부르는 조건. 상품을 찾는 조건과 따로 이어진다.
+         * @description �ڵ� �θ��� ����. ��ǰ�� ã�� ���ǰ� ���� �̾�����.
          */
         OutfitConditions: {
             /**
@@ -1790,6 +1829,7 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["ProductKind"];
+            gender: components["schemas"]["Gender"];
             /** Name */
             name: string;
             /** Price */
@@ -1814,7 +1854,7 @@ export interface components {
         };
         /**
          * OwnedItem
-         * @description 산 상품. 취소한 주문의 상품은 들어 있지 않다.
+         * @description �� ��ǰ. ����� �ֹ��� ��ǰ�� ��� ���� �ʴ�.
          */
         OwnedItem: {
             /**
@@ -1863,10 +1903,10 @@ export interface components {
         PaymentStatus: "pending" | "confirming" | "paid" | "failed";
         /**
          * Person
-         * @description 입어 보기에 쓰는 모습. 내 사진이거나 직접 그린 가상 얼굴(faces/)이다.
+         * @description �Ծ� ���⿡ ���� ���. �� ����, ���� ���� ����, ���� �׸� ���� ��(faces/).
          * @enum {string}
          */
-        Person: "photo" | "face_round" | "face_long" | "face_square";
+        Person: "photo" | "face_round" | "face_long" | "face_square" | "woman_minimal" | "woman_casual" | "woman_street" | "woman_formal" | "woman_romantic" | "man_minimal" | "man_casual" | "man_street" | "man_formal" | "man_vintage";
         /** PersonIn */
         PersonIn: {
             person: components["schemas"]["Person"];
@@ -1885,7 +1925,7 @@ export interface components {
         };
         /**
          * Popular
-         * @description 모두에게 같은 구역. 유행하는 상품이 먼저고, 남는 자리는 랭킹의 앞쪽이다.
+         * @description ��ο��� ���� ����. �����ϴ� ��ǰ�� ������, ���� �ڸ��� ��ŷ�� �����̴�.
          */
         Popular: {
             /** Items */
@@ -1903,6 +1943,7 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["ProductKind"];
+            gender: components["schemas"]["Gender"];
             /** Name */
             name: string;
             /** Price */
@@ -1927,6 +1968,7 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["ProductKind"];
+            gender: components["schemas"]["Gender"];
             /** Name */
             name: string;
             /** Price */
@@ -1942,6 +1984,8 @@ export interface components {
             stock: number;
             /** Description */
             description: string;
+            /** Stock Known */
+            stock_known: boolean;
             /**
              * Detail Image Urls
              * @default []
@@ -1955,7 +1999,7 @@ export interface components {
         };
         /**
          * ProductKind
-         * @description 상품의 출처. 세 종류의 수를 섞어 말하지 않는다(GLOSSARY.md).
+         * @description ��ǰ�� ��ó. �� ������ ���� ���� ������ �ʴ´�(GLOSSARY.md).
          * @enum {string}
          */
         ProductKind: "real" | "virtual_seller" | "synthetic";
@@ -1980,6 +2024,7 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["ProductKind"];
+            gender: components["schemas"]["Gender"];
             /** Name */
             name: string;
             /** Price */
@@ -2058,7 +2103,7 @@ export interface components {
         };
         /**
          * ResearchOut
-         * @description 추천 이유에 나온 성분 하나의 연구.
+         * @description ��õ ������ ���� ���� �ϳ��� ����.
          */
         ResearchOut: {
             /** Name */
@@ -2070,9 +2115,9 @@ export interface components {
         };
         /**
          * SearchConditions
-         * @description 찾는 조건. 종류, 색, 가격은 꼭 지키고 나머지는 순서에만 쓴다.
+         * @description ã�� ����. ����, ��, ������ �� ��Ű�� �������� �������� ����.
          *
-         *     한 속성에 값이 여럿이면 그중 하나면 된다.
+         *     �� �Ӽ��� ���� �����̸� ���� �ϳ��� �ȴ�.
          */
         SearchConditions: {
             /**
@@ -2174,15 +2219,15 @@ export interface components {
         };
         /**
          * SkinType
-         * @description 직접 고른 피부 타입. 화장품 순서를 정할 때만 쓰고 상품을 빼지 않는다.
+         * @description ���� ���� �Ǻ� Ÿ��. ȭ��ǰ ������ ���� ���� ���� ��ǰ�� ���� �ʴ´�.
          *
-         *     상품의 속성은 아니고, 회원 정보(shop)와 화장품 추천(cosmetics)이 함께 쓴다.
+         *     ��ǰ�� �Ӽ��� �ƴϰ�, ȸ�� ����(shop)�� ȭ��ǰ ��õ(cosmetics)�� �Բ� ����.
          * @enum {string}
          */
         SkinType: "dry" | "oily" | "combination" | "sensitive";
         /**
          * Slot
-         * @description 입어 보기의 칸.
+         * @description �Ծ� ������ ĭ.
          * @enum {string}
          */
         Slot: "outer" | "top" | "bottom" | "dress" | "shoes" | "bag" | "hair" | "lip";
@@ -2202,7 +2247,7 @@ export interface components {
         Sort: "popular" | "new" | "price_asc" | "discount";
         /**
          * SourceOut
-         * @description 공급처에서 온 상품의 출처 표시. 라이선스가 화면에 보이라고 한 것이다.
+         * @description ����ó���� �� ��ǰ�� ��ó ǥ��. ���̼����� ȭ�鿡 ���̶�� �� ���̴�.
          */
         SourceOut: {
             /** Label */
@@ -2236,7 +2281,7 @@ export interface components {
         };
         /**
          * StudyOut
-         * @description 논문 하나. null은 초록에 적혀 있지 않은 것이다.
+         * @description ���� �ϳ�. null�� �ʷϿ� ���� ���� ���� ���̴�.
          */
         StudyOut: {
             /** Title */
@@ -2269,7 +2314,7 @@ export interface components {
         };
         /**
          * SwapIn
-         * @description 바꿀 칸 하나만 받는다. 나머지 칸은 서버가 가진 것을 쓴다.
+         * @description �ٲ� ĭ �ϳ��� �޴´�. ������ ĭ�� ������ ���� ���� ����.
          */
         SwapIn: {
             /**
@@ -2289,13 +2334,13 @@ export interface components {
         };
         /**
          * Tab
-         * @description 홈의 개인화 구역. 헤어는 추천하지 않는다.
+         * @description Ȩ�� ����ȭ ����. ���� ��õ���� �ʴ´�.
          * @enum {string}
          */
         Tab: "clothes" | "makeup";
         /**
          * Talk
-         * @description 지금 코디와 한 말. 서버는 대화를 기억하지 않아 화면이 늘 함께 보낸다.
+         * @description ���� �ڵ�� �� ��. ������ ��ȭ�� ������� �ʾ� ȭ���� �� �Բ� ������.
          */
         Talk: {
             /** Items */
@@ -2344,7 +2389,7 @@ export interface components {
         };
         /**
          * Taste
-         * @description 취향 하나. 색이 남색, 소재가 울.
+         * @description ���� �ϳ�. ���� ����, ���簡 ��.
          */
         Taste: {
             /**
@@ -2357,7 +2402,7 @@ export interface components {
         };
         /**
          * TermOut
-         * @description 조건에 넣을 수 있는 성분이나 묶음.
+         * @description ���ǿ� ���� �� �ִ� �����̳� ����.
          */
         TermOut: {
             /** Key */
@@ -2369,9 +2414,9 @@ export interface components {
         };
         /**
          * Tool
-         * @description 대화가 부를 수 있는 일. 여기에 없는 이름은 형식에서 걸러진다.
+         * @description ��ȭ�� �θ� �� �ִ� ��. ���⿡ ���� �̸��� ���Ŀ��� �ɷ�����.
          *
-         *     모두 읽기만 한다. 화장품 추천은 여기에 이름을 더하고 router.py의 `chat`에서 부른다.
+         *     ��� �б⸸ �Ѵ�. ȭ��ǰ ��õ�� ���⿡ �̸��� ���ϰ� router.py�� `chat`���� �θ���.
          * @enum {string}
          */
         Tool: "products" | "outfit";
@@ -2492,13 +2537,13 @@ export interface components {
         };
         /**
          * ViewFrom
-         * @description 상품을 누른 화면.
+         * @description ��ǰ�� ���� ȭ��.
          * @enum {string}
          */
         ViewFrom: "home_popular" | "home" | "search" | "chat" | "list" | "ranking" | "trend" | "outfit" | "tryon" | "cosmetics" | "wishlist";
         /**
          * Want
-         * @description 칸 하나를 무엇으로 바꿀지. 정하지 않은 것은 무엇이든 된다.
+         * @description ĭ �ϳ��� �������� �ٲ���. ������ ���� ���� �����̵� �ȴ�.
          */
         Want: {
             part: components["schemas"]["Category"];
@@ -2509,7 +2554,7 @@ export interface components {
         };
         /**
          * Wear
-         * @description 내 옷 하나를 종류에 맞는 칸에 넣는다.
+         * @description �� �� �ϳ��� ������ �´� ĭ�� �ִ´�.
          */
         Wear: {
             /**
@@ -2543,6 +2588,7 @@ export interface operations {
                 in_stock?: boolean;
                 sale?: boolean;
                 ranked?: boolean;
+                clothes_for?: ("male" | "female") | null;
                 sort?: components["schemas"]["Sort"];
                 offset?: number;
             };
@@ -2597,7 +2643,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProductDetail"];
                 };
             };
-            /** @description 없는 상품 */
+            /** @description ���� ��ǰ */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2709,7 +2755,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 검색 엔진이 준비되지 않음 */
+            /** @description �˻� ������ �غ���� ���� */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2751,7 +2797,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description 검색 엔진이 준비되지 않음 */
+            /** @description �˻� ������ �غ���� ���� */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3169,6 +3215,90 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_clothes_for_api_me_clothes_for_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClothesFor"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_clothes_for_api_me_clothes_for_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClothesFor"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClothesFor"];
+                };
             };
             /** @description Unauthorized */
             401: {

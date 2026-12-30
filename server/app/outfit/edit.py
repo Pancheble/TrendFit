@@ -16,8 +16,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
-from app.catalog.models import Product
-from app.contract import Category, ProductKind
+from app.catalog.models import Product, visible
+from app.contract import Category
 from app.outfit.compose import PART_NAMES, CannotCompose, offered, recommend
 from app.outfit.listen import KINDS, Heard, Rest, Want, color_name
 from app.outfit.models import Outfit, OutfitItem, OutfitSave
@@ -186,7 +186,7 @@ def edit(
     on_sale = session.scalars(
         select(Product).where(
             Product.attributes["category"].astext.in_([part.value for part in wants]),
-            Product.kind != ProductKind.SYNTHETIC,
+            visible(),
             offered(),
             Product.id.not_in([p.id for p in now]),  # 지금 것으로 바꾸는 일은 없다
         )
@@ -224,6 +224,7 @@ def edit(
             parts=wants.keys(),
             seen=seen,
             only=only,
+            told=True,
         )
     except CannotCompose as error:
         if budget is None or (error.minimum is None and error.part is None):
@@ -257,7 +258,7 @@ def products_of(session: Session, base: Outfit, ids: Sequence[UUID]) -> list[Pro
         p.id: p
         for p in session.scalars(
             select(Product)
-            .where(Product.id.in_(ids), Product.kind != ProductKind.SYNTHETIC)
+            .where(Product.id.in_(ids), visible())
             .options(selectinload(Product.sizes))
         )
     }

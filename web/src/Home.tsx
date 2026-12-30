@@ -89,16 +89,37 @@ export function Home() {
           </ul>
         </section>
       )}
-      {home.data && <ForMe tabs={home.data.tabs} signedIn={!!me.data} />}
+      {home.data && (
+        <ForMe
+          tabs={home.data.tabs}
+          signedIn={!!me.data}
+          counted={!!popular?.items.length}
+        />
+      )}
     </main>
   );
 }
 
-function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
+function ForMe({
+  tabs,
+  signedIn,
+  counted,
+}: {
+  tabs: Tab[];
+  signedIn: boolean;
+  counted: boolean; // 인기를 셀 기록이 있는지
+}) {
   const [picked, setPicked] = useState<Tab["tab"]>("clothes");
-  const { items, personal, computed_at } = tabs.find((t) => t.tab === picked)!;
+  // 상품이 없는 종류의 탭은 서버가 뺄 수 있다
+  const tab = tabs.find((t) => t.tab === picked) ?? tabs[0];
+  if (!tab) return <p>아직 추천할 상품이 없어요.</p>;
+  const { items, personal, computed_at } = tab;
   const trendy = items.some((item) => item.trend);
-  const order = trendy ? "유행하는 상품부터 인기순으로" : "인기순으로";
+  const order = trendy
+    ? "유행하는 상품부터 인기순으로"
+    : counted
+      ? "인기순으로"
+      : "새로 들어온 순서로";
 
   return (
     <section className="flex flex-col gap-4">
@@ -114,7 +135,7 @@ function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
             </>
           ) : signedIn ? (
             `지금은 ${order} 보여 드려요. 찜하거나 사면 조금 뒤에 달라져요.`
-          ) : trendy ? (
+          ) : trendy || !counted ? (
             `지금은 ${order} 보여 드려요. 로그인하고 찜하거나 사면 달라져요.`
           ) : (
             "지금은 인기순이에요. 로그인하고 찜하거나 사면 달라져요."
@@ -125,13 +146,13 @@ function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
         )}
       </div>
       <Chips label="추천 종류">
-        {tabs.map(({ tab }) => (
+        {tabs.map(({ tab: name }) => (
           <Chip
-            key={tab}
-            pressed={tab === picked}
-            onClick={() => setPicked(tab)}
+            key={name}
+            pressed={name === tab.tab}
+            onClick={() => setPicked(name)}
           >
-            {homeTabLabels[tab]}
+            {homeTabLabels[name]}
           </Chip>
         ))}
       </Chips>

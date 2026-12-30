@@ -16,6 +16,7 @@ type Item = Outfit["items"][number];
 const item = (id: string, category: Item["attributes"]["category"]): Item => ({
   id,
   kind: "virtual_seller",
+  gender: "unknown",
   name: `${id} 상품`,
   price: 10000,
   list_price: null,

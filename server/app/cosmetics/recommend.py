@@ -15,8 +15,8 @@ from sqlalchemy import ColumnElement, and_, func, select, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, selectinload
 
-from app.catalog.models import Product
-from app.contract import Category, ProductKind
+from app.catalog.models import Product, visible
+from app.contract import Category
 from app.cosmetics.conditions import COSMETICS, Conditions
 from app.cosmetics.models import IngredientList, ProductIngredient
 from app.cosmetics.names import TERMS
@@ -59,7 +59,7 @@ def has(names: Sequence[str], *, surely: bool) -> ColumnElement[bool]:
 def recommend(session: Session, conditions: Conditions, offset: int = 0) -> Result:
     category = type_coerce(Product.attributes, JSONB)["category"].astext
     scope = [
-        Product.kind != ProductKind.SYNTHETIC,
+        visible(),
         category.in_(COSMETICS)
         if conditions.category is None
         else category == conditions.category,

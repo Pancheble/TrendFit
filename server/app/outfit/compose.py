@@ -1,6 +1,7 @@
 """코디 조합(docs/tech/outfit.md). 고정한 상품은 두고 나머지 부위를 채운다.
 
-1. 부위마다 재고, 가격, 예산으로 거르고, 취향 점수로 CANDIDATES개를 남긴다.
+1. 부위마다 품절, 가격, 성별과 출처(app.catalog.audience), 예산으로 거르고, 취향 점수로
+   CANDIDATES개를 남긴다.
 2. 고정한 상품에서 시작해 부위를 하나씩 붙이고, 단계마다 점수가 높은 BEAM벌만 남긴다.
    남은 부위에 쓸 돈까지 보고 자른다. 앞에서 비싼 것을 담으면 뒤가 나빠지기 때문이다.
 3. 앞 코디에 쓴 상품을 빼고 되풀이해 RESULTS벌까지 만든다. 고정한 것만 겹친다.
@@ -36,8 +37,9 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.catalog.audience import ONE_SIDE, Cell, allowed, dressed_for, opposite
 from app.catalog.marketplace import LABELS
-from app.catalog.models import Product, ProductSize
+from app.catalog.models import Product, not_sold_out, visible
 from app.contract import Attributes, Category, Color, ProductKind
 from app.reco import preference, ranking
 from app.reco.models import Ranking, RankingRun, SlotPreference
@@ -111,6 +113,8 @@ class Item(NamedTuple):
     # 가격 정보가 있는지. 없으면 price는 0이고 값이 아니다. 예산이 있으면 후보에서 빼고
     # (recommend), 고정한 상품에 없으면 예산을 받지 않는다(narrow)
     priced: bool = True
+    # 누구에게 추천할지 정할 때 보는 것. DB에서 읽은 상품에만 있다
+    cell: Cell | None = None
 
 
 Weights = tuple[float, float]
@@ -374,6 +378,60 @@ def compose(
     return sorted(looks, key=by_score)
 
 
+def wearable(
+    guides: Iterable[Guide], options: Mapping[Category, Sequence[Item]]
+) -> list[Guide]:
+    """유행하는 옷을 넣을 수 있는 사진만 남긴다. options는 비운 부위를 빼기 전의 것이다.
+
+    성별과 출처로 거르면 그 옷이 모두 빠질 수 있다. 부위가 통째로 비면 `follow`는 그 옷을
+    고정한 것으로 보고 사진을 따르므로, 여기서 먼저 뺀다.
+    """
+    have = {part: {item.id for item in items} for part, items in options.items()}
+    return [
+        guide
+        for guide in guides
+        if guide.part not in have or have[guide.part] & guide.close.keys()
+    ]
+
+
+def one_sided(
+    pinned: Sequence[Item],
+    options: Mapping[Category, Sequence[Item]],
+    budget: int | None = None,
+    seen: Collection[UUID] = (),
+    guides: Sequence[Guide] = (),
+    fill: bool = True,
+) -> list[Look]:
+    """누구 옷인지 모를 때. 한 벌 안에서는 남성용과 여성용을 섞지 않는다.
+
+    양쪽으로 만들어 좋은 것부터 고른다. fill이 아니면 한쪽에 없는 부위는 비워 둔다.
+    """
+    looks: list[Look] = []
+    failed: list[CannotCompose] = []
+    for side in sorted(ONE_SIDE):
+        mine = {
+            part: [i for i in items if not i.cell or not opposite(i.cell.gender, side)]
+            for part, items in options.items()
+        }
+        photos = wearable(guides, mine)
+        if not fill:
+            mine = {part: items for part, items in mine.items() if items}
+        try:
+            looks += compose(pinned, mine, budget, seen, photos)
+        except CannotCompose as error:
+            failed.append(error)
+    if not looks:
+        raise min(failed, key=lambda error: error.minimum or inf)
+    chosen: list[Look] = []
+    used: set[UUID] = set()
+    for look in sorted(looks, key=by_score):
+        new = {item.id for item in look.items[len(pinned) :]}
+        if not new & used and len(chosen) < RESULTS:
+            chosen.append(look)
+            used |= new
+    return chosen
+
+
 # ---------- DB ----------
 _popularity: dict[str, tuple[datetime | None, Shares]] = {}
 
@@ -434,12 +492,12 @@ def taste_reader(
 
 
 def offered() -> ColumnElement[bool]:
-    """코디에 새로 넣을 수 있는 상품. 여기서 살 수 있거나, 원본 쇼핑몰에서 파는 것이다.
+    """코디에 새로 넣을 수 있는 상품. 가격을 알고 품절이 아니거나, 원본 쇼핑몰에서 판다.
 
     쇼핑몰에서 온 상품은 재고를 모르고 가격도 없을 수 있다. 사는 곳이 원본 페이지라 넣는다.
     """
     return or_(
-        and_(Product.price.is_not(None), Product.sizes.any(ProductSize.stock > 0)),
+        and_(Product.price.is_not(None), not_sold_out()),
         Product.source.in_(tuple(LABELS)),
     )
 
@@ -458,16 +516,18 @@ def load_items(
             Ranking.score,
             offered(),
             keyword_column(trends),
+            Product.gender,
+            Product.kind,
         )
         .outerjoin(Ranking, Ranking.product_id == Product.id)
         .where(
-            Product.kind != ProductKind.SYNTHETIC,
+            visible(),
             category.in_([part.value for part in parts]),
         )
     ).all()
     popular = ranking.popularity(
         (product_id, attributes.category, points)
-        for product_id, _, attributes, points, _, _ in rows
+        for product_id, _, attributes, points, *_ in rows
         if points is not None
     )
     taste = taste_reader(session, user_id)
@@ -484,10 +544,11 @@ def load_items(
                 tone_of(attributes.color),
                 taste(attributes, popular.get(product_id, 0.0)) + bonus(keyword),
                 priced=price is not None,
+                cell=Cell(attributes.category, gender, kind, price is not None),
             ),
             bool(usable),
         )
-        for product_id, price, attributes, _, usable, keyword in rows
+        for product_id, price, attributes, _, usable, keyword, gender, kind in rows
     ]
 
 
@@ -499,6 +560,7 @@ def recommend(
     parts: Collection[Category] | None = None,
     seen: Collection[UUID] = (),
     only: Collection[UUID] | None = None,
+    told: bool = False,
 ) -> list[list[Product]]:
     """고정한 상품에 어울리는 코디를 좋은 것부터 돌려준다. 홈과 대화(#66)도 이것을 부른다.
 
@@ -508,6 +570,7 @@ def recommend(
     (docs/tech/data-sources.md의 "가격 없는 상품"). 예산이 있으면 후보에서도 뺀다.
     seen은 이미 본 상품이다. 되도록 빼지만, 빼면 한 벌이 안 될 때는 다시 넣는다.
     only를 주면 그 상품만 후보로 쓴다. "치마로"처럼 말한 조건에 맞는 것이다(edit.py).
+    told면 only가 사람이 말한 조건이다. 성별과 출처까지 맞는 것이 없으면 말한 대로 준다.
     맞출 수 없으면 CannotCompose를 낸다.
     """
     items = load_items(session, user_id, PARTS)
@@ -526,16 +589,33 @@ def recommend(
     ):
         raise CannotCompose("함께 입을 수 없는 상품이에요. 하나만 고정해 주세요")
 
+    found = [
+        item
+        for item, usable in items
+        if usable and item.part in wanted and (only is None or item.id in only)
+    ]
+    # 예산에 맞출 수 없는 것부터 뺀다. 성별과 출처는 남은 것 안에서 따진다
+    unpriced = budget is not None and any(not item.priced for item in found)
+    if unpriced:
+        found = [item for item in found if item.priced]
+    worn = [item.cell for item in fixed if item.cell]
+    cells = {item.cell for item in found if item.cell}
+    right = allowed(
+        cells,
+        dressed_for(session, user_id, [cell.gender for cell in worn]),
+        samples=bool(worn)
+        and all(cell.kind is ProductKind.VIRTUAL_SELLER for cell in worn),
+    )
+    if told:
+        filled = {cell.category for cell in right}
+        right |= {cell for cell in cells if cell.category not in filled}
     options: dict[Category, list[Item]] = {part: [] for part in wanted}
-    unpriced = False
-    for item, usable in items:
-        if usable and item.part in wanted and (only is None or item.id in only):
-            if budget is None or item.priced:
-                options[item.part].append(item)
-            else:
-                unpriced = True
+    for item in found:
+        if item.cell in right:
+            options[item.part].append(item)
+    guides = wearable(examples(session, pinned), options)
     if parts is None:
-        options = {part: found for part, found in options.items() if found}
+        options = {part: items for part, items in options.items() if items}
     if not fixed and not options and unpriced:
         raise CannotCompose(
             "가격 정보가 있는 상품이 없어서 예산에 맞출 수 없어요."
@@ -544,7 +624,13 @@ def recommend(
     if not fixed and not options:
         raise CannotCompose("지금 살 수 있는 상품이 없어요")
 
-    looks = compose(fixed, options, budget, seen, examples(session, pinned))
+    sides = {
+        item.cell.gender for items in options.values() for item in items if item.cell
+    }
+    if ONE_SIDE <= sides and not ONE_SIDE & {cell.gender for cell in worn}:
+        looks = one_sided(fixed, options, budget, seen, guides, parts is not None)
+    else:
+        looks = compose(fixed, options, budget, seen, guides)
     products = {
         product.id: product
         for product in session.scalars(

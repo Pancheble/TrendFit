@@ -14,12 +14,13 @@ from html import unescape
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from app.catalog.models import AboItem, ItemData, ObfItem
+from app.catalog.models import AboItem, ItemData, ObfItem, RiseItem
 from app.catalog.photos import OBF_BUCKET
 from app.contract import Category, ColorName, Material
 
 # 공급처 이름. DB와 폴더 이름에도 쓴다
 ABO, OBF = "amazon_berkeley_objects", "open_beauty_facts"
+RISE = "rise_second_hand_fashion"
 
 MAX_LINE = 20 * 1024 * 1024  # 상품 하나가 이보다 길면 압축 폭탄이나 깨진 파일이다
 
@@ -37,7 +38,7 @@ class Source(NamedTuple):
     license_url: str
     home_url: str
     changes: str  # 우리가 고친 것. 두 라이선스 모두 밝히라고 한다
-    table: type[AboItem] | type[ObfItem]
+    table: type[AboItem] | type[ObfItem] | type[RiseItem]
     read: Callable[[Path], Iterator[Found]]
 
 
@@ -385,6 +386,46 @@ def obf_item(row: dict[str, Any]) -> Found:
     )
 
 
+# --- Clothing Dataset for Second-Hand Fashion (RISE, Wargön Innovation, Myrorna)
+
+RISE_URL = "https://zenodo.org/records/13788681"
+
+
+def read_rise(folder: Path) -> Iterator[Found]:
+    """고르고 정리한 목록(items.jsonl.gz)을 읽는다. 사진은 이미 photos/에 있다.
+
+    원본은 26.8GB zip 하나라 여기서 받지 않는다. 가격은 스웨덴 중고 가격대라
+    넣지 않는다.
+    """
+    for row in lines(folder / "items.jsonl.gz"):
+        number = str(row["source_id"])
+        if not re.fullmatch(r"\d{4}(_\d\d){5}", number):
+            raise ValueError(f"상품 번호가 이상하다: {number[:50]}")
+        files = [str(name) for name in row["photos"]]
+        if not files or any(
+            not re.fullmatch(rf"{number}-[a-z]+\.jpg", f) for f in files
+        ):
+            raise ValueError(f"사진 이름이 이상하다: {number}")
+        name = tidy(row["name"])
+        if not name:
+            yield Found(number, RISE_URL, None, "이름 없음")
+            continue
+        data = ItemData(
+            name=name,
+            brand=tidy(row.get("brand"), 80) or None,
+            description=tidy(row.get("description"), 600),
+            category=row["category"],
+            color=row.get("color"),
+            materials=row.get("materials") or (),
+            fit=row.get("fit"),
+            pattern=row.get("pattern"),
+            photo=f"{RISE}/{files[0]}",
+            photo_url=RISE_URL,  # 파일이 없으면 받는 대신 실패로 남는다
+            detail_photos=tuple(f"{RISE}/{f}" for f in files[1:]),
+        )
+        yield Found(number, RISE_URL, data, None)
+
+
 SOURCES = {
     ABO: Source(
         "Amazon.com (Amazon Berkeley Objects)",
@@ -405,5 +446,15 @@ SOURCES = {
         "사진을 다시 압축했어요. 사진은 CC BY-SA예요.",
         ObfItem,
         read_obf,
+    ),
+    RISE: Source(
+        "Clothing Dataset for Second-Hand Fashion (RISE, Wargön Innovation, Myrorna)",
+        "CC BY 4.0",
+        "https://creativecommons.org/licenses/by/4.0/",
+        RISE_URL,
+        "중고 옷이에요. 사진을 바로 세우고 배경을 지우고 다시 압축했어요. "
+        "상품명은 원본의 종류와 브랜드로 만들었어요.",
+        RiseItem,
+        read_rise,
     ),
 }

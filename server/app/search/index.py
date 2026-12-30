@@ -18,8 +18,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.catalog.models import Product, ProductEmbedding
-from app.contract import ProductKind
+from app.catalog.models import Product, ProductEmbedding, visible
 from app.db import get_engine
 from app.outfit.listen import KINDS
 from app.search import reader
@@ -141,7 +140,7 @@ def documents(session: Session) -> dict[str, dict[str, Any]]:
             Product.price,
             Product.attributes,
         )
-        .where(Product.kind != ProductKind.SYNTHETIC)
+        .where(visible())
         .order_by(Product.id)
     )
     for product_id, name, brand, description, price, attributes in rows:

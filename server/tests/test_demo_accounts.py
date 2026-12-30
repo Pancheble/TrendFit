@@ -12,7 +12,7 @@ from test_orders import FakeToss
 
 from app.catalog.models import Product, ProductSize
 from app.catalog.virtual import lab
-from app.contract import Attributes, Category, ColorName, ProductKind
+from app.contract import Attributes, Category, ColorName, Gender, ProductKind
 from app.demo_accounts import EMAILS, create, reset
 from app.main import app
 from app.order import toss
@@ -200,3 +200,48 @@ def test_실제_상품만_있으면_가상_상품을_되살리지_않고_그것�
     for email in EMAILS.values():
         [saved] = signed_in(email).get("/api/me/outfits").json()
         assert saved["name"] == "첫 코디"
+
+
+def test_실제_상품만_보이는_시연이면_가상_상품이_있어도_실제_상품으로_만든다(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("REAL_PRODUCTS_ONLY", "1")
+    seed(session)
+    # 여성용 검은 옷이 더 많아도, 남성용 코디에서 시작했으니 남성용에서 고른다
+    made = {
+        part: [
+            Product(
+                name=f"{part} {gender.value} {i}",
+                kind=ProductKind.REAL,
+                source="musinsa",
+                gender=gender,
+                attributes=Attributes(category=Category(part), color=lab(color)),
+            )
+            for gender, color, count in (
+                (Gender.MALE, ColorName.WHITE, 6),
+                (Gender.FEMALE, ColorName.BLACK, 9),
+            )
+            for i in range(count)
+        ]
+        for part in ("outer", "top", "bottom")
+    }
+    session.add_all(product for items in made.values() for product in items)
+    session.flush()
+    items = [
+        OutfitItem(position=i, product_id=found[0].id)
+        for i, found in enumerate(made.values())
+    ]
+    session.add(Outfit(id=uuid4(), name="실제 코디", position=99, items=items))
+    session.commit()
+
+    create(session, {"A": PASSWORD, "B": PASSWORD})
+
+    touched = session.execute(
+        select(Product.kind, Product.gender)
+        .join(Action, Action.product_id == Product.id)
+        .distinct()
+    ).all()
+    assert touched == [(ProductKind.REAL, Gender.MALE)]
+    for email in EMAILS.values():
+        [saved] = signed_in(email).get("/api/me/outfits").json()
+        assert saved["name"] == "실제 코디"

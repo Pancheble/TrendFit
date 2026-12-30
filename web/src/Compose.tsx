@@ -9,7 +9,14 @@ import {
   type Product,
 } from "./api/client";
 import { categoryLabels } from "./labels";
-import { totalOf, unpriced, won } from "./LookCart";
+import {
+  SeenPrices,
+  buyable,
+  outside,
+  totalOf,
+  unpriced,
+  won,
+} from "./LookCart";
 import { Cover } from "./Outfits";
 import { HeartButton } from "./wish";
 
@@ -226,8 +233,9 @@ function Made({
           총액 <strong>{totalOf(look.items, look.total)}</strong>
           {unpriced(look.items)}
           {look.available_total < look.total &&
-            ` · 품절 빼고 ${won(look.available_total)}`}
+            ` · ${buyable(look.items, look.available_total)}`}
         </p>
+        <SeenPrices items={look.items} />
         <ul className="flex flex-col gap-4">
           {look.items.map((product) => {
             const on = kept.includes(product.id);
@@ -299,7 +307,9 @@ export function PinItem({
         <p className="font-bold tabular-nums">
           {won(product.price)}
           {product.stock === 0 && product.price !== null && (
-            <span className="ml-2 text-xs text-neutral-600">품절</span>
+            <span className="ml-2 text-xs text-neutral-600">
+              {outside(product) ? "판매처에서 구매" : "품절"}
+            </span>
           )}
         </p>
         {children}

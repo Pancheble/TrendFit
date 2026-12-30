@@ -667,6 +667,22 @@ def test_품절된_상품은_추천하지_않고_지워진_상품은_빠진다(
     assert [r["after"] for r in reasons(clothes, "남색 바지 2")] == ["품절 바지"]
 
 
+def test_재고를_모르는_상품은_추천하고_품절로_보지_않는다(session: Session) -> None:
+    unknown, gone = uuid4(), uuid4()
+    for number, sizes in (
+        (unknown, []),
+        (gone, [ProductSize(size="F", position=0, stock=0)]),
+    ):
+        session.add(
+            product(id=number, kind=ProductKind.REAL, price=10_000, sizes=sizes)
+        )
+    session.commit()
+
+    found = {item.id for item in home.catalog(session)}
+
+    assert unknown in found and gone not in found
+
+
 def test_가격이_없는_상품도_추천하고_점수가_같으면_살_수_있는_것부터_나온다(
     client: TestClient, session: Session, a: tuple[TestClient, UUID]
 ) -> None:

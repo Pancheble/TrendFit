@@ -20,7 +20,9 @@ from pydantic import ValidationError
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
-from app.catalog.models import Product
+from app.catalog.audience import ONE_SIDE
+from app.catalog.models import Product, real_only, visible
+from app.contract import Gender
 from app.db import get_engine
 from app.order.models import Order, OrderLine, OrderStatus, Payment, PaymentStatus
 from app.order.payment import give_back
@@ -122,7 +124,8 @@ class Story(NamedTuple):
 
 def story(session: Session) -> Story:
     outfit_id = uuid5(NAMESPACE_URL, f"trendfit:virtual:outfit:{LOOK}")
-    if session.get(Outfit, outfit_id) is None:
+    # 실제 상품만 보이는 시연이면 가상 상품이 DB에 있어도 쓰지 않는다
+    if real_only() or session.get(Outfit, outfit_id) is None:
         return real_story(session)
     ids = dict(session.execute(select(Product.name, Product.id)).all())
     return Story(
@@ -145,16 +148,20 @@ def real_story(session: Session) -> Story:
     """가상 상품을 내린 DB. 첫 번째 미리 묶은 코디에서 시작한다.
 
     실제 상품에는 립이 없어 B는 립 대신 상의를 바꾼다. 취향이 드러나게 같은 색끼리 고른다.
+    코디의 옷이 남성용이거나 여성용이면 바꿔 볼 옷도 반대쪽에서 고르지 않는다.
     """
     by_slot: dict[str, list[Product]] = {}
-    for product in session.scalars(select(Product).order_by(Product.id)):
+    for product in session.scalars(
+        select(Product).where(visible()).order_by(Product.id)
+    ):
         by_slot.setdefault(product.attributes.category.value, []).append(product)
 
-    def picks(slot: Slot, count: int, worn: UUID) -> list[UUID]:
+    def picks(slot: Slot, count: int, worn: UUID, skip: set[Gender]) -> list[UUID]:
         colors: dict[str, list[UUID]] = {}
         for product in by_slot.get(slot.value, []):
-            if product.attributes.color and product.id != worn:
-                colors.setdefault(product.attributes.color.name, []).append(product.id)
+            color = product.attributes.color
+            if color and product.id != worn and product.gender not in skip:
+                colors.setdefault(color.name, []).append(product.id)
         most = max(colors.values(), key=len, default=[])
         if len(most) < count:
             raise SystemExit(f"시연에 쓸 상품이 모자라요: {slot.value}")
@@ -168,10 +175,13 @@ def real_story(session: Session) -> Story:
         worn = {
             Slot(item.product.attributes.category.value): item.product_id
             for item in outfit.items
+            if item.product.visible
         }
         if {Slot.OUTER, Slot.TOP, Slot.BOTTOM} <= worn.keys():
-            bottoms = picks(Slot.BOTTOM, 3, worn[Slot.BOTTOM])
-            tops = picks(Slot.TOP, 4, worn[Slot.TOP])
+            sides = ONE_SIDE & {item.product.gender for item in outfit.items}
+            skip = set(ONE_SIDE - sides) if sides else set()
+            bottoms = picks(Slot.BOTTOM, 3, worn[Slot.BOTTOM], skip)
+            tops = picks(Slot.TOP, 4, worn[Slot.TOP], skip)
             return Story(
                 outfit.id,
                 worn,

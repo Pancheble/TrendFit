@@ -176,6 +176,7 @@ const product = (
 ): NonNullable<Tryon["slots"][number]["product"]> => ({
   id,
   kind: "virtual_seller",
+  gender: "unknown",
   name: id,
   price: 10000,
   list_price: null,

@@ -17,6 +17,7 @@ const item = (
 ): Outfit["items"][number] => ({
   id,
   kind: "virtual_seller",
+  gender: "unknown",
   name,
   price: 10000,
   list_price: null,

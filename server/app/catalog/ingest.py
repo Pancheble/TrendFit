@@ -264,6 +264,8 @@ def to_product(
         category=data.category,
         color=lab(color) if color else None,
         materials=most(d.materials for d in datas) or (),
+        fit=most(d.fit for d in datas),
+        pattern=most(d.pattern for d in datas),
     )
     if product:
         kept = {name: getattr(product.attributes, name) for name in keep}
@@ -274,6 +276,7 @@ def to_product(
         "brand": data.brand,
         "description": data.description,
         "image_url": photos.PHOTOS_URL + (data.photo or "") if best.signature else None,
+        "detail_image_urls": [photos.PHOTOS_URL + name for name in data.detail_photos],
         "attributes": attributes,
         "source": source,
         "license": SOURCES[source].license,

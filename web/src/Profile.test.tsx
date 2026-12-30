@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { MemoryRouter } from "react-router";
-import type { Memory, Remembered, SkinType } from "./api/client";
+import type { ClothesFor, Memory, Remembered, SkinType } from "./api/client";
 import { Profile } from "./Profile";
 
 afterEach(() => {
@@ -47,6 +47,7 @@ function open({
     gone: new Set<string>(),
     broken: false,
     skin: null as SkinType | null,
+    side: null as ClothesFor | null,
     agreed,
   };
   const empty = {
@@ -75,6 +76,10 @@ function open({
       return method === "DELETE"
         ? new Response(null, { status: 204 })
         : Response.json({ skin_type: server.skin });
+    }
+    if (path === "/api/me/clothes-for") {
+      if (method === "PUT") server.side = (await request.json()).clothes_for;
+      return Response.json({ clothes_for: server.side });
     }
     if (path === "/api/me/consents") {
       server.agreed = true;
@@ -242,6 +247,7 @@ test("가진 상품을 빼고 되돌린다", async () => {
   const product = {
     id: "p",
     kind: "virtual_seller",
+    gender: "unknown",
     name: "울 코트",
     price: 1,
     list_price: null,
@@ -312,4 +318,20 @@ test("로그인하지 않으면 로그인하라고 알린다", async () => {
 
   expect(await screen.findByText(/로그인하면 볼 수 있어요/)).toBeTruthy();
   expect(screen.queryByText("내 정보")).toBeNull();
+});
+
+test("추천받을 옷을 고르면 바로 저장되고, 가리지 않기로 되돌린다", async () => {
+  const server = open();
+  const row = (await screen.findByText("가리지 않아요")).closest("details")!;
+  expect(row.textContent).toContain("검색과 상품 목록은 그대로 모두 보여요");
+  fireEvent.click(screen.getByRole("button", { name: "남성", hidden: true }));
+  await waitFor(() => expect(server.side).toBe("male"));
+  expect(server.calls).toEqual(["PUT /api/me/clothes-for"]);
+  await waitFor(() =>
+    expect(row.querySelector("summary")!.textContent).toContain("남성"),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "가리지 않기", hidden: true }),
+  );
+  await waitFor(() => expect(server.side).toBeNull());
 });

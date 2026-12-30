@@ -5,8 +5,10 @@ import { api, type Outfit } from "./api/client";
 import { categoryLabels } from "./labels";
 import {
   AddLook,
+  buyable,
   SizeSelect,
   totalOf,
+  SeenPrices,
   unpriced,
   useLookCart,
   won,
@@ -247,8 +249,9 @@ function Look({ outfit }: { outfit: Outfit }) {
               총액 <strong>{totalOf(outfit.items, outfit.total)}</strong>
               {unpriced(outfit.items)}
               {soldOut.some((p) => p.stock === 0 && p.price !== null) &&
-                ` · 품절 빼고 ${won(outfit.available_total)}`}
+                ` · ${buyable(outfit.items, outfit.available_total)}`}
             </p>
+            <SeenPrices items={outfit.items} />
           </div>
           <SaveButton outfit={outfit} />
         </div>

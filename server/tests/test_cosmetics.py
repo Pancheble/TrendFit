@@ -724,6 +724,12 @@ def test_조건을_이어_말하면_바뀐_것만_고친다(client: TestClient, 
         ("향료 포함 여부 알려 줘", [], ["fragrances", "여부"]),
         ("향료 들어 있어?", [], ["fragrances"]),
         ("향료 든 크림 말고", [], ["fragrances", "크림 말고"]),
+        # 성분을 말하지 않고 피부와 종류만 말한다
+        (
+            "건조한 스킨 케어용품 추천해 줘",
+            ["skin_type dry", "category skincare"],
+            [],
+        ),
         ("", [], []),
     ],
 )

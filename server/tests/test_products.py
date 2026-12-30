@@ -8,13 +8,14 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, StatementError
 from sqlalchemy.orm import Session
 
+from app.catalog.marketplace import CATALOG, color_in, register
 from app.catalog.marketplace import product as market_product
-from app.catalog.marketplace import register
 from app.catalog.models import Product, ProductSize
-from app.contract import Attributes, Category, ProductKind
+from app.contract import Attributes, Category, Fit, Material, Pattern, ProductKind
 
 
 def product(**overrides: Any) -> Product:
@@ -62,6 +63,7 @@ def test_상품의_이름과_가격과_속성이_나온다(
             {
                 "id": "00000000-0000-4000-8000-000000000001",
                 "kind": "real",
+                "gender": "unknown",
                 "name": "셔츠",
                 "price": 30000,
                 "list_price": 40000,
@@ -226,3 +228,68 @@ def test_쇼핑몰_상품은_판매가와_상세_사진을_저장하고_재등�
     assert detail["price"] == 10500
     assert detail["brand"] is None and detail["list_price"] is None
     assert detail["detail_image_urls"] == [image]
+
+
+def test_쇼핑몰_상품을_다시_등록할_때_없는_값은_전에_확인한_값을_남긴다(
+    client: TestClient, session: Session
+) -> None:
+    first = {
+        "source_url": "https://www.musinsa.com/products/123",
+        "category": "top",
+        "fetched_on": "2026-12-28",
+        "name": "니트",
+        "image_url": "https://example.org/cover.jpg",
+        "price": 10_000,
+        "detail_image_urls": ["https://example.org/detail.jpg"],
+    }
+    more = {
+        "brand": "브랜드",
+        "list_price": 15_000,
+        "description": "겨울 니트",
+        "materials": ["wool"],
+        "fit": "regular",
+    }
+
+    def put(entry: dict[str, object]) -> dict[str, object]:
+        [item] = CATALOG.validate_python([entry])
+        product_id = register(session, item.to_product())
+        body: dict[str, object] = client.get(f"/api/products/{product_id}").json()
+        return body
+
+    put({**first, **more})
+    # 태깅이 붙인 속성
+    row = session.scalars(select(Product)).one()
+    row.attributes = row.attributes.model_copy(update={"pattern": Pattern.SOLID})
+    session.commit()
+
+    again = put({**first, "price": 12_000})
+    assert (again["price"], again["list_price"]) == (12_000, 15_000)
+    assert (again["brand"], again["description"]) == ("브랜드", "겨울 니트")
+    kept = Attributes.model_validate(again["attributes"])
+    assert (kept.materials, kept.fit) == ((Material.WOOL,), Fit.REGULAR)
+    assert kept.pattern == Pattern.SOLID
+
+    # 새로 확인한 값은 바꾸고, 새 판매가보다 낮은 옛 정가는 버린다
+    changed = put({**first, "price": 20_000, "brand": "새 이름", "fit": "oversized"})
+    assert (changed["brand"], changed["list_price"]) == ("새 이름", None)
+    assert Attributes.model_validate(changed["attributes"]).fit == Fit.OVERSIZED
+    assert client.get("/api/products").json()["total"] == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "color"),
+    [
+        ("Round Loose Wool Knit (Beige)", "beige"),
+        ("브이넥 스웨트셔츠 [브라운]", "brown"),
+        ("캐주얼셔츠 슬림핏 베이지_DLS3SHCL643I1", "beige"),
+        ("린넨 원피스 베이지 MDOP024BEIGE", "beige"),
+        ("시크 블루종", None),
+        ("블랙 화이트 배색 니트", None),
+        ("와이드 팬츠", None),
+    ],
+)
+def test_쇼핑몰_상품명에_색이_하나만_적혀_있으면_읽는다(
+    name: str, color: str | None
+) -> None:
+    found = color_in(name)
+    assert (found and found.name.value) == color

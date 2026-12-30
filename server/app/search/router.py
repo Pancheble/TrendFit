@@ -13,7 +13,7 @@ from sqlalchemy import ColumnElement, and_, or_, select, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import selectinload
 
-from app.catalog.models import Product, ProductSize
+from app.catalog.models import Product, ProductSize, visible
 from app.catalog.router import BRANDS, ORDER, PAGE_SIZE, ProductOut, Sort
 from app.contract import ProductKind
 from app.db import SessionDep
@@ -126,7 +126,7 @@ def required(wanted: SearchIn) -> list[ColumnElement[bool]]:
     """꼭 지킬 조건. engine.py의 필터와 같은 뜻이다."""
     attributes = type_coerce(Product.attributes, JSONB)
     category = attributes["category"].astext
-    found: list[ColumnElement[bool]] = [Product.kind != ProductKind.SYNTHETIC]
+    found: list[ColumnElement[bool]] = [visible()]
     kinds, categories = types(wanted)
     if kinds or categories:
         found.append(

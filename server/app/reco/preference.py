@@ -25,8 +25,8 @@ from sqlalchemy import delete, insert, select, text, true
 from sqlalchemy.orm import Session
 
 import app.shop.models  # noqa: F401  명령으로 따로 돌 때도 users 외래 키를 알게 한다
-from app.catalog.models import Product
-from app.contract import Attributes, ProductKind
+from app.catalog.models import Product, visible
+from app.contract import Attributes
 from app.db import get_engine
 from app.reco.log import Slot
 from app.reco.models import Action, ActionKind, Forgotten, Ranking, SlotPreference
@@ -116,9 +116,9 @@ def popularity(session: Session) -> dict[tuple[str, str], dict[str, float]]:
         lambda: defaultdict(int)
     )
     for attributes, score in session.execute(
-        select(Product.attributes, Ranking.score).join(
-            Ranking, Ranking.product_id == Product.id
-        )
+        select(Product.attributes, Ranking.score)
+        .join(Ranking, Ranking.product_id == Product.id)
+        .where(visible())
     ):
         if attributes.category.value not in SLOTS:  # 스킨케어, 헤어케어는 칸이 없다
             continue
@@ -199,9 +199,7 @@ def evidence(
             else:
                 signals.pop(key, None)
 
-    read = select(Product.id, Product.attributes).where(
-        Product.kind != ProductKind.SYNTHETIC
-    )
+    read = select(Product.id, Product.attributes).where(visible())
     if users is not None:
         # 몇 사람만 볼 때 상품을 모두 읽지 않는다
         touched = {product_id for _, product_id, *_ in signals}

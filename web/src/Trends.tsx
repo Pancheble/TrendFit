@@ -25,7 +25,7 @@ const change = (percent: number | null) =>
   percent === null ? "새로 떠요" : `${percent > 0 ? "+" : ""}${percent}%`;
 
 export function Trends() {
-  const [tab, setTab] = useState<(typeof tabs)[number][0]>("now");
+  const [chosen, setTab] = useState<(typeof tabs)[number][0] | null>(null);
   // 눌러서 고른 키워드. 누른 것만 그래프를 부른다(데이터랩에 하루 한도가 있다)
   const [picked, setPicked] = useState<string | null>(null);
   const trends = useQuery({
@@ -37,6 +37,10 @@ export function Trends() {
     },
   });
   const data = trends.data;
+  // 올해 뜨는 것이 없는 날에는 빈 화면 대신 있는 쪽을 먼저 보인다
+  const onlySeason =
+    !!data?.items.length && data.items.every((t) => t.type === "season");
+  const tab = chosen ?? (onlySeason ? "season" : "now");
   const items =
     data?.items.filter((t) => (t.type === "season") === (tab === "season")) ??
     [];

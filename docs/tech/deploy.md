@@ -122,6 +122,14 @@ aws ssm start-session --region ap-northeast-2 --document-name AWS-StartInteracti
 
 공개 라이선스 상품은 [README](../../README.md#실제-상품-넣기)의 순서를 따르되 원본을 `trendfit-prod_catalog` 볼륨에 넣는다. 배포는 상품을 넣지 않는다. 배포 DB의 옷은 무신사·에이블리의 실제 상품이고, 가상 입점사 상품은 로컬과 시험에서만 쓴다. 상품이 하나도 없는 새 DB라면 서버 컨테이너에서 `python -m app.seed`를 한 번 돌린다.
 
+### 실제 상품만 보이기
+
+`/trendfit/` 아래에 넣고 배포를 한 번 돌린다. 지우고 다시 배포하면 전으로 돌아간다. 비밀 값이 아니라 `String`으로 넣는다.
+
+| 이름 | 값 | 하는 일 |
+|---|---|---|
+| `REAL_PRODUCTS_ONLY` | `1` | 가상 입점사 상품과 합성 상품을 어디에서도 보이지 않는다 |
+
 ### 무신사·에이블리 상품 가져오기
 
 서버 이미지에는 개발용 Chromium과 Playwright가 없다. 수집은 로컬 개발 환경에서 하고, 서버에는 검증한 JSON만 전달한다. 마이그레이션을 먼저 적용하고, 아래 예시는 서버에 전달한 파일이 `/tmp/marketplace.json`일 때 실행한다.
@@ -129,6 +137,26 @@ aws ssm start-session --region ap-northeast-2 --document-name AWS-StartInteracti
 ```bash
 sudo docker cp /tmp/marketplace.json trendfit-prod-server-1:/tmp/marketplace.json
 sudo docker exec trendfit-prod-server-1 python -m app.catalog.marketplace --import /tmp/marketplace.json
+```
+
+상품명에 적힌 성별("여성", "남성", "공용")은 등록할 때 읽는다. 성별 칸이 생기기 전에 등록한 상품은 마이그레이션 뒤에 `python -m app.catalog.marketplace --genders`를 한 번 돌려 채운다. 안 적힌 상품은 모르는 채로 둔다.
+
+#### 빈 가격과 성별 채우기
+
+상품은 있는데 가격이나 성별이 비어 있으면 CSV로 그 칸만 채운다. 열은 `source`, `source_product_id`, `source_url`, `price`, `list_price`, `gender`, `fetched_on`(그 값을 본 날)이고, 모르는 칸은 비우거나 열을 뺀다.
+
+```bash
+sudo docker cp /tmp/prices.csv trendfit-prod-server-1:/tmp/prices.csv
+sudo docker exec trendfit-prod-server-1 python -m app.catalog.marketplace --fill /tmp/prices.csv
+```
+
+- 상품을 새로 넣거나 지우지 않는다. 아는 가격, 재고, 다른 칸은 그대로 둔다. 다시 돌려도 결과가 같다.
+- 공급처, 상품 번호, 주소가 서로 어긋나는 줄이 하나라도 있으면 아무것도 바꾸지 않는다.
+- 다시 등록할 때 가격을 읽지 못해도 알던 가격과 그 가격을 본 날은 남는다.
+- **순서**: 재고를 모르는 상품을 품절로 보지 않는 버전(`stock_known`)이 배포된 뒤에 채운다. 그 전 버전은 "가격이 있고 재고가 0"이면 품절로 봐서 개인 홈 추천에서 모두 빠진다. 전 버전으로 되돌리면 채운 가격도 비운다.
+
+```sql
+UPDATE products SET price = NULL, list_price = NULL WHERE source IN ('musinsa', 'ably');
 ```
 
 처리 건수는 새로 추가한 건수와 갱신한 건수를 합친 값이다. 다시 실행해도 같은 상품이 늘어나지 않는다. 등록 후 상품 목록과 상세에서 원본 링크, 판매가, 대표 이미지와 상세 이미지를 확인한다. 브라우저가 외부 이미지 주소에 직접 접근하므로 상품 DB에 주소가 있다고 이미지 로딩이 보장되지는 않는다.

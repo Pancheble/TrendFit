@@ -34,6 +34,7 @@ export type ComposedOutfit = components["schemas"]["ComposedOut"];
 export type OutfitTalk = components["schemas"]["TalkOut"];
 export type LooserOption = components["schemas"]["Option"];
 export type Tryon = components["schemas"]["TryonOut"];
+export type StartTryon = components["schemas"]["Start"];
 export type SwapIn = components["schemas"]["SwapIn"];
 export type Choice = components["schemas"]["Choice"];
 export type TryonSetup = components["schemas"]["Setup"];
@@ -50,3 +51,6 @@ export type Recommendation = components["schemas"]["TurnOut"];
 export type CosmeticConditions = components["schemas"]["Conditions"];
 export type CosmeticChange = components["schemas"]["Change"];
 export type SkinType = components["schemas"]["SkinType"];
+export type ClothesFor = NonNullable<
+  components["schemas"]["ClothesFor"]["clothes_for"]
+>;
