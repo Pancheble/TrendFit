@@ -23,7 +23,7 @@ const valueLabels: Record<Attribute, Record<string, string>> = {
 };
 
 /** 받침이 있으면 앞의 조사, 없으면 뒤의 조사를 붙인다. 상품 이름은 숫자로 끝나기도 한다 */
-function josa(word: string, withFinal: string, without: string) {
+export function josa(word: string, withFinal: string, without: string) {
   const last = word.at(-1) ?? "";
   const code = last.charCodeAt(0) - 0xac00;
   const final =

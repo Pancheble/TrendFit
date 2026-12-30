@@ -104,7 +104,7 @@ test("주소의 조건으로 부르고, 고른 조건은 주소에 남는다", a
   await screen.findByRole("heading", { name: "벨벳 립" });
 
   expect(Object.fromEntries(requests[0]!)).toEqual({
-    category: "lip",
+    category: "beauty",
     color: "red",
     min_price: "50000",
     sort: "discount",
@@ -118,6 +118,22 @@ test("주소의 조건으로 부르고, 고른 조건은 주소에 남는다", a
   });
   expect(at.url).toContain("sort=price_asc");
 });
+
+test.each(["beauty", "lip", "skincare", "haircare"])(
+  "분류는 뷰티 하나고 예전 주소(%s)도 뷰티로 연다",
+  async (category) => {
+    const { requests } = renderAt(
+      `/products?category=${category}`,
+      list([lip]),
+    );
+    expect(await screen.findByRole("heading", { name: "뷰티" })).toBeTruthy();
+    expect(requests[0]!.get("category")).toBe("beauty");
+    expect(
+      screen.getAllByRole("button", { name: "뷰티", pressed: true }),
+    ).toHaveLength(2); // 넓은 화면의 옆 메뉴와 좁은 화면의 칩
+    expect(document.body.textContent).not.toMatch(/메이크업|스킨케어|헤어케어/);
+  },
+);
 
 test("맞는 상품이 없으면 필터를 풀 수 있다. 정렬은 남는다", async () => {
   const { at } = renderAt(

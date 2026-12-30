@@ -27,7 +27,8 @@ class ChatCosmetics(BaseModel):
     empty: bool = False  # 전성분을 확인한 화장품이 아예 없다. 조건을 풀어도 소용없다
 
 
-KINDS = {"skincare": "스킨케어", "lip": "립", "haircare": "헤어케어"}
+# 뷰티 안의 제품. 분류 이름이 아니다. 화면의 cosmeticLabels와 같다
+KINDS = {"skincare": "피부 제품", "lip": "립 제품", "haircare": "머리 제품"}
 
 
 def find(

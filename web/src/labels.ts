@@ -1,7 +1,7 @@
 import type {
   Attributes,
   Conditions,
-  Home,
+  CosmeticConditions,
   Person,
   Product,
   Reason,
@@ -31,14 +31,35 @@ export const categoryLabels: Labels<Attributes["category"]> = {
   bag: "가방",
   hat: "모자",
   lip: "립",
-  skincare: "스킨케어",
-  haircare: "헤어케어",
+  skincare: "뷰티",
+  haircare: "뷰티",
 };
 
-// 메뉴와 목록 제목에서 쓰는 이름. 립은 메이크업 메뉴로 보인다
-export const pageLabels: typeof categoryLabels = {
-  ...categoryLabels,
-  lip: "메이크업",
+/** 메뉴, 목록, 검색에서 고르는 분류. 립은 말로 찾았을 때만 나온다 */
+export const pageLabels: Labels<Conditions["categories"][number]> = {
+  outer: "아우터",
+  top: "상의",
+  bottom: "하의",
+  dress: "원피스",
+  shoes: "신발",
+  bag: "가방",
+  hat: "모자",
+  beauty: "뷰티",
+  lip: "립",
+};
+
+/** 상품의 카테고리나 예전 주소의 값이 메뉴에서 어느 분류인지 */
+export function shelfOf<T extends string>(category: T) {
+  return ["skincare", "lip", "haircare"].includes(category)
+    ? "beauty"
+    : (category as Exclude<T, "skincare" | "lip" | "haircare">);
+}
+
+/** 성분으로 찾을 때 말로 고른 뷰티 제품. server/app/agent/cosmetics.py와 같다 */
+export const cosmeticLabels: Labels<CosmeticConditions["category"]> = {
+  skincare: "피부 제품",
+  lip: "립 제품",
+  haircare: "머리 제품",
 };
 
 export const colorLabels: Labels<NonNullable<Attributes["color"]>["name"]> = {
@@ -158,12 +179,6 @@ export const trendLabels: Labels<Trend["type"]> = {
   flash: "반짝 유행",
   season: "시즌",
   none: "유행 아님",
-};
-
-/** 홈의 "나를 위한 추천" 탭 */
-export const homeTabLabels: Labels<Home["tabs"][number]["tab"]> = {
-  clothes: "옷",
-  makeup: "메이크업",
 };
 
 /** 취향을 배우는 속성 */

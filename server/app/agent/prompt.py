@@ -9,21 +9,20 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import Any
 
-from app.contract import Category, Fit, Length, Material, Mood, Pattern, SkinType
+from app.contract import Fit, Length, Material, Mood, Pattern, Shelf, SkinType
 from app.cosmetics.words import SKIN_NAMES
 from app.outfit.listen import COLORS, KINDS
 
 CATEGORIES = {
-    Category.OUTER: "아우터",
-    Category.TOP: "상의",
-    Category.BOTTOM: "하의",
-    Category.DRESS: "원피스",
-    Category.SHOES: "신발",
-    Category.BAG: "가방",
-    Category.HAT: "모자",
-    Category.LIP: "립 메이크업",
-    Category.SKINCARE: "스킨케어",
-    Category.HAIRCARE: "헤어케어",
+    Shelf.OUTER: "아우터",
+    Shelf.TOP: "상의",
+    Shelf.BOTTOM: "하의",
+    Shelf.DRESS: "원피스",
+    Shelf.SHOES: "신발",
+    Shelf.BAG: "가방",
+    Shelf.HAT: "모자",
+    Shelf.LIP: "립",
+    Shelf.BEAUTY: "뷰티, 화장품, 메이크업, 스킨케어, 헤어케어",
 }
 FITS = {Fit.SLIM: "슬림", Fit.REGULAR: "기본", Fit.OVERSIZED: "오버핏, 루즈핏"}
 PATTERNS = {
@@ -214,7 +213,7 @@ INSTRUCTIONS = f"""\
 
 # outfit일 때
 답의 칸은 tool, outfit, unused뿐이고 outfit 안의 칸은 reset, release, pin, unlimited, budget뿐이다. 말한 것만 쓴다.
-- pin: 고정하거나 그대로 두거나 어울리게 할 상품. 상품마다 {{"kind": "pants"}}, {{"part": "shoes"}}, {{"kind": "pants", "color": "black"}}처럼 쓴다. kind가 있으면 part는 쓰지 않는다. part는 categories의 값이다. "이거"처럼 종류를 말하지 않으면 {{}}다. 가리키지 않은 상품은 넣지 않는다. 색과 종류는 said에 있을 때만 쓰고 conditions에서 옮겨 오지 않는다. 그냥 코디를 보여 달라고 하면 pin은 쓰지 않는다.
+- pin: 고정하거나 그대로 두거나 어울리게 할 상품. 상품마다 {{"kind": "pants"}}, {{"part": "shoes"}}, {{"kind": "pants", "color": "black"}}처럼 쓴다. kind가 있으면 part는 쓰지 않는다. part는 beauty를 뺀 categories의 값이다. "이거"처럼 종류를 말하지 않으면 {{}}다. 가리키지 않은 상품은 넣지 않는다. 색과 종류는 said에 있을 때만 쓰고 conditions에서 옮겨 오지 않는다. 그냥 코디를 보여 달라고 하면 pin은 쓰지 않는다.
 - release: 고정을 풀 부위. "재킷은 고정 안 할래"는 ["outer"]. 다 풀라고 하면 ["outer", "dress", "top", "bottom", "shoes", "bag", "lip"]
 - budget: 한 벌 총액의 위쪽 한도. 새 금액을 말했을 때만 쓴다. "20만 원쯤"도 200000이다. "10만 원 이상"은 쓸 곳이 없어 unused다.
 - unlimited: 예산을 없애라고 할 때만 true다. budget과 함께 쓰지 않는다.

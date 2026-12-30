@@ -12,7 +12,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from uuid import UUID
 
-from app.contract import Category, Embedding
+from app.contract import Category, Embedding, categories_of
 from app.outfit.listen import KINDS
 from app.search.reader import SearchConditions, attributes_of
 
@@ -107,10 +107,11 @@ def _filters(conditions: SearchConditions) -> list[dict[str, Any]]:
 
 
 def types(conditions: SearchConditions) -> tuple[list[str], list[Category]]:
-    """ "아우터 재킷"은 재킷만, "재킷이랑 가방"은 둘 중 하나다."""
+    """ "아우터 재킷"은 재킷만, "뷰티 틴트"는 틴트만, "재킷이랑 가방"은 둘 중 하나다."""
     narrowed = {KINDS[kind].part for kind in conditions.kinds}
+    wide = [categories_of(shelf) for shelf in conditions.categories]
     return list(conditions.kinds), [
-        category for category in conditions.categories if category not in narrowed
+        category for parts in wide if not narrowed & {*parts} for category in parts
     ]
 
 

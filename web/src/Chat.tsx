@@ -14,7 +14,7 @@ import {
 import { DetailCard, LookRows, ProductRows } from "./ChatResults";
 import { budgets } from "./Compose";
 import { Results } from "./Cosmetics";
-import { categoryLabels, skinTypeLabels } from "./labels";
+import { cosmeticLabels, skinTypeLabels } from "./labels";
 import { won } from "./LookCart";
 import { counts, outlineButton } from "./ProductList";
 import {
@@ -120,7 +120,7 @@ function outfitResult({ composed }: Answer): string {
 function shelfWords({ conditions, terms }: Recommendation): string[] {
   const { category, skin_type, include = [] } = conditions;
   return [
-    ...(category ? [categoryLabels[category]] : []),
+    ...(category ? [cosmeticLabels[category]] : []),
     ...(skin_type ? [`${skinTypeLabels[skin_type]} 피부`] : []),
     ...terms.map(
       ({ key, name }) => `${name} ${include.includes(key) ? "넣기" : "빼기"}`,
@@ -396,7 +396,7 @@ export function Chat() {
     <main className="mx-auto flex max-w-[1080px] flex-col gap-6 px-4 pt-5 pb-48 md:pt-8">
       <div className="flex flex-col gap-1.5">
         <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight md:text-[32px]">
-          AI 추천
+          AI 검색
           {sample && (
             <span className="rounded bg-neutral-100 px-1.5 py-1 text-[11px] leading-none font-semibold tracking-normal text-neutral-600">
               예시
@@ -727,10 +727,10 @@ function ShelfChips({
       <ul className="flex flex-wrap gap-2">
         {category && (
           <Pill
-            name={categoryLabels[category]}
+            name={cosmeticLabels[category]}
             onRemove={() => onEdit({ category: null })}
           >
-            <span className="pl-4">{categoryLabels[category]}</span>
+            <span className="pl-4">{cosmeticLabels[category]}</span>
           </Pill>
         )}
         {skin_type && (

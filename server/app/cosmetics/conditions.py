@@ -5,15 +5,15 @@
 """
 
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.contract import Category, SkinType
+from app.contract import BEAUTY, BeautyCategory, SkinType
 from app.cosmetics.names import find_term
 
-Kind = Literal[Category.SKINCARE, Category.LIP, Category.HAIRCARE]
-COSMETICS: tuple[Kind, ...] = (Category.SKINCARE, Category.LIP, Category.HAIRCARE)
+Kind = BeautyCategory
+COSMETICS = BEAUTY
 LIMIT = 20
 Terms = Annotated[list[str], Field(max_length=LIMIT)]
 

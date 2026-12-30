@@ -11,7 +11,7 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
-from app.contract import Category, ColorName, ContractModel
+from app.contract import Category, ColorName, ContractModel, categories_of
 from app.cosmetics.conditions import Change as CosmeticChange
 from app.outfit.compose import PARTS
 from app.outfit.listen import KINDS, Kind
@@ -162,9 +162,9 @@ def apply(before: SearchConditions, change: Change) -> SearchConditions:
     for name in LISTS:
         now[name] = _without(now[name], remove[name])
     # "상의는 빼 줘"는 니트도 뺀다
-    now["kinds"] = [
-        k for k in now["kinds"] if KINDS[k].part not in remove["categories"]
-    ]
+    gone = {part for shelf in remove["categories"] for part in categories_of(shelf)}
+    now["kinds"] = [k for k in now["kinds"] if KINDS[k].part not in gone]
+    now["categories"] = _outside(now["categories"], gone)
     now |= {n: None for n in PRICES if now[n] is not None and now[n] == remove[n]}
     now["text"] = " ".join(_without(now["text"].split(), remove["text"].split()))
 
@@ -173,14 +173,23 @@ def apply(before: SearchConditions, change: Change) -> SearchConditions:
         if names != PRICES and any(replace[name] for name in names):
             now |= {name: replace[name] for name in names}
     # "상의도 보여 줘"는 니트만 보던 것을 넓힌다
-    wider = set(add["categories"]) - _parts(add["kinds"])
+    wide = [{*categories_of(shelf)} for shelf in add["categories"]]
+    wider = {c for each in wide if not each & _parts(add["kinds"]) for c in each}
     now["kinds"] = [kind for kind in now["kinds"] if KINDS[kind].part not in wider]
     for name in LISTS:
         now[name] = [*_without(now[name], add[name]), *add[name]]
     said = add["text"].split()
     now["text"] = " ".join([*_without(now["text"].split(), said), *said])
     # 좁은 종류가 있으면 그 카테고리는 뜻이 없다
-    now["categories"] = _without(now["categories"], _parts(now["kinds"]))
+    now["categories"] = [
+        shelf
+        for shelf in now["categories"]
+        if not {*categories_of(shelf)} & _parts(now["kinds"])
+        # 뷰티를 보면 립은 이미 들어 있다
+        and not any(
+            {*categories_of(shelf)} < {*categories_of(one)} for one in now["categories"]
+        )
+    ]
 
     given = {
         n: v for part in (replace, add) for n in PRICES if (v := part[n]) is not None
@@ -195,6 +204,11 @@ def apply(before: SearchConditions, change: Change) -> SearchConditions:
 
 def _without(values: Any, gone: Any) -> list[Any]:
     return [value for value in values if value not in gone]
+
+
+def _outside(shelves: Any, gone: set[Category]) -> list[Any]:
+    """ "뷰티는 빼 줘"는 립도 뺀다."""
+    return [shelf for shelf in shelves if not {*categories_of(shelf)} <= gone]
 
 
 def _parts(kinds: list[Kind]) -> set[Category]:

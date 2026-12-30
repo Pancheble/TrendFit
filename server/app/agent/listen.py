@@ -30,7 +30,7 @@ from app.agent.change import (
     apply,
 )
 from app.agent.prompt import INSTRUCTIONS
-from app.contract import Category
+from app.contract import BEAUTY, Category, Shelf
 from app.cosmetics.conditions import Change as CosmeticChange
 from app.cosmetics.conditions import Op
 from app.cosmetics.listen import understand as cosmetic
@@ -488,7 +488,11 @@ def _types_of(found: dict[str, Any]) -> list[Thing]:
     """말한 종류와 부위."""
     return [
         *(Thing(kind=kind) for kind in found.get("kinds", ())),
-        *(Thing(part=part) for part in found.get("categories", ())),
+        # 코디의 부위 가운데 뷰티는 립뿐이다
+        *(
+            Thing(part=Category.LIP if part == Shelf.BEAUTY else part)
+            for part in found.get("categories", ())
+        ),
     ]
 
 
@@ -655,7 +659,7 @@ def _detail(said: str) -> Change | None:
     return Change(tool=Tool.DETAIL, detail=things[0]) if len(things) == 1 else None
 
 
-COSMETIC = {Category.SKINCARE, Category.LIP, Category.HAIRCARE}
+COSMETIC = {*BEAUTY, Shelf.BEAUTY}
 
 
 def _cosmetics(said: str, now: Tool) -> Change | None:
