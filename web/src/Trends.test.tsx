@@ -21,12 +21,26 @@ const trend = (keyword: string, type: string) => ({
   products: [],
 });
 
-function renderWith(items: object[], judged_at: string | null) {
+const photo = (name: string, sure: boolean) => ({
+  name,
+  share_before: 3.4,
+  share_now: 8.9,
+  posts: 50,
+  sure,
+  judged_at: "2026-12-30T00:00:00Z",
+  products: [],
+});
+
+function renderWith(
+  items: object[],
+  judged_at: string | null,
+  photos: object[] = [],
+) {
   const graphs: string[] = [];
   vi.stubGlobal("fetch", async (request: Request) => {
     const url = new URL(request.url);
     if (url.pathname === "/api/trends")
-      return Response.json({ items, judged_at });
+      return Response.json({ items, photos, judged_at });
     if (url.pathname.endsWith("/graph")) {
       graphs.push(url.pathname);
       return Response.json(
@@ -77,4 +91,44 @@ test("시즌은 따로 보고, 그래프는 눌렀을 때만 한 번 부른다",
   fireEvent.click(screen.getByRole("button", { name: "올해 뜨는 것" }));
   expect(screen.getByRole("button", { name: "다시 불러오기" })).toBeTruthy();
   expect(graphs).toHaveLength(1);
+});
+
+test("사진에서 찾은 유행을 비중과 함께 올해 뜨는 것에 보인다", async () => {
+  const graphs = renderWith(
+    [trend("가죽 재킷", "season"), trend("롱코트", "steady")],
+    "2026-12-28T00:00:00Z",
+    [photo("퍼 아우터", true), photo("터틀넥", false)],
+  );
+
+  expect(
+    await screen.findByText(/작년 3.4%에서 올해 8.9%로 늘었어요/),
+  ).toBeTruthy();
+  expect(screen.getByText(/검색량도 다른 옷보다 강한/)).toBeTruthy();
+  expect(screen.getByText("퍼 아우터 관련 상품")).toBeTruthy();
+  expect(screen.getAllByText("+5.5%p")).toHaveLength(2);
+
+  fireEvent.click(screen.getByRole("button", { name: /터틀넥/ }));
+  expect(screen.getByText("터틀넥 관련 상품")).toBeTruthy();
+  expect(screen.queryByText(/검색량도 다른 옷보다 강한/)).toBeNull();
+  expect(graphs).toEqual([]); // 사진 유행에는 검색량 그래프가 없다
+
+  // 검색량으로 찾은 것도 같은 목록에 이어진다
+  expect(screen.getByRole("button", { name: /롱코트/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /가죽 재킷/ })).toBeNull();
+});
+
+test("검색량을 판정하기 전이어도 사진에서 찾은 유행은 보인다", async () => {
+  renderWith([], null, [photo("퍼 아우터", true)]);
+
+  expect(await screen.findByText("퍼 아우터 관련 상품")).toBeTruthy();
+  expect(screen.queryByText("아직 트렌드를 판정하기 전이에요")).toBeNull();
+});
+
+test("같은 옷이 사진과 검색량 양쪽에 있으면 한 번만 보인다", async () => {
+  renderWith([trend("가죽 재킷", "steady")], "2026-12-28T00:00:00Z", [
+    photo("가죽 재킷", false),
+  ]);
+
+  expect(await screen.findByText("가죽 재킷 관련 상품")).toBeTruthy();
+  expect(screen.getAllByRole("button", { name: /가죽 재킷/ })).toHaveLength(1);
 });
