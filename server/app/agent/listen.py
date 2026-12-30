@@ -1,19 +1,22 @@
-"""대화에서 한 말을 조건의 변화로 읽는 곳. 진짜 모델은 `ask`만 바꿔 끼운다.
+"""대화에서 한 말을 조건의 변화로 읽는 곳.
 
-**지금은 외부 API를 부르지 않는 예시다.** 낱말과 가격은 말로 찾기의 규칙(search/reader.py)
-으로 읽고, 여기서는 그것을 더할지, 바꿀지, 지울지만 가린다. 코디를 부르는 말은 아래의
-"코디"에서 읽는다.
+`AGENT_MODEL`에 Bedrock의 모델 이름이 있으면 그 LLM에 묻고(prompt.py), 없거나 부를 권한이
+없으면 정해 둔 낱말만 읽는 예시가 읽는다. 예시는 낱말과 가격을 말로 찾기의 규칙
+(search/reader.py)으로 읽고, 여기서는 그것을 더할지, 바꿀지, 지울지만 가린다.
 
 해석기가 받는 것은 `Asked`뿐이다. DB 연결, 회원, 주문, 상품의 이름과 설명은 넘기지 않는다.
 돌려주는 것은 `Change`뿐이고, 형식에 맞지 않거나 늦으면 버리고 조건을 그대로 둔다.
 """
 
+import json
 import logging
+import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from enum import Enum, auto
 from typing import Any, NamedTuple
 
+from app import llm
 from app.agent.change import (
     FIELDS,
     LISTS,
@@ -26,16 +29,23 @@ from app.agent.change import (
     Tool,
     apply,
 )
+from app.agent.prompt import INSTRUCTIONS
 from app.contract import Category
+from app.cosmetics.conditions import Change as CosmeticChange
+from app.cosmetics.conditions import Op
+from app.cosmetics.listen import understand as cosmetic
 from app.outfit.compose import PARTS
 from app.outfit.listen import KINDS
-from app.search.reader import TIMEOUT, Reply, SearchConditions, by_rules, totals
+from app.search.reader import Reply, SearchConditions, by_rules, totals
 
 logger = logging.getLogger(__name__)
 
+TIMEOUT = 5.0  # 초. 잰 303번 중 가장 긴 답이 1.72초였다(docs/validation/chat.md)
+MAX_TOKENS = 500  # 답은 길어야 200토큰쯤이다
+
 
 class Asked(NamedTuple):
-    """해석기가 볼 수 있는 전부."""
+    """해석기가 볼 수 있는 전부. 말 속의 이메일과 전화번호는 가린 뒤다."""
 
     said: str
     conditions: SearchConditions  # 지금까지의 조건
@@ -50,15 +60,26 @@ class Heard(NamedTuple):
     unused: tuple[str, ...]
     sample: bool  # 진짜 AI가 아니라 예시가 읽었다
     failed: bool
+    cosmetics: tuple[CosmeticChange, ...] = ()
+    detail: Thing | None = None  # 어느 상품인지는 아직 찾지 않았다
+
+
+def model() -> str | None:
+    """쓸 LLM. null이면 예시가 읽는다."""
+    return os.environ.get("AGENT_MODEL") or None
 
 
 def ask(asked: Asked) -> Reply:
-    """예시. 규칙으로 읽는다."""
+    if name := model():
+        try:
+            return Reply(_by_llm(name, asked).text, sample=False)
+        except llm.Unavailable as failure:
+            logger.warning("LLM을 부를 수 없어 예시로 읽음: %s", failure)
     return Reply(_by_rules(asked.said, asked.tool).model_dump_json(), sample=True)
 
 
-# ponytail: search/reader.py의 것과 같은 한계가 있다. 진짜 모델에는 그쪽 라이브러리의
-# 시간 제한도 함께 건다
+# ponytail: 답이 늦으면 버리지만 부른 일은 끝날 때까지 자리를 차지한다. llm.py의 시간
+# 제한이 같아서 오래 쌓이지는 않는다. 한꺼번에 8명 넘게 말하면 뒤의 말은 기다린다
 _pool = ThreadPoolExecutor(8, thread_name_prefix="listen")
 
 
@@ -69,17 +90,111 @@ def understand(
     budget: int | None = None,
 ) -> Heard:
     try:
-        asked = Asked(said, before, tool, budget)
+        hidden, found = hide(said)
+        conditions = before.model_copy(update={"text": hide(before.text)[0]})
+        asked = Asked(hidden, conditions, tool, budget)
         reply = _pool.submit(ask, asked).result(timeout=TIMEOUT)
         change = Change.model_validate_json(reply.text)
-        # 사람이 하지 않은 말을 했다고 보여 주지 않는다
-        unused = tuple(word for word in change.unused if word in said)
         after = apply(before, change)
-        return Heard(after, change.tool, change.outfit, unused, reply.sample, False)
+        # 사람이 하지 않은 말을 했다고 보여 주지 않는다
+        unused = [word for word in change.unused if word in hidden]
+        return Heard(
+            after,
+            change.tool,
+            change.outfit.model_copy(
+                update={"pin": tuple(_said(one, hidden) for one in change.outfit.pin)}
+            ),
+            tuple(show(word, found) for word in unused),
+            reply.sample,
+            False,
+            change.cosmetics,
+            change.detail and _said(change.detail, hidden),
+        )
     except Exception as failure:  # noqa: BLE001  무엇이 잘못돼도 조건은 그대로다
         # 한 말이 로그에 남지 않게 종류만 적는다
         logger.warning("대화 읽기 실패: %s", type(failure).__name__)
         return Heard(before, tool, SAME, (), False, True)
+
+
+def _said(thing: Thing, said: str) -> Thing:
+    """말하지 않은 색은 뺀다. LLM이 앞의 조건에 있는 색을 옮겨 적을 때가 있다.
+
+    색이 적히지 않은 상품도 많아서, 그대로 두면 화면의 상품을 못 찾는다.
+    """
+    if thing.color is None or thing.color in by_rules(said).found.get("colors", ()):
+        return thing
+    return thing.model_copy(update={"color": None})
+
+
+# ---------- 가리기 ----------
+PRIVATE = re.compile(
+    r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+    # 010-1234-5678, 01012345678, +82 10 1234 5678, 02-123-4567
+    r"|(?<!\d)(?:\+82[-.\s]?\d{1,2}|0\d{1,2})[-.\s]?\d{3,4}[-.\s]?\d{4}(?!\d)",
+    re.ASCII,
+)
+
+
+def hide(said: str) -> tuple[str, list[str]]:
+    """이메일과 전화번호를 가린 말과, 가린 것."""
+    found: list[str] = []
+
+    def take(match: re.Match[str]) -> str:
+        found.append(match[0])
+        return f"[가림{len(found)}]"
+
+    return PRIVATE.sub(take, said), found
+
+
+def show(word: str, found: list[str]) -> str:
+    """가린 것을 말한 사람에게 보일 때는 되돌린다."""
+    for number, one in enumerate(found, 1):
+        word = word.replace(f"[가림{number}]", one)
+    return word
+
+
+# ---------- LLM ----------
+def _by_llm(name: str, asked: Asked) -> llm.Answer:
+    data = {
+        "said": asked.said,
+        "conditions": asked.conditions.model_dump(
+            mode="json", exclude_defaults=True, exclude_none=True
+        ),
+        "tool": asked.tool,
+        "budget": asked.budget,
+    }
+    answer = llm.ask(
+        name,
+        INSTRUCTIONS,
+        json.dumps(data, ensure_ascii=False),
+        max_tokens=MAX_TOKENS,
+        timeout=TIMEOUT,
+    )
+    return answer._replace(text=_json(answer.text))
+
+
+# 지울 조건을 속성의 이름으로 적을 때가 있다. 뜻이 하나라서 고쳐 읽는다. 가격은 한쪽만
+# 지우라는 말일 수 있어 고치지 않는다
+CLEAR = {
+    name: group
+    for group, names in FIELDS.items()
+    for name in names
+    if group is not Group.PRICE
+} | {"category": Group.TYPE, "kind": Group.TYPE}
+
+
+def _json(text: str) -> str:
+    """답에서 JSON만 꺼내고 비워 둔 값(null)을 뺀다. 나머지는 `Change`가 검사한다."""
+    found = json.loads(text[text.index("{") : text.rindex("}") + 1])
+    if isinstance(cleared := found.get("clear"), list):
+        found["clear"] = [CLEAR.get(str(name), name) for name in cleared]
+    return json.dumps({k: _filled(v) for k, v in found.items() if v is not None})
+
+
+def _filled(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _filled(v) for k, v in value.items() if v is not None}
+    return [_filled(one) for one in value] if isinstance(value, list) else value
 
 
 # ---------- 예시 ----------
@@ -188,6 +303,10 @@ SENTENCE = re.compile(r"([^.!?~\n]+|(?<=\d)\.(?=\d))([.!?~\n]*)")
 
 
 def _by_rules(said: str, tool: Tool) -> Change:
+    if found := _detail(said) or _cosmetics(said, tool):
+        return found
+    if tool in (Tool.COSMETICS, Tool.DETAIL):
+        tool = Tool.PRODUCTS
     if _calls_outfit(said, tool):
         return _outfit(said, tool)
     made: dict[str, Any] = {"reset": False, "clear": [], "unused": []}
@@ -517,3 +636,50 @@ def _used(word: str, things: bool) -> bool:
     found, unknown, dropped = by_rules(word)
     usable = {"kinds", "categories", *(["colors"] if things else [])}
     return not (unknown or dropped or found.keys() - usable)
+
+
+# ---------- 상세와 화장품 ----------
+DETAIL = re.compile(r"자세히|자세한|상세|사이즈|치수|재고|설명")
+
+
+def _detail(said: str) -> Change | None:
+    """ "이 바지 자세히 보여 줘". 가리킨 상품이 하나일 때만 읽는다."""
+    if not DETAIL.search(said) or OUTSIDE.search(said) or CALL.search(said):
+        return None
+    if not (THIS.search(said) or IT.search(said)):
+        return None
+    try:
+        things = _things(DETAIL.sub(" ", IT.sub(" ", said))) or [Thing()]
+    except Unclear:
+        return None
+    return Change(tool=Tool.DETAIL, detail=things[0]) if len(things) == 1 else None
+
+
+COSMETIC = {Category.SKINCARE, Category.LIP, Category.HAIRCARE}
+
+
+def _cosmetics(said: str, now: Tool) -> Change | None:
+    """성분이나 피부 타입을 말했을 때. 말을 읽는 일은 성분으로 찾기의 예시가 한다."""
+    here = now is Tool.COSMETICS
+    stay = Change(tool=now, unused=(said.strip(),)) if here else None
+    if OUTSIDE.search(said):
+        return stay
+    found = by_rules(said).found
+    clothes = {*found.get("categories", ())} - COSMETIC
+    if CALL.search(said) or clothes or found.keys() & {"kinds", "colors"}:
+        return None
+    heard = cosmetic(said)
+    small = {Op.CATEGORY, Op.RESET}  # 상품을 찾을 때도 하는 말
+    if not here and (
+        found.keys() & {*PRICES} or {c.op for c in heard.changes} <= small
+    ):
+        return None
+    return (
+        Change(
+            tool=Tool.COSMETICS,
+            cosmetics=tuple(heard.changes),
+            unused=tuple(word for word in heard.unknown if word in said),
+        )
+        if heard.changes
+        else stay
+    )

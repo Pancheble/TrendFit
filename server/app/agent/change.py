@@ -1,7 +1,8 @@
 """대화로 조건을 고치는 방법. 해석기는 `Change`만 답하고, 고치는 일은 코드가 한다.
 
 상품을 찾는 조건은 말로 찾기와 같고(search/reader.py의 `SearchConditions`) `apply`가 고친다.
-코디를 부르는 조건은 `OutfitConditions`이고 outfit.py가 고친다. 둘은 섞이지 않는다.
+코디를 부르는 조건은 `OutfitConditions`이고 outfit.py가 고친다. 화장품의 성분 조건은
+성분으로 찾기(cosmetics/conditions.py)와 같고 거기의 `apply`가 고친다. 셋은 섞이지 않는다.
 """
 
 from enum import StrEnum
@@ -11,6 +12,7 @@ from uuid import UUID
 from pydantic import Field, model_validator
 
 from app.contract import Category, ColorName, ContractModel
+from app.cosmetics.conditions import Change as CosmeticChange
 from app.outfit.compose import PARTS
 from app.outfit.listen import KINDS, Kind
 from app.search.reader import LONGEST, SearchConditions
@@ -19,11 +21,13 @@ from app.search.reader import LONGEST, SearchConditions
 class Tool(StrEnum):
     """대화가 부를 수 있는 일. 여기에 없는 이름은 형식에서 걸러진다.
 
-    모두 읽기만 한다. 화장품 추천은 여기에 이름을 더하고 router.py의 `chat`에서 부른다.
+    모두 읽기만 한다. router.py의 `chat`에서 부른다.
     """
 
     PRODUCTS = "products"
     OUTFIT = "outfit"
+    COSMETICS = "cosmetics"  # 성분과 피부 타입으로 화장품을 찾는다
+    DETAIL = "detail"  # 화면의 상품 하나를 자세히 본다. 조건은 바뀌지 않는다
 
 
 class Group(StrEnum):
@@ -110,11 +114,13 @@ SAME = OutfitChange()
 class Change(ContractModel):
     """한 말로 바꿀 것. 처음부터 → 지우기 → 빼기 → 바꾸기 → 더하기 순서로 고친다.
 
-    tool이 코디면 outfit만, 상품 찾기면 나머지만 쓴다.
+    tool이 코디면 outfit만, 화장품이면 cosmetics만, 상세면 detail만, 상품 찾기면 나머지만 쓴다.
     """
 
     tool: Tool = Tool.PRODUCTS
     outfit: OutfitChange = SAME
+    cosmetics: Annotated[tuple[CosmeticChange, ...], Field(max_length=20)] = ()
+    detail: Thing | None = None  # "이 바지 자세히 보여 줘"
     reset: bool = False
     clear: tuple[Group, ...] = ()  # "가격 제한은 없애 줘"
     remove: SearchConditions = NOTHING  # "남색은 빼 줘"
@@ -125,11 +131,18 @@ class Change(ContractModel):
 
     @model_validator(mode="after")
     def of_tool(self) -> Self:
-        """코디를 부르면서 찾는 조건을 고치거나, 그 반대면 답을 버린다."""
+        """부르지 않은 도구의 조건을 고치라고 하면 답을 버린다."""
         edits = (self.remove, self.replace, self.add) != (NOTHING,) * 3
-        search = edits or self.reset or bool(self.clear)
-        if search if self.tool is Tool.OUTFIT else self.outfit != SAME:
+        asked = {
+            Tool.PRODUCTS: edits or self.reset or bool(self.clear),
+            Tool.OUTFIT: self.outfit != SAME,
+            Tool.COSMETICS: bool(self.cosmetics),
+            Tool.DETAIL: self.detail is not None,
+        }
+        if any(asked[tool] for tool in Tool if tool is not self.tool):
             raise ValueError("부르지 않은 도구의 조건을 고치라고 했어요")
+        if self.tool is Tool.DETAIL and self.detail is None:
+            raise ValueError("어느 상품인지 말하지 않았어요")
         return self
 
 

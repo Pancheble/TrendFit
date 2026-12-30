@@ -302,7 +302,14 @@ function Search({
   );
 }
 
-function Results({ data }: { data: Recommendation }) {
+/** 찾은 화장품과 확인한 성분. 대화로 찾기(Chat.tsx)도 함께 쓴다 */
+export function Results({
+  data,
+  from = "cosmetics",
+}: {
+  data: Recommendation;
+  from?: "cosmetics" | "chat";
+}) {
   return (
     <section className="flex flex-col gap-4">
       <p role="status" className="text-sm text-neutral-600">
@@ -322,7 +329,7 @@ function Results({ data }: { data: Recommendation }) {
             <ul>
               <ProductCard
                 product={item.product}
-                clicked={{ from: "cosmetics", position: i + 1 }}
+                clicked={{ from, position: i + 1 }}
               />
             </ul>
             {item.reasons.length > 0 && (

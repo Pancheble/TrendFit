@@ -53,6 +53,12 @@ services:
       TREND_CRAWL_INSTAGRAM: ${TREND_CRAWL_INSTAGRAM:-}
       TREND_CRAWL_TIKTOK: ${TREND_CRAWL_TIKTOK:-}
       TREND_SOCIAL_HTML: ${TREND_SOCIAL_HTML:-}
+      # 대화로 찾기의 LLM(Bedrock의 모델 이름). 없으면 정해 둔 말만 읽는 예시가 읽는다.
+      # AWS 값은 파일에 적지 않고 셸에만 둔다(README.md의 "대화로 찾기")
+      AGENT_MODEL: ${AGENT_MODEL:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
       UV_PROJECT_ENVIRONMENT: /venv
       PYTHONDONTWRITEBYTECODE: 1
     ports: ["127.0.0.1:${SERVER_PORT:-8000}:8000"]

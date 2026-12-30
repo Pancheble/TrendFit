@@ -7,6 +7,7 @@ import type {
   ComposedOutfit,
   Conditions,
   Product,
+  ProductDetail,
 } from "./api/client";
 import { Chat } from "./Chat";
 import { nothing } from "./Search";
@@ -44,10 +45,12 @@ function answer(
   return {
     conditions: { ...nothing, ...conditions },
     outfit: { pinned: [], budget: null },
+    cosmetics: { include: [], exclude: [] },
     pinned: [],
     unused: [],
     sample: true,
     failed: false,
+    limited: false,
     tool: "products",
     products: {
       items: total ? [pants] : [],
@@ -59,6 +62,8 @@ function answer(
     },
     options: [],
     composed: null,
+    recommended: null,
+    detail: null,
     ...rest,
   };
 }
@@ -67,6 +72,7 @@ type Sent = {
   said: string;
   conditions: Conditions;
   outfit: Answer["outfit"];
+  cosmetics: Answer["cosmetics"];
   tool: Answer["tool"];
   offset: number;
   shown: string[];
@@ -75,6 +81,7 @@ type Sent = {
 // 코디를 부르지 않았을 때 함께 보내는 것
 const alone = {
   outfit: { pinned: [], budget: null },
+  cosmetics: { include: [], exclude: [] },
   tool: "products",
   shown: [],
 };
@@ -382,4 +389,206 @@ test("맞는 코디가 없으면 무엇을 풀지 묻고, 고른 것만 푼다",
     await screen.findByText("고정을 풀었어요: 기모 와이드 바지"),
   ).toBeTruthy();
   expect(sent[2]).toMatchObject({ outfit: { pinned: [], budget: 110000 } });
+});
+
+// ---------- 화장품 ----------
+type Shelf = NonNullable<Answer["recommended"]>;
+
+const serum = (id: string, name: string): Shelf["found"]["items"][number] => ({
+  product: { ...pants, id, name },
+  reasons: ["히알루론산이 들어 있어요"],
+  research: [],
+  ingredients: [],
+  source: {
+    label: "연습용 전성분",
+    sample: true,
+    url: null,
+    license: null,
+    license_url: null,
+    fetched_on: null,
+  },
+});
+
+function shelf(
+  cosmetics: Answer["cosmetics"],
+  found: Partial<Shelf["found"]> = {},
+  rest: Partial<Shelf> = {},
+): Answer {
+  const names = { hyaluronics: "히알루론산", fragrances: "향료" };
+  const keys = [...(cosmetics.include ?? []), ...(cosmetics.exclude ?? [])];
+  return answer(brown, {
+    tool: "cosmetics",
+    products: null,
+    cosmetics,
+    recommended: {
+      found: {
+        conditions: cosmetics,
+        terms: keys.map((key) => ({
+          key,
+          name: names[key as keyof typeof names],
+          ingredients: [],
+        })),
+        items: [serum("h", "무향 세럼")],
+        total: 1,
+        unverified: 0,
+        unknown: [],
+        ...found,
+      },
+      options: [],
+      empty: false,
+      ...rest,
+    },
+  });
+}
+
+test("화장품은 성분 조건이 이어지고, 칩으로 지우고 더 본다", async () => {
+  const wanted: Answer["cosmetics"] = {
+    category: "skincare",
+    include: ["hyaluronics"],
+    exclude: ["fragrances"],
+  };
+  const sent = show(
+    answer(brown),
+    shelf(wanted, { total: 2 }),
+    shelf(wanted, { total: 2, items: [serum("i", "두 번째 세럼")] }),
+    shelf({ ...wanted, exclude: [] }),
+  );
+  say("갈색 바지");
+  await screen.findByText("더했어요: 갈색");
+  say("향료 뺀 히알루론산 세럼");
+  expect(
+    await screen.findByText("더했어요: 스킨케어, 히알루론산 넣기, 향료 빼기"),
+  ).toBeTruthy();
+  expect(screen.getByText("화장품 2개를 찾았어요.")).toBeTruthy();
+  expect(screen.getByText("히알루론산이 들어 있어요")).toBeTruthy();
+  expect(screen.queryByRole("list", { name: "찾은 상품" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "더 보기" }));
+  expect(await screen.findByText("두 번째 세럼")).toBeTruthy();
+  expect(screen.getByText("무향 세럼")).toBeTruthy();
+  expect(sent[2]).toMatchObject({ said: "", offset: 1, cosmetics: wanted });
+
+  fireEvent.click(screen.getByRole("button", { name: "향료 빼기 조건 빼기" }));
+  expect(await screen.findByText("지웠어요: 향료 빼기")).toBeTruthy();
+  expect(sent[3]).toMatchObject({
+    said: "",
+    tool: "cosmetics",
+    conditions: { ...nothing, ...brown },
+    cosmetics: { ...wanted, exclude: [] },
+  });
+});
+
+test("맞는 화장품이 없으면 풀면 나오는 조건을 묻고, 아예 없으면 없다고 한다", async () => {
+  const wanted: Answer["cosmetics"] = {
+    category: "haircare",
+    include: ["hyaluronics"],
+    exclude: [],
+  };
+  const looser: Answer["cosmetics"] = { ...wanted, category: null };
+  const none = { total: 0, items: [] };
+  const sent = show(
+    shelf(wanted, none, {
+      options: [
+        {
+          label: "헤어케어",
+          conditions: {
+            skin_type: null,
+            include: ["hyaluronics"],
+            exclude: [],
+            category: null,
+          },
+          total: 3,
+        },
+      ],
+    }),
+    shelf(looser, none, { empty: true }),
+  );
+  say("히알루론산 샴푸");
+  expect(
+    await screen.findByText("맞는 화장품이 없어요. 어떤 조건을 풀까요?"),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "헤어케어 풀기 · 3개" }));
+  expect(
+    await screen.findByText("전성분을 확인한 화장품이 아직 없어요."),
+  ).toBeTruthy();
+  expect(sent[1]).toMatchObject({ said: "", cosmetics: looser });
+});
+
+// ---------- 자세히 ----------
+const detail: ProductDetail = {
+  ...pants,
+  price: null,
+  description: "따뜻한 바지예요",
+  detail_image_urls: [],
+  source: null,
+  seller_name: null,
+  sizes: [],
+  stock_known: true,
+};
+
+test("재고를 모르는 상품은 자세히에서 품절이라고 하지 않는다", async () => {
+  const sizes = [{ id: pants.id, size: "FREE", stock: 0, measurements: null }];
+  const seen = { tool: "detail", products: null } as const;
+  const sold = { ...detail, price: 29000, stock: 0, sizes };
+  show(
+    answer(brown, { ...seen, detail: { ...sold, stock_known: false } }),
+    answer(brown, { ...seen, detail: sold }),
+  );
+  say("이 바지 자세히");
+  expect(await screen.findByText(/재고는 확인하지 못했어요/)).toBeTruthy();
+  expect(screen.queryByText(/품절/)).toBeNull();
+  say("이 바지 자세히");
+  expect(await screen.findByText(/품절/)).toBeTruthy();
+});
+
+test("자세히 물으면 보던 목록을 두고 상품 하나를 보여 준다", async () => {
+  const seen = { tool: "detail", products: null } as const;
+  const sent = show(
+    answer(brown),
+    answer(brown, { ...seen, detail }),
+    answer(brown, seen),
+  );
+  say("갈색 바지");
+  await screen.findByText("더했어요: 갈색");
+  say("이 바지 자세히 보여 줘");
+  const card = await screen.findByRole("region", { name: "상품 자세히" });
+  expect(card.textContent).toContain("따뜻한 바지예요");
+  expect(card.textContent).toContain("기모");
+  expect(card.textContent).toContain("정보 없음"); // 없는 값은 지어내지 않는다
+  expect(screen.getByRole("list", { name: "찾은 상품" })).toBeTruthy();
+  expect(screen.queryByText("바뀐 조건이 없어요.")).toBeNull();
+
+  say("저거 자세히");
+  expect(
+    await screen.findByText(/보려는 상품의 이름을 눌러 주세요/),
+  ).toBeTruthy();
+  expect(sent[2]).toMatchObject({ tool: "products", shown: [pants.id] });
+  expect(screen.queryByRole("region", { name: "상품 자세히" })).toBeNull();
+});
+
+// ---------- 진짜 AI ----------
+test("하루 횟수를 다 쓰면 알리고 보던 것과 조건을 그대로 둔다", async () => {
+  const sent = show(
+    answer(brown, { sample: false }),
+    answer(brown, { limited: true, sample: false, products: null }),
+    answer({ kinds: ["pants"] }, { sample: false }),
+  );
+  say("갈색 바지");
+  await screen.findByText("더했어요: 갈색");
+  expect(screen.queryByText("예시")).toBeNull();
+  say("검정으로");
+  expect(
+    await screen.findByText(/오늘 말할 수 있는 횟수를 다 썼어요/),
+  ).toBeTruthy();
+  expect(screen.getByRole("list", { name: "찾은 상품" })).toBeTruthy();
+  // 칩은 계속 고칠 수 있다
+  fireEvent.click(screen.getByRole("button", { name: "갈색 빼기" }));
+  expect(await screen.findByText("지웠어요: 갈색")).toBeTruthy();
+  expect(sent[2]!.conditions).toEqual({ ...nothing, kinds: ["pants"] });
+});
+
+test("풀 조건이 하나뿐인데 없으면 둘 이상 지우라고 하지 않는다", async () => {
+  show(answer({ categories: ["shoes"] }, { total: 0 }));
+  say("신발");
+  expect(await screen.findByText(/그런 상품이 아직 없어요/)).toBeTruthy();
 });

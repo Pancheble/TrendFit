@@ -1,9 +1,16 @@
 // 대화로 부른 상품과 코디를 순위가 붙은 넓은 행으로 보여 준다. 근거는 서버가 준 값만 쓰고 점수는 없다
 import { Link } from "react-router";
-import type { Chat, ComposedOutfit, Conditions, Product } from "./api/client";
+import type {
+  Chat,
+  ComposedOutfit,
+  Conditions,
+  Product,
+  ProductDetail,
+} from "./api/client";
 import { PinItem } from "./Compose";
 import { buyable, outside, totalOf, unpriced, won } from "./LookCart";
 import { Cover } from "./Outfits";
+import { columns } from "./ProductDetail";
 import { choices } from "./Search";
 import { HeartButton } from "./wish";
 
@@ -200,5 +207,101 @@ export function LookRows({
         </li>
       ))}
     </ol>
+  );
+}
+
+/** 말로 물은 상품 하나. 등록된 값만 보이고 없는 값은 없다고 적는다 */
+export function DetailCard({
+  product,
+  onClose,
+}: {
+  product: ProductDetail;
+  onClose: () => void;
+}) {
+  const { id, name, brand, price, sizes, description, attributes } = product;
+  const named = (key: keyof typeof choices, values: string[]) => {
+    const labels: Record<string, string> = choices[key][1];
+    return values.map((value) => labels[value] ?? value).join(", ");
+  };
+  const facts: [string, string][] = [
+    ["색", named("colors", attributes.color ? [attributes.color.name] : [])],
+    ["소재", named("materials", attributes.materials ?? [])],
+    ["핏", named("fits", attributes.fit ? [attributes.fit] : [])],
+    ["무늬", named("patterns", attributes.pattern ? [attributes.pattern] : [])],
+    ["기장", named("lengths", attributes.length ? [attributes.length] : [])],
+  ];
+  return (
+    <section
+      aria-label="상품 자세히"
+      className="grid gap-4 rounded-2xl border border-neutral-900 p-4 md:grid-cols-[11rem_minmax(0,1fr)]"
+    >
+      {product.image_url && (
+        <img
+          src={product.image_url}
+          alt=""
+          className="aspect-[5/6] w-40 bg-[#e6e9ee] object-cover md:w-full"
+        />
+      )}
+      <div className="flex min-w-0 flex-col items-start gap-3">
+        <div className="flex w-full items-start justify-between gap-3">
+          <div className="min-w-0">
+            {brand && <p className="text-[13px] font-bold">{brand}</p>}
+            <h2 className="text-lg break-keep [overflow-wrap:anywhere]">
+              {name}
+            </h2>
+            <p className="font-bold tabular-nums">{won(price)}</p>
+          </div>
+          <button
+            type="button"
+            aria-label="자세히 닫기"
+            className="grid size-11 flex-none place-items-center text-xl"
+            onClick={onClose}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+        <dl className="grid grid-cols-[4rem_1fr] gap-y-1 text-sm">
+          {facts.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-neutral-600">{label}</dt>
+              <dd>{value || "정보 없음"}</dd>
+            </div>
+          ))}
+        </dl>
+        {sizes.length > 0 && (
+          <ul aria-label="사이즈" className="flex flex-col gap-1 text-sm">
+            {sizes.map(({ size, stock, measurements }) => (
+              <li key={size} className="tabular-nums">
+                <strong>{size}</strong>{" "}
+                {price === null
+                  ? "가격 정보가 없어 살 수 없어요"
+                  : stock
+                    ? `재고 ${stock}개`
+                    : product.stock_known
+                      ? "품절"
+                      : "재고는 확인하지 못했어요"}
+                {measurements &&
+                  columns
+                    .filter(([key]) => measurements[key] != null)
+                    .map(([key, label]) => ` · ${label} ${measurements[key]}cm`)
+                    .join("")}
+              </li>
+            ))}
+          </ul>
+        )}
+        {description && (
+          <p className="line-clamp-4 text-sm whitespace-pre-line text-neutral-600">
+            {description}
+          </p>
+        )}
+        <Link
+          to={`/products/${id}`}
+          state={{ from: "chat" }}
+          className="inline-flex min-h-11 items-center font-bold underline"
+        >
+          상품 화면에서 보기
+        </Link>
+      </div>
+    </section>
   );
 }

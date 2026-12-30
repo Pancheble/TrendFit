@@ -58,7 +58,7 @@ def change(
     pinned = [
         i for i in pinned if i not in known or _part(known[i]) not in change.release
     ]
-    found = [_which(thing, shown, pinned, known) for thing in change.pin]
+    found = [which(thing, shown, pinned, known) for thing in change.pin]
     chosen = [one for one in [*found, picked] if one]
     if unclear := None in found:
         chosen = []
@@ -85,7 +85,7 @@ def _part(product: Product) -> object:
     return product.attributes.category
 
 
-def _which(
+def which(
     thing: Thing,
     shown: Sequence[UUID],
     pinned: Sequence[UUID],

@@ -34,7 +34,7 @@ flowchart LR
 - 서버는 CloudFront의 주소 목록에서 온 요청만 받고(보안 그룹), 우리 CloudFront가 붙이는 `X-Origin-Key`가 없으면 nginx가 403으로 막는다. SSH, DB, 검색 엔진 포트는 열지 않는다.
 - CloudFront는 `/assets/*`(이름이 빌드마다 바뀌는 화면 파일)만 캐시한다. `/api`를 포함한 나머지는 캐시하지 않고 쿠키와 헤더를 그대로 넘긴다.
 - 접속자는 HTTPS로만 쓴다. CloudFront에서 서버까지는 HTTP다. 도메인이 없어 서버에 인증서를 둘 수 없어서다. 도메인을 사면 여기도 HTTPS로 바꾼다.
-- 접속자 IP를 쓰는 코드는 지금 없다(로그인 제한은 이메일로 센다). 서버에는 CloudFront가 맨 뒤에 붙인 진짜 IP만 넘기니, 나중에 `request.client.host`를 써도 된다.
+- 접속자 IP(`request.client.host`)는 로그인하지 않은 사람이 대화로 말한 횟수를 셀 때만 쓴다(`server/app/agent/limit.py`). CloudFront가 맨 뒤에 붙인 진짜 IP만 서버에 넘기고, DB에는 SHA-256으로 바꿔 두고 다음 날 처음 셀 때 지운다. 로그인 제한은 이메일로 센다.
 
 ## 처음 만들기
 
@@ -55,7 +55,7 @@ aws cloudformation deploy --region ap-northeast-2 --stack-name trendfit-iam --te
 | 이름 | 누가 | 할 수 있는 일 |
 | --- | --- | --- |
 | `trendfit-deploy` 역할 | GitHub Actions. 이 저장소의 `dev` 브랜치만 | 이미지 올리기, 서버에 `trendfit-deploy` 문서 하나만 보내기 |
-| `trendfit-server` 역할 | EC2 서버 | 이미지 받기, `/trendfit` 값 읽기, 백업 올리고 받기, Systems Manager 연결 |
+| `trendfit-server` 역할 | EC2 서버 | 이미지 받기, `/trendfit` 값 읽기, 백업 올리고 받기, Systems Manager 연결, 대화로 찾기의 모델 하나 부르기 |
 | `trendfit-operator` 정책 | 서버를 만들 사람에게 붙인다 | 서울 리전의 EC2·ECR·Systems Manager·CloudFormation·CloudWatch, CloudFront, CloudShell, 백업 버킷, 서버 역할의 `iam:PassRole` |
 
 ### 2. 비밀 값 (서버를 만들 사람)
@@ -129,6 +129,27 @@ aws ssm start-session --region ap-northeast-2 --document-name AWS-StartInteracti
 | 이름 | 값 | 하는 일 |
 |---|---|---|
 | `REAL_PRODUCTS_ONLY` | `1` | 가상 입점사 상품과 합성 상품을 어디에서도 보이지 않는다 |
+
+### 대화로 찾기에 진짜 LLM 켜기
+
+켜지 않으면 정해 둔 말만 읽는 예시가 답한다. 아직 실제 서버에 켜 보지 않았다. 모델과 비용은 [대화로 찾기](../validation/chat.md)에 있다. 아래를 차례로 한다.
+
+1. 계정 관리자가 [1번](#1-역할과-권한-계정-관리자)의 `trendfit-iam` 명령을 다시 돌린다. `trendfit-server` 역할이 그 모델 하나를 부를 수 있게 된다. 이 계정에서 Bedrock의 그 모델을 쓸 수 있는지(처음이면 사용 신청이 필요할 수 있다)와 분당 요청 한도를 함께 확인한다.
+2. 컨테이너가 서버의 역할을 쓰게 연다. **모든 컨테이너가 서버의 권한(백업 읽고 쓰기, `/trendfit`의 비밀 값 읽기)도 얻는다.** 그래도 되는지 먼저 정한다. 액세스 키를 서버에 두는 것보다는 낫다고 봤다. 서버를 새로 만들지 않고 설정만 바뀐다.
+
+    ```bash
+    aws cloudformation deploy --region ap-northeast-2 --stack-name trendfit --template-file deploy/aws.yaml --parameter-overrides ContainerRole=yes
+    ```
+
+3. 모델 이름을 넣고 배포를 한 번 돌린다. 비밀이 아니라 `String`으로 둔다.
+
+    ```bash
+    aws ssm put-parameter --name /trendfit/AGENT_MODEL --type String --value global.anthropic.claude-haiku-4-5-20251001-v1:0
+    ```
+
+4. 화면에서 한 번 말해 "예시" 표시가 없는지 본다. 권한이 없으면 예시로 답하고 서버 로그에 "LLM을 부를 수 없어 예시로 읽음"이 남는다.
+
+끄려면 `/trendfit/AGENT_MODEL`을 지우고 배포를 한 번 돌린다.
 
 ### 무신사·에이블리 상품 가져오기
 
@@ -245,7 +266,7 @@ aws cloudformation deploy --region ap-northeast-2 --stack-name trendfit --templa
 - 검색 엔진과 워커를 켠 값이다. 같은 서버에서 돌아서 꺼도 줄지 않는다.
 - `t3`는 CPU를 오래 많이 쓰면 추가 요금이 붙는다. 그 단가는 미확인이다.
 - 4GB인 `t3.medium`($0.052/시간)으로 줄이면 한 달 약 $38이 준다.
-- Bedrock과 외부 이미지 API 요금은 넣지 않았다.
+- Bedrock과 외부 이미지 API 요금은 넣지 않았다. 대화로 찾기는 말 하나의 비용을 [따로 쟀다](../validation/chat.md).
 
 ### 나중: Fargate와 관리형 서비스
 
