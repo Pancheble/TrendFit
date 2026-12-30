@@ -32,6 +32,14 @@ class Category(StrEnum):
     HAIRCARE = "haircare"
 
 
+class Gender(StrEnum):
+    """누구 옷으로 파는 상품인지. 쇼핑몰의 분류를 따르고, 모르면 추측하지 않고 null이다."""
+
+    FEMALE = "female"
+    MALE = "male"
+    UNISEX = "unisex"
+
+
 class ColorName(StrEnum):
     BLACK = "black"
     WHITE = "white"

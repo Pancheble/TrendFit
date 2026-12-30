@@ -13,12 +13,12 @@ from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.catalog.models import Product
-from app.contract import Attributes, Category, ProductKind
+from app.contract import Attributes, Category, Gender, ProductKind
 from app.db import get_engine
 
 if TYPE_CHECKING:
@@ -101,6 +101,7 @@ def register(session: Session, item: Product, *, commit: bool = True) -> UUID:
         price=item.price,
         detail_image_urls=item.detail_image_urls,
         attributes=item.attributes,
+        gender=item.gender,
     )
     new = statement.excluded
     session.execute(
@@ -114,6 +115,8 @@ def register(session: Session, item: Product, *, commit: bool = True) -> UUID:
                 "list_price": None,
                 "detail_image_urls": new.detail_image_urls,
                 "fetched_on": new.fetched_on,
+                # 페이지를 다시 읽을 때는 성별을 모른다. 알던 값을 지우지 않는다
+                "gender": func.coalesce(new.gender, Product.gender),
             },
         )
     )
@@ -209,6 +212,7 @@ class CatalogEntry(BaseModel):
     image_url: str
     price: int = Field(gt=0)
     detail_image_urls: list[str] = Field(min_length=1)
+    gender: Gender | None = None
 
     def to_product(self) -> Product:
         source, original = canonical(self.source_url)
@@ -229,6 +233,7 @@ class CatalogEntry(BaseModel):
             price=self.price,
             detail_image_urls=list(dict.fromkeys(self.detail_image_urls)),
             attributes=Attributes(category=self.category),
+            gender=self.gender,
         )
 
 
@@ -256,6 +261,7 @@ def export_catalog(session: Session, path: Path) -> int:
                 "image_url": row.image_url,
                 "price": row.price,
                 "detail_image_urls": row.detail_image_urls,
+                "gender": row.gender,
             }
         )
         for row in rows

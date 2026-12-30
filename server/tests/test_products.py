@@ -1,6 +1,6 @@
 """본보기 시험: DB에 준비하고, API를 부르고, 밖에서 보이는 응답만 확인한다."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -11,10 +11,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError, StatementError
 from sqlalchemy.orm import Session
 
+from app.catalog.marketplace import CatalogEntry, register
 from app.catalog.marketplace import product as market_product
-from app.catalog.marketplace import register
 from app.catalog.models import Product, ProductSize
-from app.contract import Attributes, Category, ProductKind
+from app.contract import Attributes, Category, Gender, ProductKind
 
 
 def product(**overrides: Any) -> Product:
@@ -226,3 +226,26 @@ def test_쇼핑몰_상품은_판매가와_상세_사진을_저장하고_재등�
     assert detail["price"] == 10500
     assert detail["brand"] is None and detail["list_price"] is None
     assert detail["detail_image_urls"] == [image]
+
+
+def test_상품_페이지를_다시_읽어도_알던_성별은_남는다(session: Session) -> None:
+    url, photo = "https://www.musinsa.com/products/1", "https://image.example.com/1.jpg"
+    detail = "https://image.example.com/2.jpg"
+    entry = CatalogEntry(
+        source_url=url,
+        category=Category.TOP,
+        fetched_on=date(2026, 12, 30),
+        name="셔츠",
+        image_url=photo,
+        price=10_000,
+        detail_image_urls=[detail],
+        gender=Gender.MALE,
+    )
+    product_id = register(session, entry.to_product())
+    again = market_product(
+        url, Category.TOP, {"og:title": "셔츠", "og:image": photo}, "", [detail]
+    )
+    register(session, again)
+
+    session.expire_all()
+    assert session.get_one(Product, product_id).gender is Gender.MALE

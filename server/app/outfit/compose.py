@@ -16,6 +16,8 @@
 - 트렌드 사진(app.trend.looks)이 있으면 한 벌마다 사진 한 장을 본보기로 삼아, 사진 속 옷과
   닮은 상품의 취향에 사진 비교점수를 더한다. 유행하는 옷은 반드시 넣는다.
   사진이 모자라면 나머지는 전과 같다.
+- 한 벌에 여성 옷과 남성 옷을 함께 넣지 않는다. 공용이거나 성별을 모르는 상품은 어느
+  쪽에나 넣는다. 고정한 옷의 성별이 있으면 그쪽으로, 없으면 점수가 높은 쪽으로 만든다.
 - 점수는 추천할 코디를 고르는 데만 쓰고 밖으로 내보내지 않는다.
 
 이 파일의 `search`까지는 DB를 모른다. 실험(experiments/outfit_beam.py)이 같은 함수를 잰다.
@@ -38,7 +40,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.catalog.marketplace import LABELS
 from app.catalog.models import Product, ProductSize
-from app.contract import Attributes, Category, Color, ProductKind
+from app.contract import Attributes, Category, Color, Gender, ProductKind
 from app.reco import preference, ranking
 from app.reco.models import Ranking, RankingRun, SlotPreference
 from app.reco.preference import features
@@ -111,6 +113,7 @@ class Item(NamedTuple):
     # 가격 정보가 있는지. 없으면 price는 0이고 값이 아니다. 예산이 있으면 후보에서 빼고
     # (recommend), 고정한 상품에 없으면 예산을 받지 않는다(narrow)
     priced: bool = True
+    gender: Gender | None = None  # 모르면 null. 누구 옷과도 함께 넣는다
 
 
 Weights = tuple[float, float]
@@ -321,6 +324,31 @@ def follow(
     return None if any(wanted.get(part) == [] for part in restricted) else wanted
 
 
+def side_of(items: Iterable[Item]) -> Gender | None:
+    """누구 옷인지. 여성 옷이나 남성 옷이 없거나, 이미 둘이 섞였으면 None이다."""
+    found = {item.gender for item in items} & {Gender.FEMALE, Gender.MALE}
+    return found.pop() if len(found) == 1 else None
+
+
+def suits(item: Item, side: Gender | None) -> bool:
+    """side의 옷과 한 벌에 넣을 수 있는지. side가 None이면 가리지 않는다."""
+    return side is None or item.gender in (side, Gender.UNISEX, None)
+
+
+def sides(
+    pinned: Sequence[Item], options: Mapping[Category, Sequence[Item]]
+) -> tuple[Gender | None, ...]:
+    """한 벌을 만들어 볼 성별. 고정한 옷이 정해 주지 않으면 여성과 남성을 다 해 본다."""
+    genders = {item.gender for items in options.values() for item in items}
+    both = {Gender.FEMALE, Gender.MALE}
+    if side := side_of(pinned):
+        return (side,)
+    # 사람이 남녀 옷을 함께 고정했으면 그대로 두고 나머지도 가리지 않는다
+    if both <= {item.gender for item in pinned} or not both <= genders:
+        return (None,)
+    return (Gender.FEMALE, Gender.MALE)
+
+
 def compose(
     pinned: Sequence[Item],
     options: Mapping[Category, Sequence[Item]],
@@ -337,11 +365,40 @@ def compose(
     그것까지 다시 넣는다. 채울 부위가 없으면 고정한 것만으로 한 벌이다.
     """
 
-    def left() -> dict[Category, list[Item]]:
-        return {
-            part: [item for item in items if item.id not in used]
-            for part, items in options.items()
-        }
+    genders = sides(pinned, options)
+
+    def best(guide: Guide | None = None, again: bool = False) -> Look:
+        """남녀 옷을 섞지 않고 만든 것 중 점수가 가장 높은 한 벌."""
+        found: list[Look] = []
+        failed: list[CannotCompose] = []
+        for side in genders:
+            left = {
+                part: [
+                    item
+                    for item in items
+                    if suits(item, side) and (again or item.id not in used)
+                ]
+                for part, items in options.items()
+            }
+            if (wanted := follow(guide, left) if guide else left) is None:
+                continue
+            try:
+                found.append(
+                    search(
+                        pinned,
+                        narrow(wanted, pinned, budget),
+                        budget,
+                        comparisons=guide.comparisons if guide else None,
+                    )
+                )
+            except CannotCompose as error:
+                failed.append(error)
+        if found:
+            return min(found, key=by_score)
+        if not failed:
+            raise CannotCompose("따라 입을 수 없는 사진이에요")
+        # 예산을 가장 적게 늘려도 되는 쪽을 알려 준다
+        raise min(failed, key=lambda e: inf if e.minimum is None else e.minimum)
 
     looks: list[Look] = []
     used = set(seen)
@@ -349,25 +406,19 @@ def compose(
     for guide in guides:
         if len(looks) == size:
             break
-        if wanted := follow(guide, left()):
-            try:
-                look = search(
-                    pinned,
-                    narrow(wanted, pinned, budget),
-                    budget,
-                    comparisons=guide.comparisons,
-                )
-            except CannotCompose:
-                continue
-            looks.append(look)
-            used.update(item.id for item in look.items)
+        try:
+            look = best(guide)
+        except CannotCompose:
+            continue
+        looks.append(look)
+        used.update(item.id for item in look.items)
     while len(looks) < size:
         try:
-            look = search(pinned, narrow(left(), pinned, budget), budget)
+            look = best()
         except CannotCompose:
             if looks:
                 break
-            look = search(pinned, narrow(options, pinned, budget), budget)
+            look = best(again=True)
             used.clear()
         looks.append(look)
         used.update(item.id for item in look.items)
@@ -458,6 +509,7 @@ def load_items(
             Ranking.score,
             offered(),
             keyword_column(trends),
+            Product.gender,
         )
         .outerjoin(Ranking, Ranking.product_id == Product.id)
         .where(
@@ -467,7 +519,7 @@ def load_items(
     ).all()
     popular = ranking.popularity(
         (product_id, attributes.category, points)
-        for product_id, _, attributes, points, _, _ in rows
+        for product_id, _, attributes, points, _, _, _ in rows
         if points is not None
     )
     taste = taste_reader(session, user_id)
@@ -484,10 +536,11 @@ def load_items(
                 tone_of(attributes.color),
                 taste(attributes, popular.get(product_id, 0.0)) + bonus(keyword),
                 priced=price is not None,
+                gender=gender,
             ),
             bool(usable),
         )
-        for product_id, price, attributes, _, usable, keyword in rows
+        for product_id, price, attributes, _, usable, keyword, gender in rows
     ]
 
 
@@ -528,12 +581,18 @@ def recommend(
 
     options: dict[Category, list[Item]] = {part: [] for part in wanted}
     unpriced = False
+    side = side_of(fixed)
+    other: set[Category] = set()  # 고정한 옷과 성별이 다른 상품만 있을 수 있는 부위
     for item, usable in items:
         if usable and item.part in wanted and (only is None or item.id in only):
-            if budget is None or item.priced:
+            if not suits(item, side):
+                other.add(item.part)
+            elif budget is None or item.priced:
                 options[item.part].append(item)
             else:
                 unpriced = True
+    if parts is not None and not unpriced and any(not options[p] for p in other):
+        raise CannotCompose("고정한 옷과 함께 입을 성별의 상품이 없어요")
     if parts is None:
         options = {part: found for part, found in options.items() if found}
     if not fixed and not options and unpriced:

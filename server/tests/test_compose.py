@@ -14,7 +14,7 @@ from test_products import product
 
 from app.catalog.models import Product, ProductSize
 from app.catalog.virtual import lab
-from app.contract import Attributes, Category, ColorName, ProductKind
+from app.contract import Attributes, Category, ColorName, Gender, ProductKind
 from app.outfit.compose import (
     CannotCompose,
     Item,
@@ -32,6 +32,7 @@ from app.reco import home, preference, ranking
 from app.reco.log import record
 from app.reco.models import Action, ActionKind
 from app.shop.models import User
+from app.trend.looks import Guide
 
 FULL = [Category.OUTER, Category.TOP, Category.BOTTOM, Category.SHOES, Category.LIP]
 
@@ -535,3 +536,103 @@ def test_쇼핑몰_상품은_가격과_재고를_몰라도_코디에_넣고_예�
     known = put(session, "top", price=10_000)
     [look] = compose(client, budget=1_000_000).json()
     assert ids(look) == [str(known)]
+
+
+# ---------- 성별 ----------
+F, M, U = Gender.FEMALE, Gender.MALE, Gender.UNISEX
+
+
+def wear(part: Category, gender: Gender | None, taste: float = 0.5) -> Item:
+    return item(part, 1_000, taste)._replace(gender=gender)
+
+
+def genders(items: Any) -> set[Gender | None]:
+    return {it.gender for it in items}
+
+
+def test_한_벌에_남녀_옷이_섞이지_않는다() -> None:
+    rng = Random(7)
+    options = {
+        part: [wear(part, rng.choice([F, M, U, None]), rng.random()) for _ in range(40)]
+        for part in FULL[:3]
+    }
+
+    looks = compose_items([], options)
+
+    assert len(looks) == 5
+    assert all(not {F, M} <= genders(look.items) for look in looks)
+
+
+def test_섞을_때보다_점수가_낮아도_한쪽으로_만든다() -> None:
+    best, worse = wear(Category.TOP, F, 1.0), wear(Category.TOP, M, 0.1)
+    trousers, skirt = wear(Category.BOTTOM, M, 1.0), wear(Category.BOTTOM, F, 0.3)
+    options = {Category.TOP: [best, worse], Category.BOTTOM: [trousers, skirt]}
+
+    looks = compose_items([], options)
+
+    assert [look.items for look in looks] == [(best, skirt), (worse, trousers)]
+
+
+def test_고정한_옷의_성별을_따르고_모르거나_공용이면_함께_넣는다() -> None:
+    options = {
+        Category.BOTTOM: [
+            wear(Category.BOTTOM, F, 1.0),
+            wear(Category.BOTTOM, M, 0.1),
+            wear(Category.BOTTOM, U, 0.1),
+            wear(Category.BOTTOM, None, 0.1),
+        ]
+    }
+    man, anyone = wear(Category.TOP, M), wear(Category.TOP, None)
+
+    looks = compose_items([man], options)
+    assert {look.items[1].gender for look in looks} == {M, U, None}
+
+    assert compose_items([anyone], options)[0].items[1].gender is F
+
+
+def test_남녀_옷을_함께_고정했으면_나머지를_가리지_않는다() -> None:
+    pinned = [wear(Category.OUTER, F), wear(Category.TOP, M)]
+    options = {Category.BOTTOM: [wear(Category.BOTTOM, F), wear(Category.BOTTOM, M)]}
+
+    assert len(compose_items(pinned, options)) == 2
+
+
+def test_예산이_모자라면_더_싸게_되는_쪽의_금액을_알려_준다() -> None:
+    options = {
+        part: [
+            wear(part, F)._replace(price=30_000),
+            wear(part, M)._replace(price=20_000),
+        ]
+        for part in (Category.TOP, Category.BOTTOM)
+    }
+
+    with pytest.raises(CannotCompose) as error:
+        compose_items([], options, 10_000)
+    assert error.value.minimum == 40_000
+    assert genders(compose_items([], options, 40_000)[0].items) == {M}
+
+
+def test_사진을_따라_입을_때도_섞지_않는다() -> None:
+    skirt = wear(Category.BOTTOM, F)
+    his, hers = wear(Category.TOP, M, 1.0), wear(Category.TOP, F, 0.1)
+    guide = Guide(Category.BOTTOM, {skirt.id: 1.0, his.id: 1.0})
+
+    [look] = compose_items(
+        [], {Category.TOP: [his, hers], Category.BOTTOM: [skirt]}, guides=[guide]
+    )
+
+    assert [it.id for it in look.items] == [hers.id, skirt.id]
+
+
+def test_고정한_옷과_성별이_맞는_상품이_없으면_이유를_알린다(
+    session: Session,
+) -> None:
+    shirt = put(session, "top", name="남자 셔츠", gender=M)
+    put(session, "bottom", name="남자 바지", gender=M)
+    skirt = put(session, "bottom", name="여자 치마", gender=F)
+
+    looks = recommend(session, pinned=[shirt])
+    assert [[p.name for p in look] for look in looks] == [["남자 셔츠", "남자 바지"]]
+
+    with pytest.raises(CannotCompose, match="성별"):
+        recommend(session, pinned=[shirt], parts=[Category.BOTTOM], only=[skirt])

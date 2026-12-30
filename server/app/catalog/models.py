@@ -26,6 +26,7 @@ from app.contract import (
     Category,
     ColorName,
     ContractModel,
+    Gender,
     Material,
     ProductKind,
 )
@@ -118,6 +119,17 @@ class Product(Base):
         ARRAY(String), server_default="{}"
     )
     attributes: Mapped[Attributes] = mapped_column(AttributesJSON)
+    # 한 벌에 남녀 옷을 섞지 않는 데 쓴다(outfit/compose.py). 모르면 null이다
+    gender: Mapped[Gender | None] = mapped_column(
+        Enum(
+            Gender,
+            name="gender",
+            native_enum=False,
+            create_constraint=True,
+            length=10,
+            values_callable=lambda genders: [gender.value for gender in genders],
+        )
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
