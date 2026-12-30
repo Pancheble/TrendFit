@@ -6,7 +6,7 @@
 flowchart TB
     U[사용자] --> FE[React + Vite]
     FE --> BE[쇼핑몰 백엔드<br/>FastAPI]
-    BE <--> AI[AI 검색·추천 서비스<br/>LangGraph]
+    BE <--> AI[AI 검색·추천 서비스]
     BE --> DB[(PostgreSQL)]
     BE --> OS[(OpenSearch)]
     AI --> OS
@@ -55,7 +55,7 @@ flowchart TB
 | Backend | FastAPI, Pydantic, SQLAlchemy, Alembic | AI·데이터 코드와 같은 언어, 요청과 LLM 출력의 형식 검증 |
 | DB | PostgreSQL | 상품·주문·성분 관계 |
 | 검색 | OpenSearch(Nori, BM25, HNSW, RRF) | 한국어 키워드 검색과 벡터 검색을 한곳에서 결합 |
-| LLM·에이전트 | Bedrock(모델은 비교 후 선정), LangGraph | 크레딧 활용, 대화 상태와 도구 호출 관리 |
+| LLM·에이전트 | Bedrock(모델은 비교 후 선정). 대화로 찾기는 [Claude Haiku 4.5](../validation/chat.md) | 크레딧 활용. LangGraph는 쓰지 않는다. 말 하나에 LLM을 한 번 부르고 도구 하나를 코드가 부르며, 대화 상태는 조건뿐이라 관리할 것이 없다. 도구를 여러 번 이어 부르게 되면 다시 본다 |
 | 임베딩 | BGE-M3(글), FashionCLIP(옷 이미지) 후보 | 한국어 상품 설명, 패션 특징 |
 | 이미지 | 범용 편집 모델, CatVTON·IDM-VTON 후보, SAM 계열 | [입어 보기 방식 비교](../product/core-features.md) |
 | 데이터 처리 | Scrapy, Playwright, Polars, Parquet, Kiwi | 허용된 자료 수집, 대량 정제, 한국어 처리 |

@@ -1,4 +1,4 @@
-// 대화로 상품을 찾고 코디 부르기. 조건은 화면이 들고 있다가 한 말과 함께 보내고, 서버가 고친 것을 받는다
+// 대화로 상품과 화장품을 찾고 코디 부르기. 조건은 화면이 들고 있다가 한 말과 함께 보내고, 서버가 고친 것을 받는다
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
@@ -7,9 +7,14 @@ import {
   type Chat as Answer,
   type ComposedOutfit,
   type Conditions,
+  type CosmeticConditions,
+  type ProductDetail,
+  type Recommendation,
 } from "./api/client";
-import { LookRows, ProductRows } from "./ChatResults";
+import { DetailCard, LookRows, ProductRows } from "./ChatResults";
 import { budgets } from "./Compose";
+import { Results } from "./Cosmetics";
+import { categoryLabels, skinTypeLabels } from "./labels";
 import { won } from "./LookCart";
 import { counts, outlineButton } from "./ProductList";
 import {
@@ -37,17 +42,21 @@ const groups: [Answer["options"][number]["group"], string][] = [
 
 type OutfitConditions = Answer["outfit"];
 type Pinned = Answer["pinned"];
+type Shelf = NonNullable<Answer["recommended"]>;
 
 /** 말하거나, 고친 조건으로 찾거나, 다음 상품을 부르거나, 고른 상품으로 코디를 부른다 */
 type Turn = {
   said?: string;
   conditions?: Conditions;
   outfit?: OutfitConditions;
+  cosmetics?: CosmeticConditions;
   tool?: Answer["tool"];
   offset?: number;
   shown?: string[]; // 말할 때 화면에 있던 상품. "이 바지"를 여기서 찾는다
   pick?: string;
 };
+/** 결과 자리에 보이는 것. 자세히 보기는 보던 것 위에 잠깐 얹힌다 */
+type View = Exclude<Answer["tool"], "detail">;
 type Line = { id: number; said?: string; reply: string[] };
 
 /** 조건을 묶음마다 사람이 읽는 말로 적는다 */
@@ -107,13 +116,39 @@ function outfitResult({ composed }: Answer): string {
   }`;
 }
 
+/** 화장품 조건을 사람이 읽는 말로 적는다. 성분의 이름은 서버가 준다 */
+function shelfWords({ conditions, terms }: Recommendation): string[] {
+  const { category, skin_type, include = [] } = conditions;
+  return [
+    ...(category ? [categoryLabels[category]] : []),
+    ...(skin_type ? [`${skinTypeLabels[skin_type]} 피부`] : []),
+    ...terms.map(
+      ({ key, name }) => `${name} ${include.includes(key) ? "넣기" : "빼기"}`,
+    ),
+  ];
+}
+
+function shelfResult({ found, options, empty }: Shelf): string {
+  if (found.total)
+    return `화장품 ${found.total.toLocaleString("ko-KR")}개를 찾았어요.`;
+  if (empty) return "전성분을 확인한 화장품이 아직 없어요.";
+  return options.length
+    ? "맞는 화장품이 없어요. 어떤 조건을 풀까요?"
+    : "맞는 화장품이 없어요. 조건 하나만 풀어서는 나오지 않아요. 조건을 둘 이상 지워 보세요.";
+}
+
 /** 서버가 실제로 고친 것만 말한다. 앞뒤의 조건을 견줘서 적는다 */
 function explain(
   before: Conditions,
   answer: Answer,
   last: Answer | undefined,
+  shelf: Shelf | undefined,
 ): string[] {
-  const { failed, unused, products, options } = answer;
+  const { failed, limited, unused, products, options, recommended } = answer;
+  if (limited)
+    return [
+      "오늘 말할 수 있는 횟수를 다 썼어요. 조건은 그대로예요. 칩을 고치면 계속 찾을 수 있어요.",
+    ];
   if (failed) return ["말을 읽지 못해서 조건을 그대로 두었어요."];
   const reply = outfitChanges(last, answer);
   const old = worded(before);
@@ -131,15 +166,32 @@ function explain(
       now[group]!.length === 0 &&
       (group === "type" || group === "colors");
   }
+  if (recommended) {
+    const had = shelf ? shelfWords(shelf.found) : [];
+    const has = shelfWords(recommended.found);
+    const come = has.filter((one) => !had.includes(one));
+    const gone = had.filter((one) => !has.includes(one));
+    if (come.length) reply.push(`더했어요: ${come.join(", ")}`);
+    if (gone.length) reply.push(`지웠어요: ${gone.join(", ")}`);
+  }
   if (again)
     reply.push("그것만 빼고 찾지는 못해서, 지운 것도 다시 나올 수 있어요.");
   if (unused.length)
     reply.push(
       `조건으로 쓰지 못했어요: ${unused.map((one) => `'${one}'`).join(", ")}`,
     );
+  if (answer.tool === "detail") {
+    reply.push(
+      answer.detail
+        ? `자세히 보여 드려요: ${answer.detail.name}`
+        : "어느 상품인지 분명하지 않아요. 보려는 상품의 이름을 눌러 주세요.",
+    );
+    return reply;
+  }
   if (!reply.length) reply.push("바뀐 조건이 없어요.");
 
-  if (answer.composed) reply.push(outfitResult(answer));
+  if (recommended) reply.push(shelfResult(recommended));
+  else if (answer.composed) reply.push(outfitResult(answer));
   else if (!products) reply.push("어떤 상품을 찾을까요?");
   else if (products.total)
     reply.push(
@@ -147,10 +199,14 @@ function explain(
     );
   else if (options.length)
     reply.push("맞는 상품이 없어요. 어떤 조건을 풀까요?");
+  else if (Object.values(now).filter((values) => values.length).length === 1)
+    reply.push("그런 상품이 아직 없어요. 다른 조건으로 말해 보세요.");
   else
     reply.push(
       "맞는 상품이 없어요. 조건 하나만 풀어서는 나오지 않아요. 조건을 둘 이상 지워 보세요.",
     );
+  if (options.some(({ group }) => group === "price"))
+    reply.push("가격 정보가 없는 상품은 가격 조건이 있으면 나오지 않아요.");
   if (products?.loose && products.total)
     reply.push(
       `'${answer.conditions.text}'에 꼭 맞는 상품은 없어서 나머지 조건으로 찾았어요.`,
@@ -164,18 +220,24 @@ export function Chat() {
   const [products, setProducts] = useState<Answer["products"]>(null);
   const [looks, setLooks] = useState<ComposedOutfit[]>([]);
   const [open, setOpen] = useState(false); // 떠 있는 대화창
-  const [view, setView] = useState<Answer["tool"]>("products");
-  const [sample, setSample] = useState(true);
+  const [shelf, setShelf] = useState<Shelf>();
+  const [detail, setDetail] = useState<ProductDetail | null>(null);
+  const [view, setView] = useState<View>("products");
+  // AI가 읽는지 예시가 읽는지는 첫 답을 받아야 안다
+  const [sample, setSample] = useState<boolean>();
   // 최근 것이 맨 위다. 길어져도 방금 한 답이 가려지지 않는다
   const [log, setLog] = useState<Line[]>([]);
   const latest = useRef<{
     conditions: Conditions;
     outfit: OutfitConditions;
+    cosmetics: CosmeticConditions;
     tool: Answer["tool"];
     answer?: Answer;
+    shelf?: Shelf;
   }>({
     conditions: nothing,
     outfit: { pinned: [], budget: null },
+    cosmetics: { include: [], exclude: [] },
     tool: "products",
   });
   const results = useRef<HTMLDivElement>(null);
@@ -189,21 +251,52 @@ export function Chat() {
       pick,
       ...edited
     }: Turn) => {
-      const { conditions, outfit, tool } = { ...latest.current, ...edited };
+      const { conditions, outfit, cosmetics, tool } = {
+        ...latest.current,
+        ...edited,
+      };
       const { data } = await api.POST("/api/agent/chat", {
-        body: { said, conditions, outfit, tool, offset, shown, pick },
+        body: {
+          said,
+          conditions,
+          outfit,
+          cosmetics,
+          tool,
+          offset,
+          shown,
+          pick,
+        },
       });
       if (!data) throw new Error("지금은 찾을 수 없어요. 조건은 그대로예요.");
       return data;
     },
     onSuccess: (next, { said, offset, pick }) => {
-      const { conditions: before, answer: last } = latest.current;
+      const {
+        conditions: before,
+        answer: last,
+        shelf: had,
+        tool: doing,
+      } = latest.current;
+      const recommended = next.recommended ?? undefined;
       latest.current = {
         conditions: next.conditions as Conditions,
         outfit: next.outfit,
-        tool: next.tool,
+        cosmetics: next.cosmetics,
+        // 자세히 보기는 하던 일을 바꾸지 않는다
+        tool: next.tool === "detail" ? doing : next.tool,
         answer: next,
+        shelf: recommended ?? had,
       };
+      if (offset && recommended) {
+        setShelf((shown) => ({
+          ...recommended,
+          found: {
+            ...recommended.found,
+            items: [...(shown?.found.items ?? []), ...recommended.found.items],
+          },
+        }));
+        return;
+      }
       if (offset) {
         setProducts((shown) =>
           shown && next.products
@@ -216,8 +309,14 @@ export function Chat() {
         return;
       }
       setAnswer(next);
-      // 어느 상품인지 물을 때는 보던 것을 그대로 둔다. 거기서 골라야 한다
-      if (!next.composed) {
+      setDetail(next.detail);
+      // 어느 상품인지 묻거나 자세히 보거나 읽지 않았을 때는 보던 것을 그대로 둔다
+      if (next.tool === "detail" || next.limited) {
+        // 그대로 둔다
+      } else if (recommended) {
+        setShelf(recommended);
+        setView("cosmetics");
+      } else if (!next.composed) {
         setProducts(next.products);
         setView("products");
       } else if (!next.composed.unclear) {
@@ -227,13 +326,13 @@ export function Chat() {
       // 긴 목록의 아래에서 말하거나 눌러도 답과 새 목록이 보이게
       setOpen(false);
       if (said || pick) results.current?.scrollIntoView?.();
-      if (said && !next.failed) setSample(next.sample);
+      if (said && !next.failed && !next.limited) setSample(next.sample);
       setLog((lines) =>
         [
           {
             id: (lines[0]?.id ?? 0) + 1,
             said,
-            reply: explain(before, next, last),
+            reply: explain(before, next, last, had),
           },
           ...lines,
         ].slice(0, REMEMBERED),
@@ -249,12 +348,19 @@ export function Chat() {
   const shown =
     view === "outfit"
       ? [...new Set(looks.flatMap((look) => look.items.map(({ id }) => id)))]
-      : (products?.items.map(({ id }) => id) ?? []);
+      : view === "cosmetics"
+        ? (shelf?.found.items.map(({ product }) => product.id) ?? [])
+        : (products?.items.map(({ id }) => id) ?? []);
   const looser = answer?.composed?.options ?? [];
   const edit = (outfit: Partial<OutfitConditions>, tool?: Answer["tool"]) =>
     mutate({
       outfit: { ...latest.current.outfit, ...outfit },
       ...(tool && { tool }),
+    });
+  const reshelve = (cosmetics: Partial<CosmeticConditions>) =>
+    mutate({
+      cosmetics: { ...latest.current.cosmetics, ...cosmetics },
+      tool: "cosmetics",
     });
   const unpin = (id: string) =>
     edit({ pinned: latest.current.outfit.pinned.filter((one) => one !== id) });
@@ -266,7 +372,7 @@ export function Chat() {
     ? ["갈색 기모 바지", "20만 원 이하 코디 추천해 줘"]
     : view === "outfit"
       ? [budget === null ? "20만 원 이하로" : "예산은 상관없어"]
-      : products?.items.length
+      : view === "products" && products?.items.length
         ? [
             conditions.max_price === null
               ? "3만 원 이하로"
@@ -300,7 +406,9 @@ export function Chat() {
         {!started && (
           <p className={note}>
             앞에서 말한 조건을 기억하고, 바뀐 것만 고쳐서 찾아요. 찾은 상품에
-            어울리는 코디도 불러요. 주문이나 회원 정보는 다루지 않아요.
+            어울리는 코디도 부르고, 화장품은 성분으로 찾아요. 주문이나 회원
+            정보는 다루지 않아요. 한 말은 외부 AI가 읽을 수 있으니 개인 정보는
+            적지 마세요.
           </p>
         )}
         {sample && (
@@ -359,6 +467,9 @@ export function Chat() {
                   보여줘요.
                 </p>
               </div>
+            )}
+            {view === "cosmetics" && shelf && (
+              <ShelfChips found={shelf.found} onEdit={reshelve} />
             )}
             {(pinned.length > 0 || budget !== null) && (
               <div
@@ -452,7 +563,29 @@ export function Chat() {
             ))}
           </div>
         )}
-        {view === "outfit" && products && (
+        {view === "cosmetics" && !!shelf?.options.length && (
+          <div
+            role="group"
+            aria-label="화장품 조건 풀기"
+            className="flex flex-wrap gap-2"
+          >
+            {shelf.options.map((option) => (
+              <button
+                key={option.label}
+                type="button"
+                className={choice}
+                disabled={isPending}
+                onClick={() => reshelve(option.conditions)}
+              >
+                {option.label} 풀기 · {option.total.toLocaleString("ko-KR")}개
+              </button>
+            ))}
+          </div>
+        )}
+        {detail && (
+          <DetailCard product={detail} onClose={() => setDetail(null)} />
+        )}
+        {view !== "products" && products && (
           <button
             type="button"
             className="self-start py-2 text-[15px] font-bold"
@@ -477,6 +610,23 @@ export function Chat() {
             <MakeLink pinned={pinned} budget={budget} />
           </>
         )}
+        {view === "cosmetics" && !!shelf?.found.items.length && (
+          <Results data={shelf.found} from="chat" />
+        )}
+        {view === "cosmetics" &&
+          shelf &&
+          shelf.found.items.length < shelf.found.total && (
+            <button
+              type="button"
+              className={`${outlineButton} self-center`}
+              disabled={isPending}
+              onClick={() =>
+                mutate({ offset: shelf.found.items.length, tool: "cosmetics" })
+              }
+            >
+              더 보기
+            </button>
+          )}
         {view === "products" && !!products?.items.length && (
           <ProductRows
             products={products.items}
@@ -556,6 +706,67 @@ export function Chat() {
   );
 }
 
+/** 화장품을 찾는 조건. 지우면 말하지 않고 다시 찾는다 */
+function ShelfChips({
+  found: { conditions, terms },
+  onEdit,
+}: {
+  found: Recommendation;
+  onEdit: (conditions: Partial<CosmeticConditions>) => void;
+}) {
+  const { category, skin_type, include = [], exclude = [] } = conditions;
+  if (!category && !skin_type && !terms.length) return null;
+  const without = (keys: string[], gone: string) =>
+    keys.filter((key) => key !== gone);
+  return (
+    <div
+      role="group"
+      aria-label="화장품을 찾는 조건"
+      className="flex flex-col gap-2"
+    >
+      <ul className="flex flex-wrap gap-2">
+        {category && (
+          <Pill
+            name={categoryLabels[category]}
+            onRemove={() => onEdit({ category: null })}
+          >
+            <span className="pl-4">{categoryLabels[category]}</span>
+          </Pill>
+        )}
+        {skin_type && (
+          <Pill
+            name={`${skinTypeLabels[skin_type]} 피부`}
+            onRemove={() => onEdit({ skin_type: null })}
+          >
+            <span className="pl-4">{skinTypeLabels[skin_type]} 피부</span>
+          </Pill>
+        )}
+        {terms.map(({ key, name }) => {
+          const said = `${name} ${include.includes(key) ? "넣기" : "빼기"}`;
+          return (
+            <Pill
+              key={key}
+              name={`${said} 조건`}
+              onRemove={() =>
+                onEdit({
+                  include: without(include, key),
+                  exclude: without(exclude, key),
+                })
+              }
+            >
+              <span className="pl-4">{said}</span>
+            </Pill>
+          );
+        })}
+      </ul>
+      <p className={note}>
+        전성분을 확인한 화장품만 보여 드려요. 효과는 말하지 않아요. 피부 타입은
+        순서를 정할 때만 써요.
+      </p>
+    </div>
+  );
+}
+
 /** 코디 만들기 화면은 정해 둔 예산만 받는다 */
 function MakeLink({
   pinned,
@@ -625,7 +836,8 @@ function Say({
       <p className={note}>
         &ldquo;3만 원 이하로&rdquo;, &ldquo;검정색으로 바꿔 줘&rdquo;,
         &ldquo;가격 제한은 없애 줘&rdquo;처럼 이어서 말해도 돼요. 상품이 나오면
-        &ldquo;이 바지에 어울리는 코디&rdquo;라고 말해 보세요.
+        &ldquo;이 바지에 어울리는 코디&rdquo;나 &ldquo;이 바지 자세히 보여
+        줘&rdquo;라고 말해 보세요.
       </p>
     </form>
   );
