@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { MemoryRouter } from "react-router";
-import type { Home as HomeData, Product } from "./api/client";
+import type { Home as HomeData, Product, Storefront } from "./api/client";
 import { Home } from "./Home";
 
 afterEach(() => {
@@ -91,10 +91,35 @@ function homeOf(personal: boolean): HomeData {
   };
 }
 
-function open(home: () => Response, signedIn = true) {
+const empty: Storefront = {
+  winter: false,
+  ranking: [],
+  ranked_at: null,
+  shortcuts: [],
+  looks: [],
+  bands: [],
+  outers: { items: [], ranked: 0, kinds: [] },
+  beauty: { items: [], ranked: 0 },
+};
+
+const mineOf = async () =>
+  (await screen.findByRole("heading", { name: "나를 위한 추천" })).closest(
+    "section",
+  )!;
+
+const shownIn = (section: Element) =>
+  [...section.querySelectorAll("li h2")].map((name) => name.textContent);
+
+function open(
+  home: () => Response,
+  signedIn = true,
+  store: Partial<Storefront> = {},
+) {
   vi.stubGlobal("fetch", async (request: Request) => {
     const { pathname } = new URL(request.url);
     if (pathname === "/api/home") return home();
+    if (pathname === "/api/home/storefront")
+      return Response.json({ ...empty, ...store });
     if (pathname === "/api/me" && signedIn)
       return Response.json({ id: "a", email: "a@example.com" });
     if (pathname === "/api/me/wishlist") return Response.json([]);
@@ -121,7 +146,8 @@ test("추천마다 근거를 말하고, 근거가 없으면 인기 덕분이라�
   ).toBeTruthy();
   // 고른 상품 자체에는 자기와 같다고 말하지 않는다
   expect(screen.getByText("검은 바지 대신 이 상품을 골랐어요")).toBeTruthy();
-  expect(screen.getByText("인기순으로 골랐어요")).toBeTruthy();
+  // 옷 하나와, 기록이 없는 뷰티
+  expect(screen.getAllByText("인기순으로 골랐어요")).toHaveLength(2);
   // 방금 한 행동이 아직 안 보일 수 있으니 언제 만든 것인지 말한다
   expect(screen.getByText(/찜하거나 사면 다시 골라요/)).toBeTruthy();
   expect(
@@ -149,25 +175,55 @@ test("재킷에 맞춘 추천은 어느 재킷인지 먼저 말한다", async ()
   );
 });
 
-test("메이크업 탭을 누르면 화장품만 보이고 위쪽은 그대로다", async () => {
-  open(() => Response.json(homeOf(true)));
-  fireEvent.click(await screen.findByRole("button", { name: "메이크업" }));
+test("옷과 뷰티를 한 목록에 섞고, 처음에는 두 줄만 보인다", async () => {
+  const home = homeOf(false);
+  const picks = (name: string, category: "bottom" | "lip", count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      product: product(`${name} ${i + 1}`, category),
+      reasons: [],
+      trend: null,
+    }));
+  home.tabs[0]!.items = picks("바지", "bottom", 15);
+  home.tabs[1]!.items = picks("립", "lip", 9);
+  open(() => Response.json(home));
 
-  expect(screen.getByRole("heading", { name: "분홍 립" })).toBeTruthy();
-  expect(screen.queryByRole("heading", { name: "카키 바지" })).toBeNull();
-  expect(screen.getByRole("heading", { name: "검은 바지" })).toBeTruthy();
-  // 화장품에는 아직 기록이 없다
-  expect(screen.getByText(/인기순으로 보여 드려요/)).toBeTruthy();
+  const mine = await mineOf();
+  expect(shownIn(mine).slice(5, 8)).toEqual(["바지 6", "립 1", "바지 7"]);
+  expect(shownIn(mine)).toHaveLength(14);
+  expect(
+    screen.queryByRole("button", { name: /뷰티|메이크업|^옷$/ }),
+  ).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "추천 상품 더보기" }));
+  // 옷이 끝난 뒤에 립만 이어지지 않게 옷의 수에 맞춘다
+  expect(shownIn(mine).slice(14)).toEqual([
+    "바지 13",
+    "바지 14",
+    "바지 15",
+    "립 3",
+  ]);
+  expect(screen.queryByRole("button", { name: "추천 상품 더보기" })).toBeNull();
+});
+
+test("서버가 한쪽만 주어도 보인다", async () => {
+  const home = homeOf(true);
+  home.tabs = [home.tabs[0]!];
+  open(() => Response.json(home));
+
+  expect(shownIn(await mineOf())).toEqual([
+    "남색 바지 2",
+    "남색 바지",
+    "카키 바지",
+  ]);
 });
 
 test("산 것과 찜한 것을 빼서 추천이 없으면 기록이 없다고 하지 않고 이유를 말한다", async () => {
   const home = homeOf(true);
-  home.tabs[1] = { ...home.tabs[1]!, personal: true, items: [] };
+  home.tabs = home.tabs.map((tab) => ({ ...tab, personal: true, items: [] }));
   open(() => Response.json(home));
-  fireEvent.click(await screen.findByRole("button", { name: "메이크업" }));
 
   expect(
-    screen.getByText(/이미 사거나 찜한 상품은 빼고 보여 드려요/),
+    await screen.findByText(/이미 사거나 찜한 상품은 빼고 보여 드려요/),
   ).toBeTruthy();
   expect(screen.queryByText(/인기순으로 보여 드려요/)).toBeNull();
 });
@@ -184,47 +240,144 @@ test("로그인하지 않아도 인기순으로 보이고 근거를 지어내지
 
 test("유행하는 상품에는 어느 키워드 때문인지 말하고, 나머지는 인기 덕분이라고 말한다", async () => {
   const home = homeOf(false);
-  home.popular.judged_at = "2026-12-23T06:00:00Z";
-  home.popular.items.unshift({
-    ...product("레더 블루종", "bottom"),
-    trend: "가죽 재킷",
-  });
-  home.tabs[0]!.items.unshift({
-    product: product("울 코트", "bottom"),
-    reasons: [],
-    trend: "롱코트",
-  });
+  home.tabs[0]!.items = [
+    {
+      product: product("울 코트", "bottom"),
+      reasons: [],
+      trend: "롱코트",
+    },
+    { product: product("바지", "bottom"), reasons: [], trend: null },
+  ];
+  home.tabs[1]!.items = [];
   open(() => Response.json(home), false);
 
-  const top = (
-    await screen.findByRole("heading", { name: "지금 유행하는 상품" })
-  ).closest("section")!;
-  const said = [...top.querySelectorAll("li")].map(
-    (card) => card.lastElementChild!.textContent,
-  );
-  expect(said).toEqual([
-    "가죽 재킷이 유행이라 골랐어요",
-    "인기순으로 골랐어요",
-  ]);
-  expect(top.textContent).toContain("유행은 하루 한 번 판정해요");
-  expect(top.querySelector('a[href="/trends"]')).toBeTruthy();
-  expect(screen.getByText("롱코트가 유행이라 골랐어요")).toBeTruthy();
+  expect(await screen.findByText("롱코트가 유행이라 골랐어요")).toBeTruthy();
+  expect(screen.getAllByText("인기순으로 골랐어요")).toHaveLength(1);
   expect(screen.getByText(/유행하는 상품부터 인기순으로/)).toBeTruthy();
-
-  // 립에는 유행하는 상품이 없다
-  fireEvent.click(screen.getByRole("button", { name: "메이크업" }));
-  expect(screen.getByText(/지금은 인기순이에요/)).toBeTruthy();
 });
 
-test("유행하는 상품이 없으면 지금까지처럼 랭킹으로 보인다", async () => {
-  open(() => Response.json(homeOf(false)), false);
+// ---------- 모두에게 같은 구역 ----------
+const coat = product("울 코트", "bottom");
+const look = {
+  id: "look",
+  name: "가죽 재킷 코디",
+  items: [{ ...coat, sizes: [] }],
+  total: 10_000,
+  trends: [
+    { name: "가죽 재킷", photo: true },
+    { name: "발마칸코트", photo: false },
+  ],
+};
 
-  const top = (
-    await screen.findByRole("heading", { name: "지금 인기 있는 상품" })
-  ).closest("section")!;
-  expect(top.textContent).toContain("1시간마다 갱신해요");
-  expect(top.querySelector('a[href="/ranking"]')).toBeTruthy();
-  expect(screen.queryByText(/유행/)).toBeNull();
+test("내용이 없는 구역은 제목도 보이지 않는다", async () => {
+  open(() => Response.json(homeOf(false)), false);
+  await mineOf();
+
+  expect(await screen.findByText(/한 벌씩 채우기/)).toBeTruthy();
+  expect(
+    screen
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent)
+      .filter((name) => !/바지|립/.test(name!)),
+  ).toEqual(["나를 위한 추천"]);
+});
+
+test("시안의 구역이 차례대로 보이고 전체보기는 같은 조건으로 간다", async () => {
+  const lip = product("분홍 틴트", "lip");
+  open(() => Response.json(homeOf(false)), false, {
+    winter: true,
+    ranking: [coat],
+    ranked_at: "2026-12-24T06:00:00Z",
+    shortcuts: [
+      { name: "울 코트", kind: "coat", word: "울", image_url: "/coat.png" },
+    ],
+    looks: [look, { ...look, id: "other", name: "치마 코디" }],
+    bands: [
+      { items: [lip], ranked: 0, min_price: null, max_price: 30_000 },
+      { items: [coat], ranked: 1, min_price: 50_000, max_price: 99_999 },
+    ],
+    outers: { items: [coat], ranked: 0, kinds: ["coat", "puffer"] },
+    beauty: { items: [lip], ranked: 1 },
+  });
+  await mineOf();
+
+  const titles = [
+    "랭킹",
+    "지금 뜨는 코디",
+    "나를 위한 추천",
+    "가격대별 BEST",
+    "겨울 아우터 모음",
+    "요즘 많이 찾는 뷰티",
+  ];
+  await screen.findByRole("heading", { name: "랭킹" });
+  expect(
+    screen
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent!)
+      .filter((name) => titles.includes(name)),
+  ).toEqual(titles);
+
+  const to = (name: string) =>
+    decodeURIComponent(
+      screen.getByRole("link", { name }).getAttribute("href")!,
+    );
+  expect(to("가격대별 BEST 전체보기")).toBe("/products?max_price=30000");
+  fireEvent.click(screen.getByRole("button", { name: "5-10만원대" }));
+  expect(to("가격대별 BEST 전체보기")).toBe(
+    "/products?min_price=50000&max_price=99999",
+  );
+  expect(to("겨울 아우터 모음 전체보기")).toBe(
+    "/search?q=겨울+아우터&edited=1&kinds=coat&kinds=puffer",
+  );
+  expect(to("요즘 많이 찾는 뷰티 전체보기")).toBe("/products?category=beauty");
+  expect(
+    screen
+      .getByRole("navigation", { name: "종류 바로가기" })
+      .querySelector("a")!
+      .getAttribute("href"),
+  ).toBe(
+    `/search?${new URLSearchParams({ q: "울 코트", edited: "1", kinds: "coat", text: "울" })}`,
+  );
+
+  // 어느 유행을 어떻게 찾았는지 나눠 말하고 "실시간"이라고 하지 않는다
+  expect(
+    screen.getByText(
+      "가죽 재킷이 작년보다 코디 사진에 많이 보여요. 발마칸코트가 요즘 유행이에요",
+    ),
+  ).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "함께 뜨는 코디" })).toBeTruthy();
+  expect(screen.getByText(/1시간마다 갱신해요/)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("실시간");
+});
+
+test("근거가 없으면 뜬다거나 BEST라고 하지 않는다", async () => {
+  open(() => Response.json(homeOf(false)), false, {
+    looks: [{ ...look, trends: [] }],
+    bands: [{ items: [coat], ranked: 0, min_price: null, max_price: 30_000 }],
+    outers: { items: [coat], ranked: 0, kinds: [] },
+    beauty: { items: [coat], ranked: 0 },
+  });
+
+  expect(
+    await screen.findByRole("heading", { name: "가격대별 상품" }),
+  ).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "아우터 모음" })).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/뜨는|BEST|많이 찾는|겨울/);
+});
+
+test("지금 만든 코디는 입어 보기 대신 그 코디를 만드는 화면으로 간다", async () => {
+  const real = { ...coat, id: "real", kind: "real" as const, price: null };
+  open(() => Response.json(homeOf(false)), false, {
+    looks: [{ ...look, id: null, items: [{ ...real, sizes: [] }], total: 0 }],
+    outers: { items: [real], ranked: 0, kinds: [] },
+  });
+
+  const go = await screen.findByRole("link", { name: "코디 보기" });
+  expect(go.getAttribute("href")).toBe("/outfits/make?pin=real");
+  expect(screen.queryByRole("button", { name: "입어 보기" })).toBeNull();
+  // 가격을 모르면 합계를 0원이라 하지 않고, 재고를 모르면 품절이라 하지 않는다
+  expect(document.body.textContent).not.toMatch(/^0원|품절/);
+  expect(screen.getAllByText("가격 정보 없음").length).toBeGreaterThan(1);
 });
 
 test("불러오지 못하면 알리고 다시 부를 수 있다", async () => {
@@ -245,7 +398,7 @@ test("불러오지 못하면 알리고 다시 부를 수 있다", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("인기 기록과 빈 종류가 없으면 구역과 탭을 빼고, 인기순이라고 하지 않는다", async () => {
+test("인기 기록이 없으면 인기순이라고 하지 않는다", async () => {
   const home = homeOf(false);
   home.popular.items = [];
   home.tabs = home.tabs.filter((tab) => tab.tab !== "clothes");
@@ -255,6 +408,5 @@ test("인기 기록과 빈 종류가 없으면 구역과 탭을 빼고, 인기�
     await screen.findByText(/새로 들어온 순서로 보여 드려요/),
   ).toBeTruthy();
   expect(screen.queryByText(/인기/)).toBeNull();
-  expect(screen.queryByRole("button", { name: "옷" })).toBeNull();
-  expect(screen.getByRole("button", { name: "메이크업" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "분홍 립" })).toBeTruthy();
 });

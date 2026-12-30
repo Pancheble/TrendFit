@@ -1,23 +1,23 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import type { Product } from "./api/client";
-import { categoryLabels } from "./labels";
+import { pageLabels, shelfOf } from "./labels";
 import { SavedOutfits } from "./Outfits";
 import { ProductCard } from "./ProductList";
 import { useWishlist } from "./wish";
 
-type Category = keyof typeof categoryLabels;
+type Category = keyof typeof pageLabels;
 
 export function Wishlist() {
   const { me, list } = useWishlist();
   const [picked, setPicked] = useState<Category | null>(null);
   const items = list.data ?? [];
-  const categories = (Object.keys(categoryLabels) as Category[]).filter((c) =>
-    items.some((p) => p.attributes.category === c),
+  const categories = (Object.keys(pageLabels) as Category[]).filter((c) =>
+    items.some((p) => shelfOf(p.attributes.category) === c),
   );
   const category = picked && categories.includes(picked) ? picked : null;
   const inFolder = (folder: Category | null) =>
-    items.filter((p) => !folder || p.attributes.category === folder);
+    items.filter((p) => !folder || shelfOf(p.attributes.category) === folder);
 
   return (
     <main className="mx-auto flex max-w-[1080px] flex-col gap-6 px-4 py-5 md:gap-8 md:py-8">
@@ -46,7 +46,7 @@ export function Wishlist() {
             {[null, ...categories].map((folder) => (
               <Folder
                 key={folder ?? "all"}
-                name={folder ? categoryLabels[folder] : "전체"}
+                name={folder ? pageLabels[folder] : "전체"}
                 items={inFolder(folder)}
                 pressed={category === folder}
                 onClick={() => setPicked(folder)}
@@ -55,7 +55,7 @@ export function Wishlist() {
           </div>
           <section className="flex flex-col gap-4">
             <h2 className="text-xl font-bold md:text-2xl">
-              찜한 {category ? categoryLabels[category] : "상품"}
+              찜한 {category ? pageLabels[category] : "상품"}
             </h2>
             <ul className="-mx-4 grid grid-cols-2 gap-x-0.5 gap-y-6 md:mx-0 md:grid-cols-6 md:gap-y-7">
               {inFolder(category).map((product, i) => (

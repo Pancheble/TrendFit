@@ -5,10 +5,10 @@
 """
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal, get_args
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 
 class ProductKind(StrEnum):
@@ -30,6 +30,38 @@ class Category(StrEnum):
     LIP = "lip"
     SKINCARE = "skincare"
     HAIRCARE = "haircare"
+
+
+# 화면에서는 "뷰티" 하나로 보이는 카테고리. 안에서는 나눠 둔다. 립은 코디의 부위이고,
+# 성분 추천(cosmetics)은 셋을 서로 다르게 다룬다
+BeautyCategory = Literal[Category.SKINCARE, Category.LIP, Category.HAIRCARE]
+BEAUTY: tuple[BeautyCategory, ...] = get_args(BeautyCategory)
+
+
+class Shelf(StrEnum):
+    """상품을 고르는 분류. 목록과 검색이 이것으로 거르고, 상품에는 저장하지 않는다."""
+
+    OUTER = "outer"
+    TOP = "top"
+    BOTTOM = "bottom"
+    DRESS = "dress"
+    SHOES = "shoes"
+    BAG = "bag"
+    HAT = "hat"
+    BEAUTY = "beauty"
+    LIP = "lip"  # 뷰티 안의 부위. "립"이라고 말했을 때만 쓰고 메뉴에는 없다
+
+
+def _shelf(value: object) -> object:
+    return Shelf.BEAUTY if value in ("skincare", "haircare") else value
+
+
+# 예전 주소와 저장된 조건의 skincare, haircare는 뷰티로 받는다
+ShelfIn = Annotated[Shelf, BeforeValidator(_shelf)]
+
+
+def categories_of(shelf: Shelf) -> tuple[Category, ...]:
+    return BEAUTY if shelf is Shelf.BEAUTY else (Category(shelf.value),)
 
 
 class ColorName(StrEnum):

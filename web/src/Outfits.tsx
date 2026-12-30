@@ -71,17 +71,25 @@ function SaveButton({ outfit }: { outfit: Outfit }) {
 }
 
 /** 코디 사진은 따로 없어 상품 그림을 모아 보여 준다 */
-export function Cover({ outfit }: { outfit: Pick<Outfit, "items"> }) {
+export function Cover({
+  outfit,
+  className = "aspect-[4/5]",
+}: {
+  outfit: Pick<Outfit, "items">;
+  className?: string;
+}) {
   return (
-    <span className="grid aspect-[4/5] grid-cols-2 gap-0.5 overflow-hidden rounded-lg bg-[#e6e9ee]">
+    <span
+      className={`${className} grid auto-rows-fr grid-cols-2 gap-0.5 overflow-hidden rounded-lg bg-[#e6e9ee]`}
+    >
       {outfit.items.map((item, i) => (
         <img
           key={item.id}
           src={item.image_url ?? undefined}
           alt=""
           loading="lazy"
-          // 다섯 개면 첫 상품을 넓게 두어 빈칸을 없앤다
-          className={`size-full min-h-0 object-cover ${i === 0 && outfit.items.length === 5 ? "col-span-2" : ""}`}
+          // 홀수면 첫 상품을 넓게 두어 빈칸을 없앤다
+          className={`size-full min-h-0 object-cover ${i === 0 && outfit.items.length % 2 ? "col-span-2" : ""}`}
         />
       ))}
     </span>

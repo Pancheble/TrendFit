@@ -38,7 +38,7 @@ from app.trend.related import keyword_column, rising
 router = APIRouter(tags=["reco"])
 
 POPULAR = 7  # 데스크톱 한 줄
-SHOWN = 14  # 탭마다 데스크톱 두 줄
+SHOWN = 28  # 탭마다. 화면은 두 줄(14개)을 보이고 나머지는 "더보기"로 편다
 
 EvidenceKind = Literal[
     ActionKind.VIEW,

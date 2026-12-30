@@ -83,7 +83,7 @@ TABS = {
     Tab.MAKEUP: (Category.LIP,),
 }
 # 아래 넷은 재지 않고 정한 시작값이다
-KEEP = 30  # LLM에 넘기는 후보 수. 화면에는 앞의 14개가 나온다
+KEEP = 30  # LLM에 넘기는 후보 수. 화면에는 앞의 28개까지 나온다
 CLUES = 30  # LLM에 넘기는 행동 수. 센 것부터 넘긴다
 OWNED_PENALTY = 0.5  # 산 옷과 속성이 모두 같으면 이만큼 깎는다
 MAX_REASONS = 2

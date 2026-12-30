@@ -106,7 +106,7 @@ test("주소의 조건으로 부르고, 고른 조건은 주소에 남는다", a
   await screen.findByRole("heading", { name: "벨벳 립" });
 
   expect(Object.fromEntries(requests[0]!)).toEqual({
-    category: "lip",
+    category: "beauty",
     color: "red",
     min_price: "50000",
     sort: "discount",
@@ -120,6 +120,22 @@ test("주소의 조건으로 부르고, 고른 조건은 주소에 남는다", a
   });
   expect(at.url).toContain("sort=price_asc");
 });
+
+test.each(["beauty", "lip", "skincare", "haircare"])(
+  "분류는 뷰티 하나고 예전 주소(%s)도 뷰티로 연다",
+  async (category) => {
+    const { requests } = renderAt(
+      `/products?category=${category}`,
+      list([lip]),
+    );
+    expect(await screen.findByRole("heading", { name: "뷰티" })).toBeTruthy();
+    expect(requests[0]!.get("category")).toBe("beauty");
+    expect(
+      screen.getAllByRole("button", { name: "뷰티", pressed: true }),
+    ).toHaveLength(2); // 넓은 화면의 옆 메뉴와 좁은 화면의 칩
+    expect(document.body.textContent).not.toMatch(/메이크업|스킨케어|헤어케어/);
+  },
+);
 
 test("맞는 상품이 없으면 필터를 풀 수 있다. 정렬은 남는다", async () => {
   const { at } = renderAt(
@@ -167,12 +183,9 @@ test("색은 그 종류에 있는 것만 보이고, 없는 색은 종류를 바�
       .filter((name) => ["검정", "빨강"].includes(name ?? ""));
   expect(names()).toEqual(["검정", "빨강"]);
 
-  fireEvent.click(screen.getAllByRole("button", { name: "메이크업" })[0]!);
-  expect(at.url).toBe("/products?category=lip");
+  fireEvent.click(screen.getAllByRole("button", { name: "뷰티" })[0]!);
+  expect(at.url).toBe("/products?category=beauty");
   expect(names()).toEqual(["빨강"]);
-
-  fireEvent.click(screen.getAllByRole("button", { name: "헤어케어" })[0]!);
-  expect(screen.queryByRole("group", { name: "색" })).toBeNull();
 });
 
 test("성별은 고를 때만 거르고, 화장품에는 묻지 않는다", async () => {
@@ -186,7 +199,7 @@ test("성별은 고를 때만 거르고, 화장품에는 묻지 않는다", asyn
     expect(requests.at(-1)!.get("clothes_for")).toBe("male"),
   );
   // 화장품으로 옮기면 보이지 않는 조건이 남지 않는다
-  fireEvent.click(screen.getAllByRole("button", { name: "메이크업" })[0]!);
+  fireEvent.click(screen.getAllByRole("button", { name: "뷰티" })[0]!);
   expect(at.url).not.toContain("clothes_for");
   expect(screen.queryByRole("button", { name: "남성" })).toBeNull();
 });

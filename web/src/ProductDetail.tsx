@@ -17,7 +17,6 @@ import {
   type MyMeasurements,
 } from "./fit";
 import {
-  categoryLabels,
   colorLabels,
   fitLabels,
   genderLabels,
@@ -25,10 +24,13 @@ import {
   lengthLabels,
   materialLabels,
   moodLabels,
+  pageLabels,
   patternLabels,
+  shelfOf,
 } from "./labels";
 import { outside, won } from "./LookCart";
 import { agree, Consent, consentOf, useSetup } from "./TryOnPerson";
+import { rememberSeen } from "./seen";
 import { HeartButton } from "./wish";
 
 // 실측을 재는 분류. 화장품과 가방에는 핏 비교를 보이지 않는다
@@ -60,7 +62,10 @@ export function ProductDetail() {
       const { data, response } = await api.GET("/api/products/{product_id}", {
         params: { path: { product_id: id }, query: clicked ?? {} },
       });
-      if (data) return data;
+      if (data) {
+        rememberSeen(data);
+        return data;
+      }
       // 주소의 ID가 틀려도(422) 없는 상품이다
       if (response.status === 404 || response.status === 422) return null;
       throw new Error("상품을 불러오지 못했어요");
@@ -512,7 +517,7 @@ function Info({ product }: { product: Detail }) {
   const { category, color, fit, pattern, length, materials, moods } =
     product.attributes;
   const rows: [string, string | null | undefined][] = [
-    ["카테고리", categoryLabels[category]],
+    ["카테고리", pageLabels[shelfOf(category)]],
     // 가상 상품과 화장품은 성별을 나누지 않는다
     [
       "성별",

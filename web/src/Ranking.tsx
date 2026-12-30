@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 import { api } from "./api/client";
-import { pageLabels } from "./labels";
+import { pageLabels, shelfOf } from "./labels";
 import { Chip, Chips, navCategories, ProductCard } from "./ProductList";
 
 /** 만든 때와 언제 바뀌는지. 모아서 갱신하니 "실시간"이라고 하지 않는다 */
@@ -30,7 +30,9 @@ export function RankedAt({
 /** 상품 목록의 인기순과 같은 순서에서, 점수가 있는 상품만 순위를 붙여 보인다 */
 export function Ranking() {
   const [params, setParams] = useSearchParams();
-  const category = navCategories.find((c) => c === params.get("category"));
+  const category = navCategories.find(
+    (c) => c === shelfOf(params.get("category") ?? ""),
+  );
   const ranking = useQuery({
     queryKey: ["ranking", category],
     queryFn: async () => {

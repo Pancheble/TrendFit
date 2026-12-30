@@ -3,19 +3,20 @@ import type { ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, type Clicked, type ListQuery, type Product } from "./api/client";
 import {
-  categoryLabels,
   colorLabels,
   colorsOf,
   pageLabels,
+  shelfOf,
   sideLabels,
 } from "./labels";
 import { outside, won } from "./LookCart";
 import { HeartButton } from "./wish";
 
-// 가격대는 [가장 싼 값, 가장 비싼 값]. 양 끝을 포함한다
+// 가격대는 [가장 싼 값, 가장 비싼 값]. 양 끝을 포함한다. 홈의 가격대별 상품
+// (server/app/reco/storefront.py의 BANDS)과 같아야 한다
 export const priceBands: [string, number?, number?][] = [
-  ["3만원 미만", undefined, 29_999],
-  ["3-5만원대", 30_000, 49_999],
+  ["3만원 이하", undefined, 30_000],
+  ["3-5만원대", 30_001, 49_999],
   ["5-10만원대", 50_000, 99_999],
   ["10만원 이상", 100_000, undefined],
 ];
@@ -77,14 +78,14 @@ export function counts({
     .join(" · ");
 }
 
-const cosmetics: unknown[] = ["skincare", "lip", "haircare"];
+const cosmetics: unknown[] = ["beauty", "lip"];
 
 /** 목록, 신상, 세일, 브랜드 홈은 조건만 다른 같은 화면이다 */
 export function ProductList({ page }: { page?: "new" | "sale" }) {
   const { brand: brandHome } = useParams();
   const [params, setParams] = useSearchParams();
   const filters = {
-    category: known(categoryLabels, params.get("category")),
+    category: known(pageLabels, shelfOf(params.get("category") ?? "")),
     brand: brandHome ?? params.get("brand") ?? undefined,
     color: known(colorLabels, params.get("color")),
     min_price: price(params.get("min_price")),
@@ -186,7 +187,7 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
             </Chip>
           ))}
         </Chips>
-        {cosmetics.includes(filters.category) && (
+        {filters.category === "beauty" && (
           <Link to="/cosmetics" className="self-start text-sm underline">
             넣고 뺄 성분으로 찾기
           </Link>
@@ -380,12 +381,11 @@ export const navCategories = [
   "outer",
   "top",
   "bottom",
+  "dress",
   "shoes",
   "bag",
   "hat",
-  "skincare",
-  "lip",
-  "haircare",
+  "beauty",
 ] as const;
 
 export const outlineButton =
@@ -432,7 +432,41 @@ export function Chip({
   );
 }
 
-const badge =
+/** 할인율과 가격. 짧게 적을 때는 "원"과 정가를 눈에 보이지 않게 한다 */
+export function Price({
+  product: { list_price, price },
+  compact = false,
+}: {
+  product: Product;
+  compact?: boolean;
+}) {
+  const rate =
+    list_price !== null && price !== null && list_price > price
+      ? Math.round((1 - price / list_price) * 100)
+      : 0;
+  return (
+    <p className="flex flex-wrap items-baseline gap-1 text-[15px] font-bold tabular-nums md:text-base">
+      {rate > 0 && <span className="text-[#c81e5b]">{rate}%</span>}
+      <span className={price === null ? "text-sm font-medium" : ""}>
+        {compact && price !== null ? (
+          <>
+            {price.toLocaleString("ko-KR")}
+            <span className="sr-only">원</span>
+          </>
+        ) : (
+          won(price)
+        )}
+      </span>
+      {rate > 0 && !compact && (
+        <s className="text-xs font-normal text-neutral-500">
+          {won(list_price)}
+        </s>
+      )}
+    </p>
+  );
+}
+
+export const badge =
   "rounded bg-neutral-100 px-1.5 py-1 text-[11px] leading-none font-semibold text-neutral-600";
 
 export function ProductCard({
@@ -441,21 +475,20 @@ export function ProductCard({
   rank,
   className = "",
   imageClassName = "aspect-[5/6]",
+  compact = false,
   children,
 }: {
   product: Product;
   clicked: Clicked;
   rank?: number;
+  /** 홈의 작은 카드. 가격을 짧게 적는다 */
+  compact?: boolean;
   className?: string;
   imageClassName?: string;
   /** 카드 아래에 덧붙이는 말 */
   children?: ReactNode;
 }) {
-  const { list_price, price, stock } = product;
-  const rate =
-    list_price !== null && price !== null && list_price > price
-      ? Math.round((1 - price / list_price) * 100)
-      : 0;
+  const { price, stock } = product;
   return (
     <li className={`relative min-w-0 ${className}`}>
       {rank && (
@@ -490,17 +523,7 @@ export function ProductCard({
             <p className="text-[13px] font-bold">{product.brand}</p>
           )}
           <h2 className="truncate text-sm text-neutral-700">{product.name}</h2>
-          <p className="flex flex-wrap items-baseline gap-1 text-[15px] font-bold tabular-nums md:text-base">
-            {rate > 0 && <span className="text-[#c81e5b]">{rate}%</span>}
-            <span className={price === null ? "text-sm font-medium" : ""}>
-              {won(price)}
-            </span>
-            {rate > 0 && (
-              <s className="text-xs font-normal text-neutral-500">
-                {won(list_price)}
-              </s>
-            )}
-          </p>
+          <Price product={product} compact={compact} />
           <p className="min-h-5">
             {price === null ? null : outside(product) ? (
               <span className={badge}>판매처에서 구매</span>

@@ -28,13 +28,13 @@ from app.agent import limit, listen, prompt
 from app.agent.change import Change
 from app.agent.models import ChatCount
 from app.contract import (
-    Category,
     Fit,
     Length,
     Material,
     Mood,
     Pattern,
     ProductKind,
+    Shelf,
 )
 from app.db import Base, get_engine
 from app.main import app
@@ -273,7 +273,7 @@ def test_LLM_연결에도_시간_제한을_건다(monkeypatch: pytest.MonkeyPatc
 
 
 def test_고를_수_있는_값을_모두_알려_준다() -> None:
-    for value in (*Category, *Fit, *Pattern, *Length, *Material, *Mood):
+    for value in (*Shelf, *Fit, *Pattern, *Length, *Material, *Mood):
         assert f"{value}(" in prompt.INSTRUCTIONS
 
 
@@ -441,7 +441,7 @@ def test_맞는_화장품이_없으면_풀면_나오는_조건만_묻는다(
     found = chat(client, tool="cosmetics", cosmetics=wanted)["recommended"]
     assert (found["found"]["total"], found["empty"]) == (0, False)
     [option] = found["options"]
-    assert option["label"] == "헤어케어"
+    assert option["label"] == "머리 제품"
     looser = chat(client, tool="cosmetics", cosmetics=option["conditions"])
     assert looser["recommended"]["found"]["total"] == option["total"] > 0
 

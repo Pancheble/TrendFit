@@ -457,7 +457,7 @@ test("화장품은 성분 조건이 이어지고, 칩으로 지우고 더 본다
   await screen.findByText("더했어요: 갈색");
   say("향료 뺀 히알루론산 세럼");
   expect(
-    await screen.findByText("더했어요: 스킨케어, 히알루론산 넣기, 향료 빼기"),
+    await screen.findByText("더했어요: 피부 제품, 히알루론산 넣기, 향료 빼기"),
   ).toBeTruthy();
   expect(screen.getByText("화장품 2개를 찾았어요.")).toBeTruthy();
   expect(screen.getByText("히알루론산이 들어 있어요")).toBeTruthy();
@@ -490,7 +490,7 @@ test("맞는 화장품이 없으면 풀면 나오는 조건을 묻고, 아예 �
     shelf(wanted, none, {
       options: [
         {
-          label: "헤어케어",
+          label: "머리 제품",
           conditions: {
             skin_type: null,
             include: ["hyaluronics"],
@@ -507,7 +507,7 @@ test("맞는 화장품이 없으면 풀면 나오는 조건을 묻고, 아예 �
   expect(
     await screen.findByText("맞는 화장품이 없어요. 어떤 조건을 풀까요?"),
   ).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "헤어케어 풀기 · 3개" }));
+  fireEvent.click(screen.getByRole("button", { name: "머리 제품 풀기 · 3개" }));
   expect(
     await screen.findByText("전성분을 확인한 화장품이 아직 없어요."),
   ).toBeTruthy();

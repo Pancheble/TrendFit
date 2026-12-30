@@ -175,11 +175,36 @@ test("빠르게 이어 눌러도 앞의 답을 받은 조건에 이어서 고친
   await screen.findByText("수분 세럼");
 
   fireEvent.click(screen.getByRole("button", { name: "건성" }));
-  fireEvent.click(screen.getByRole("button", { name: "스킨케어" }));
+  fireEvent.click(screen.getByRole("button", { name: "지성" }));
 
   await waitFor(() => expect(sent).toHaveLength(3));
   expect(sent[2]?.conditions.skin_type).toBe("dry");
-  expect(sent[2]?.changes).toEqual([{ op: "category", value: "skincare" }]);
+  expect(sent[2]?.changes).toEqual([{ op: "skin_type", value: "oily" }]);
+});
+
+test("말로 고른 종류는 분류로 나누지 않고, 지울 수 있는 조건으로 보인다", async () => {
+  const sent = open(({ said }) =>
+    answer({
+      conditions: {
+        category: said ? "haircare" : null,
+        include: [],
+        exclude: [],
+      },
+    }),
+  );
+  await screen.findByText("수분 세럼");
+  expect(screen.queryByRole("list", { name: "고른 종류" })).toBeNull();
+
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "샴푸" } });
+  fireEvent.submit(screen.getByRole("textbox").closest("form")!);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "머리 제품 빼기" }),
+  );
+
+  await waitFor(() =>
+    expect(screen.queryByRole("list", { name: "고른 종류" })).toBeNull(),
+  );
+  expect(sent.at(-1)?.changes?.[0]?.op).toBe("category");
 });
 
 test("더 보기는 앞의 상품에 이어 붙인다", async () => {

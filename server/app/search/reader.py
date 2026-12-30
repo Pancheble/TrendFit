@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import pairwise
 from typing import Annotated, Any, NamedTuple, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from app.catalog.virtual import COLOR_WORDS
 from app.contract import (
@@ -28,6 +28,8 @@ from app.contract import (
     Material,
     Mood,
     Pattern,
+    Shelf,
+    ShelfIn,
 )
 from app.outfit.listen import COLORS, KINDS, PARTS_SAID, Kind
 
@@ -49,7 +51,7 @@ class SearchConditions(ContractModel):
     한 속성에 값이 여럿이면 그중 하나면 된다.
     """
 
-    categories: tuple[Category, ...] = ()
+    categories: tuple[ShelfIn, ...] = ()
     # 공통 속성에 없는 더 좁은 종류(재킷, 치마). 상품 이름으로 가른다
     kinds: tuple[Kind, ...] = ()
     colors: tuple[ColorName, ...] = ()
@@ -61,6 +63,12 @@ class SearchConditions(ContractModel):
     materials: tuple[Material, ...] = ()
     moods: tuple[Mood, ...] = ()
     text: Annotated[str, Field(max_length=LONGEST)] = ""  # 단어로 찾을 말
+
+    @field_validator("categories")
+    @classmethod
+    def once(cls, shelves: tuple[Shelf, ...]) -> tuple[Shelf, ...]:
+        """예전 값 둘이 같은 뷰티가 될 수 있다."""
+        return tuple(dict.fromkeys(shelves))
 
     @model_validator(mode="after")
     def price_range(self) -> Self:
@@ -247,9 +255,12 @@ _SAID: list[tuple[str, str, str]] = [
     ("kinds", Kind.TSHIRT, "티"),
     *(("categories", part, said) for part, said in PARTS_SAID.items()),
     ("categories", Category.HAT, "모자"),
-    ("categories", Category.LIP, "립메이크업|메이크업"),
-    ("categories", Category.SKINCARE, "스킨케어|기초화장품"),
-    ("categories", Category.HAIRCARE, "헤어케어"),
+    ("categories", Category.LIP, "립메이크업"),
+    (
+        "categories",
+        Shelf.BEAUTY,
+        "뷰티|(?:기초|색조)?화장품|코스메틱|메이크업|스킨케어|헤어케어",
+    ),
     *(("colors", color, _either(color)) for color in ColorName),
     ("fits", Fit.SLIM, "슬림핏?|슬림한|딱붙는"),
     ("fits", Fit.REGULAR, "레귤러핏?|정핏|기본핏"),

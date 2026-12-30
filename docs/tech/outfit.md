@@ -59,7 +59,7 @@ flowchart TB
 
 ### 대화에서 부르기
 
-[#104](https://github.com/Pancheble/TrendFit/issues/104)에서 "AI 추천"의 대화로 코디를 부르게 했다(2026-12-28). 말을 알아듣는 곳은 `server/app/agent/listen.py`, 상품을 찾고 `recommend`를 부르는 곳은 `server/app/agent/outfit.py`다.
+[#104](https://github.com/Pancheble/TrendFit/issues/104)에서 "AI 검색"의 대화로 코디를 부르게 했다(2026-12-28). 말을 알아듣는 곳은 `server/app/agent/listen.py`, 상품을 찾고 `recommend`를 부르는 곳은 `server/app/agent/outfit.py`다.
 
 - `AGENT_MODEL`을 정하면 진짜 LLM이 읽고, 없으면 정해 둔 말만 알아듣는 예시가 읽는다(#137). 해석기는 고정할 상품의 종류와 색, 풀 부위, 예산만 답한다. 상품의 ID와 이름은 받지도 답하지도 않는다.
 - "이 바지"는 화면에 보이는 상품에서 찾는다. 하나면 그것이고, 여럿이면 이미 고정한 것이다. 그래도 하나로 정해지지 않으면 상품에서 고르게 한다.
