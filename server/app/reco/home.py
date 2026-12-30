@@ -14,6 +14,8 @@
 - 점수가 근거마다의 몫으로 정확히 나뉘어서, 화면의 근거가 곧 순위에 쓰인 값이다.
 - 이미 산 상품과 지금 찜해 둔 상품은 뺀다. 산 옷과 비슷한 옷은 점수를 깎는다.
   화장품은 비슷한 것을 다시 사니 깎지 않는다.
+- 성별과 출처(app.catalog.audience)로 먼저 거른다. 추천받을 옷을 고르지 않았으면
+  성별로는 거르지 않는다.
 - 저장한 재킷에 맞춘 셔츠와 하의(jacket.py)를 옷 탭의 맨 앞에 놓는다. 그 뒤는 위의 점수
   순서다. LLM이 순서를 바꿔도 이 상품들은 앞에 남는다.
 - 저장, 찜, 구매가 있던 사람만 다시 만든다. 본 것만으로는 홈이 바뀌지 않는다.
@@ -35,8 +37,9 @@ from uuid import UUID
 from sqlalchemy import delete, func, select, text, union, update
 from sqlalchemy.orm import Session, selectinload
 
-from app.catalog.models import Product
-from app.contract import Category, ProductKind
+from app.catalog.audience import Cell, allowed
+from app.catalog.models import Product, visible
+from app.contract import Category
 from app.db import get_engine
 from app.outfit.models import OutfitSave
 from app.reco import llm, preference
@@ -58,7 +61,7 @@ from app.reco.preference import (
     forgotten_at,
 )
 from app.reco.ranking import popularity
-from app.shop.models import WishlistItem
+from app.shop.models import User, WishlistItem
 
 
 class Tab(StrEnum):
@@ -104,6 +107,7 @@ class Item(NamedTuple):
     popular: float
     rank: int  # 랭킹 점수
     priced: bool  # 가격 정보가 없으면 살 수 없다
+    cell: Cell  # 누구에게 추천할지 정할 때 보는 것
 
 
 class Memory(NamedTuple):
@@ -118,12 +122,10 @@ EMPTY = Memory({}, {})
 
 
 def catalog(session: Session) -> list[Item]:
-    """추천할 상품과 그 인기. 품절은 빼고, 가격 정보가 없는 실제 상품은 넣는다."""
+    """추천할 상품과 그 인기. 품절은 빼고, 가격이나 재고를 모르는 실제 상품은 넣는다."""
     ranks = {row.product_id: row.score for row in session.scalars(select(Ranking))}
     products = session.scalars(
-        select(Product)
-        .where(Product.kind != ProductKind.SYNTHETIC)
-        .options(selectinload(Product.sizes))
+        select(Product).where(visible()).options(selectinload(Product.sizes))
     ).all()
     popular = popularity(
         (product.id, product.attributes.category, ranks[product.id])
@@ -138,9 +140,15 @@ def catalog(session: Session) -> list[Item]:
             popular.get(product.id, 0.0),
             ranks.get(product.id, 0),
             product.price is not None,
+            Cell(
+                product.attributes.category,
+                product.gender,
+                product.kind,
+                product.price is not None,
+            ),
         )
         for product in products
-        if product.price is None or product.stock > 0
+        if product.price is None or not product.sold_out
     ]
 
 
@@ -469,6 +477,19 @@ def rebuild(session: Session, as_of: datetime | None = None) -> int:
     waiting: list[Shortlist] = []
     if users:
         items = catalog(session)
+        cells = {item.cell for item in items}
+        sides = {
+            user_id: side
+            for user_id, side in session.execute(
+                select(User.id, User.clothes_for).where(User.id.in_(users))
+            )
+        }
+        # 고른 옷(남성, 여성, 고르지 않음)마다 추천해도 되는 상품
+        items_for = {
+            side: [item for item in items if item.cell in right]
+            for side in set(sides.values())
+            for right in [allowed(cells, side)]
+        }
         memories = remember(session, users, now.astimezone(UTC).date())
         bought = owned(session, users)
         skip = excluded(session, users)
@@ -478,7 +499,7 @@ def rebuild(session: Session, as_of: datetime | None = None) -> int:
             product_id: (attributes.category, features(attributes))
             for product_id, attributes in session.execute(
                 select(Product.id, Product.attributes).where(
-                    Product.id.in_(set().union(*bought.values()))
+                    Product.id.in_(set().union(*bought.values())), visible()
                 )
             )
         }
@@ -492,16 +513,17 @@ def rebuild(session: Session, as_of: datetime | None = None) -> int:
             session.flush()
             if not personal:
                 continue
+            my_items = items_for[sides.get(user_id)]
             by_category: defaultdict[Category, list[Features]] = defaultdict(list)
             for product_id, had in mine.items():
                 by_category[known[product_id][0]].append(had)
             for tab in Tab:
-                chosen = choose(items, tab, memory, skip[user_id], by_category)
+                chosen = choose(my_items, tab, memory, skip[user_id], by_category)
                 fitted: dict[UUID, Jacket] = {}
                 if tab is Tab.CLOTHES and user_id in bases:
                     options = {
                         item.id: item.category
-                        for item in items
+                        for item in my_items
                         if item.priced and item.id not in skip[user_id]
                     }
                     fitted = match(session, user_id, bases[user_id], options)

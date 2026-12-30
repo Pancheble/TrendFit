@@ -12,9 +12,10 @@ from sqlalchemy import ColumnElement, delete, func, or_, select, type_coerce, up
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.catalog.models import Product, ProductSize
+from app.catalog.audience import Cell, allowed, allowed_in, clothes_for, opposite
+from app.catalog.models import Product, not_sold_out, real_only, visible
 from app.catalog.router import ORDER, ProductOut, Sort
-from app.contract import Category, ProductKind
+from app.contract import Category, Gender
 from app.db import SessionDep
 from app.reco.home import TABS, Tab, excluded, owned
 from app.reco.jacket import KIND as JACKET
@@ -112,7 +113,7 @@ def by_rank(
     products = session.scalars(
         select(Product)
         .outerjoin(Ranking, Ranking.product_id == Product.id)
-        .where(Product.kind != ProductKind.SYNTHETIC, *filters)
+        .where(visible(), *filters)
         .options(selectinload(Product.sizes))
         .order_by(*BY_RANK)
         .limit(limit)
@@ -123,12 +124,13 @@ def by_rank(
 class Trending(NamedTuple):
     id: UUID
     category: Category
+    cell: Cell | None = None
 
 
 def trending(session: Session) -> dict[str, list[Trending]]:
     """유행하는 키워드 → 관련 상품. 키워드는 점수가 높은 것부터, 상품은 인기순이다.
 
-    배치의 추천(home.catalog)처럼 품절은 빼고 가격 정보가 없는 상품은 넣는다.
+    배치의 추천(home.catalog)처럼 품절은 빼고 가격이나 재고를 모르는 상품은 넣는다.
     """
     trends = rising(session)
     found: dict[str, list[Trending]] = {keyword: [] for keyword in trends}
@@ -136,19 +138,40 @@ def trending(session: Session) -> dict[str, list[Trending]]:
         return found
     keyword = keyword_column(trends)
     rows = session.execute(
-        select(Product.id, Product.attributes, keyword)
+        select(
+            Product.id,
+            Product.attributes,
+            keyword,
+            Product.gender,
+            Product.kind,
+            Product.price.is_not(None),
+        )
         .outerjoin(Ranking, Ranking.product_id == Product.id)
         .where(
-            Product.kind != ProductKind.SYNTHETIC,
+            visible(),
             keyword.is_not(None),
-            or_(Product.price.is_(None), Product.sizes.any(ProductSize.stock > 0)),
+            or_(Product.price.is_(None), not_sold_out()),
         )
         .order_by(*BY_RANK)
     )
-    for product_id, attributes, name in rows:
+    for product_id, attributes, name, gender, kind, priced in rows:
         if name is not None:
-            found[name].append(Trending(product_id, attributes.category))
+            cell = Cell(attributes.category, gender, kind, priced)
+            found[name].append(Trending(product_id, attributes.category, cell))
     return found
+
+
+def for_whom(
+    found: Mapping[str, list[Trending]], wanted: Gender | None
+) -> dict[str, list[Trending]]:
+    """유행하는 상품 가운데 추천해도 되는 것. 성별과 출처로 거른다."""
+    right = allowed(
+        {i.cell for items in found.values() for i in items if i.cell}, wanted
+    )
+    return {
+        keyword: [i for i in items if i.cell in right]
+        for keyword, items in found.items()
+    }
 
 
 def in_turn(
@@ -186,16 +209,21 @@ def trends_first(
 
 
 def names_of(session: Session, ids: Iterable[str]) -> dict[str, str]:
-    """상품 ID → 이름. 지워진 상품은 없다."""
+    """상품 ID → 이름. 지워졌거나 보이지 않는 상품은 없다."""
     found = session.execute(
-        select(Product.id, Product.name).where(Product.id.in_(map(UUID, ids)))
+        select(Product.id, Product.name).where(
+            Product.id.in_(map(UUID, ids)), visible()
+        )
     )
     return {str(product_id): name for product_id, name in found}
 
 
-def picks(session: Session, user_id: UUID) -> dict[str, list[Pick]]:
+def picks(
+    session: Session, user_id: UUID, wanted: Gender | None
+) -> dict[str, list[Pick]]:
     """배치가 만들어 둔 추천을 탭마다 묶는다.
 
+    추천받을 옷을 배치 뒤에 바꿨으면 반대쪽 옷은 다음 배치를 기다리지 않고 뺀다.
     맞춘 재킷이 배치 뒤에 지워졌으면 그 추천도 뺀다. 남겨 두면 까닭 없이 맨 앞에 있다.
     """
     rows = session.scalars(
@@ -211,7 +239,9 @@ def picks(session: Session, user_id: UUID) -> dict[str, list[Pick]]:
     rows = [
         row
         for row in rows
-        if all(r["kind"] != JACKET or r["after"] in names for r in row.reasons)
+        if row.product.visible
+        and all(r["kind"] != JACKET or r["after"] in names for r in row.reasons)
+        and not opposite(row.product.gender, wanted)
     ]
     return {
         tab: [
@@ -247,18 +277,21 @@ def get_home(session: SessionDep, user: OptionalUser) -> HomeOut:
     위쪽은 누가 봐도 같다. 유행하는 상품이 먼저고, 산 것과 찜한 것도 빼지 않는다.
     내 기록으로 만든 추천이 없으면 아래쪽도 유행하는 상품을 앞에 놓고 인기순으로 채운다.
     기록은 있는데 추천이 비면 인기순으로만 채운다. 둘 다 산 것과 찜한 것은 뺀다.
+    추천받을 옷(남성, 여성)은 아래쪽에만 쓴다.
     """
     run = session.get(RankingRun, 1)
     ranked_at = run.computed_at if run else None
     home = session.get(Home, user.id) if user else None
     if home and not home.personal:
         home = None
-    mine = picks(session, home.user_id) if home else {}
+    wanted = clothes_for(session, user.id if user else None)
+    mine = picks(session, home.user_id, wanted) if home else {}
     skip = excluded(session, [user.id])[user.id] if user else set()
     category = type_coerce(Product.attributes, JSONB)["category"].astext
     trends = trending(session)
-    top = in_turn(trends, POPULAR)
-    return HomeOut(
+    top = in_turn(for_whom(trends, None), POPULAR)
+    trends = for_whom(trends, wanted)
+    home_out = HomeOut(
         popular=Popular(
             items=[
                 PopularProduct(**product.model_dump(), trend=keyword)
@@ -283,6 +316,7 @@ def get_home(session: SessionDep, user: OptionalUser) -> HomeOut:
                         {} if home else in_turn(trends, SHOWN, categories, skip),
                         category.in_(categories),
                         Product.id.not_in(skip),
+                        allowed_in(session, wanted, category.in_(categories)),
                     )
                 ],
                 personal=home is not None,
@@ -291,6 +325,9 @@ def get_home(session: SessionDep, user: OptionalUser) -> HomeOut:
             for tab, categories in TABS.items()
         ],
     )
+    if real_only():  # 실제 상품이 하나도 없는 종류는 빈 탭으로 두지 않는다
+        home_out.tabs = [tab for tab in home_out.tabs if tab.items]
+    return home_out
 
 
 class Taste(BaseModel):
@@ -323,7 +360,7 @@ def owned_products(session: Session, user_id: UUID) -> list[Owned]:
     bought = owned(session, [user_id]).get(user_id, {})
     products = session.scalars(
         select(Product)
-        .where(Product.id.in_(bought))
+        .where(Product.id.in_(bought), visible())
         .options(selectinload(Product.sizes))
     )
     return [

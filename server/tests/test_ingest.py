@@ -27,7 +27,7 @@ from app.catalog.models import (
 )
 from app.catalog.photos import file_of
 from app.catalog.review import fix
-from app.catalog.sources import ABO, OBF
+from app.catalog.sources import ABO, OBF, RISE
 from app.catalog.tagger import Meter, Reading, Source
 from app.contract import ProductKind
 from app.cosmetics.models import IngredientList, ProductIngredient
@@ -188,6 +188,45 @@ def test_수집부터_목록까지_이어서_돈다(client: TestClient, shop: Sh
     assert source["url"].startswith("https://www.amazon.c")
 
 
+def test_중고_옷은_앞뒤_사진과_라벨_속성까지_등록된다(
+    client: TestClient, shop: Shop
+) -> None:
+    folder = shop.folder / "photos" / RISE
+    folder.mkdir(parents=True)
+    coat: Row = {
+        "source_id": "2024_03_19_09_38_14",
+        "name": "Dorian Eng 코트",
+        "category": "outer",
+        "color": "brown",
+        "materials": ["wool"],
+        "fit": "regular",
+        "photos": ["2024_03_19_09_38_14-front.jpg", "2024_03_19_09_38_14-back.jpg"],
+    }
+    lost = coat | {
+        "source_id": "2024_03_19_09_38_15",
+        "name": "사진 없는 코트",
+        "photos": ["2024_03_19_09_38_15-front.jpg"],
+    }
+    for name in coat["photos"]:
+        (folder / name).write_bytes(photo("#7a5238"))
+    (shop.folder / RISE).mkdir()
+    shop.write(shop.folder / RISE / "items.jsonl.gz", [coat, lost])
+    ingest.run(RISE)
+
+    found = {i["name"]: i for i in items(client)}
+    assert found["사진 없는 코트"]["image_url"] is None
+    item = found["Dorian Eng 코트"]
+    assert (item["kind"], item["price"]) == ("real", None)
+    assert item["attributes"]["fit"] == "regular"
+    assert item["attributes"]["materials"] == ["wool"]
+    detail = client.get(f"/api/products/{item['id']}").json()
+    assert file_of(item["image_url"]).is_file()
+    assert [file_of(url).name for url in detail["detail_image_urls"]] == [
+        "2024_03_19_09_38_14-back.jpg"
+    ]
+    assert detail["source"]["license"] == "CC BY 4.0"
+
+
 def test_출처별로_단계마다_수가_나온다(session: Session, shop: Shop) -> None:
     session.add(product(name="셔츠", kind=ProductKind.VIRTUAL_SELLER))
     session.commit()
@@ -196,7 +235,7 @@ def test_출처별로_단계마다_수가_나온다(session: Session, shop: Shop
 
     counts = ingest.counts(session)
 
-    abo, obf, virtual = counts.values()
+    abo, obf, _, virtual = counts.values()
     assert abo["원본"] == 3
     assert abo["  뺀 것: 이름 없음"] == 1
     assert (abo["중복 제거 뒤"], abo["태깅 완료"], abo["검색 가능"]) == (1, 1, 1)

@@ -1,5 +1,6 @@
 import type {
   Attributes,
+  ClothesFor,
   Conditions,
   CosmeticConditions,
   Person,
@@ -20,6 +21,19 @@ export const kindLabels: Labels<Product["kind"]> = {
   real: "실제 상품",
   virtual_seller: "가상 입점사 상품",
   synthetic: "합성 상품",
+};
+
+export const genderLabels: Labels<Product["gender"]> = {
+  male: "남성",
+  female: "여성",
+  unisex: "공용",
+  unknown: "확인하지 못했어요",
+};
+
+/** 추천과 목록에서 고르는 옷. 공용은 양쪽에 함께 나온다 */
+export const sideLabels: Labels<ClothesFor> = {
+  female: "여성",
+  male: "남성",
 };
 
 export const categoryLabels: Labels<Attributes["category"]> = {
@@ -61,6 +75,17 @@ export const cosmeticLabels: Labels<CosmeticConditions["category"]> = {
   lip: "립 제품",
   haircare: "머리 제품",
 };
+
+type ColorKey = keyof typeof colorLabels;
+
+/** 색으로 고르는 것이 뜻이 있는 종류에만, 그 종류에 흔한 색만 보인다 */
+export function colorsOf(
+  category?: Conditions["categories"][number],
+): ColorKey[] {
+  if (category === "beauty" || category === "lip")
+    return ["red", "pink", "orange", "brown", "purple"];
+  return Object.keys(colorLabels) as ColorKey[];
+}
 
 export const colorLabels: Labels<NonNullable<Attributes["color"]>["name"]> = {
   black: "검정",
@@ -167,7 +192,25 @@ export const hairLabels: Labels<Wearing["hair"]> = {
   bob: "단발",
 };
 
-export const faceLabels: Labels<Exclude<Person, "photo">> = {
+export const womanLabels: Labels<Extract<Person, `woman_${string}`>> = {
+  woman_minimal: "미니멀",
+  woman_casual: "캐주얼",
+  woman_street: "스트릿",
+  woman_formal: "단정한",
+  woman_romantic: "로맨틱",
+};
+
+export const manLabels: Labels<Extract<Person, `man_${string}`>> = {
+  man_minimal: "미니멀",
+  man_casual: "캐주얼",
+  man_street: "스트릿",
+  man_formal: "단정한",
+  man_vintage: "빈티지",
+};
+
+export const faceLabels: Labels<
+  Extract<Person, "face_round" | "face_long" | "face_square">
+> = {
   face_round: "둥근 얼굴",
   face_long: "긴 얼굴",
   face_square: "각진 얼굴",

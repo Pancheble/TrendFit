@@ -13,6 +13,7 @@ afterEach(() => {
 const product = (name: string, category: "bottom" | "lip"): Product => ({
   id: name,
   kind: "virtual_seller",
+  gender: "unknown",
   name,
   price: 10_000,
   list_price: null,
@@ -395,4 +396,17 @@ test("불러오지 못하면 알리고 다시 부를 수 있다", async () => {
 
   expect(await screen.findByText("나를 위한 추천")).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("인기 기록이 없으면 인기순이라고 하지 않는다", async () => {
+  const home = homeOf(false);
+  home.popular.items = [];
+  home.tabs = home.tabs.filter((tab) => tab.tab !== "clothes");
+  open(() => Response.json(home), false);
+
+  expect(
+    await screen.findByText(/새로 들어온 순서로 보여 드려요/),
+  ).toBeTruthy();
+  expect(screen.queryByText(/인기/)).toBeNull();
+  expect(screen.getByRole("heading", { name: "분홍 립" })).toBeTruthy();
 });

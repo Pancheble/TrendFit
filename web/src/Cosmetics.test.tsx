@@ -29,6 +29,7 @@ const item = (name: string, more: Partial<Item> = {}): Item => ({
   product: {
     id: name,
     kind: "virtual_seller",
+    gender: "unknown",
     name,
     price: 18000,
     list_price: 18000,

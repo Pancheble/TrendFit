@@ -13,6 +13,7 @@ afterEach(() => {
 const jacket: Detail = {
   id: "00000000-0000-4000-8000-000000000004",
   kind: "virtual_seller",
+  gender: "unknown",
   name: "울 재킷",
   price: 80000,
   list_price: 100000,
@@ -23,6 +24,7 @@ const jacket: Detail = {
   detail_image_urls: [],
   seller_name: "연습옷장",
   stock: 3,
+  stock_known: true,
   attributes: { category: "outer", materials: [], moods: [] },
   sizes: [
     { size: "S", stock: 0, measurements: null },
@@ -138,6 +140,7 @@ test("가격 없는 실제 상품은 살 수 없고 출처를 보인다", async 
   const real: Detail = {
     ...jacket,
     kind: "real",
+    gender: "unknown",
     price: null,
     list_price: null,
     seller_name: null,
@@ -203,4 +206,47 @@ test("상세 이미지를 상품정보에 순서대로 보이고, 못 받은 그
 
   fireEvent.click(screen.getByRole("button", { name: "사이즈" }));
   expect(screen.queryByRole("img", { name: /상세 이미지/ })).toBeNull();
+});
+
+test("판매처 상품은 품절이 아니라 판매처로 보낸다", async () => {
+  const url = "https://www.musinsa.com/products/1";
+  vi.stubGlobal("fetch", async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    if (path === "/api/outfits/compose") return Response.json([]);
+    if (path === "/api/me")
+      return Response.json({ detail: "로그인이 필요해요" }, { status: 401 });
+    return Response.json({
+      ...jacket,
+      kind: "real",
+      gender: "male",
+      stock: 0,
+      stock_known: false,
+      sizes: [],
+      seller_name: null,
+      source: {
+        label: "무신사",
+        license: "",
+        license_url: "",
+        url,
+        fetched_on: "2026-12-28",
+        changes: "",
+      },
+    });
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[`/products/${jacket.id}`]}>
+        <Routes>
+          <Route path="/products/:id" element={<ProductDetail />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  const buy = await screen.findByRole("link", { name: "무신사에서 보기" });
+  expect(buy.getAttribute("href")).toBe(url);
+  expect(screen.queryByText(/품절/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "장바구니" })).toBeNull();
+  expect(screen.getByText(/재고와 사이즈는 확인하지 못했어요/)).toBeTruthy();
+  expect(screen.getByText("성별").parentElement!.textContent).toContain("남성");
 });

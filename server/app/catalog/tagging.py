@@ -36,7 +36,7 @@ from app.catalog.models import (
     TagRun,
     TagSource,
 )
-from app.catalog.photos import file_of
+from app.catalog.photos import load
 from app.catalog.tagger import Guess, Meter, Reading, Source
 from app.catalog.virtual import lab
 from app.contract import Attributes, Category, ColorName, Embedding, ProductKind
@@ -164,7 +164,7 @@ def load_image(url: str | None) -> bytes | None:
     """주소가 있는데 못 읽으면 실패다."""
     if not url or url.startswith("https://"):
         return None
-    return file_of(url).read_bytes()
+    return load(url)
 
 
 def save(

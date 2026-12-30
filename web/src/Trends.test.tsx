@@ -93,6 +93,14 @@ test("시즌은 따로 보고, 그래프는 눌렀을 때만 한 번 부른다",
   expect(graphs).toHaveLength(1);
 });
 
+test("올해 뜨는 것이 없으면 매년 이맘때를 먼저 보인다", async () => {
+  renderWith([trend("롱코트", "season")], "2026-12-28T00:00:00Z");
+
+  expect(await screen.findByText("롱코트 이유")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "올해 뜨는 것" }));
+  expect(screen.getByText("지금은 올해 뜨는 것이 없어요")).toBeTruthy();
+});
+
 test("사진에서 찾은 유행을 비중과 함께 올해 뜨는 것에 보인다", async () => {
   const graphs = renderWith(
     [trend("가죽 재킷", "season"), trend("롱코트", "steady")],

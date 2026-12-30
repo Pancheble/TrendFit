@@ -2,9 +2,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { fetchMe } from "./Account";
-import { api, type Memory, type SkinType, type TryonSetup } from "./api/client";
+import {
+  api,
+  type ClothesFor,
+  type Memory,
+  type SkinType,
+  type TryonSetup,
+} from "./api/client";
 import { evidenceText, tasteText } from "./evidence";
-import { skinTypeLabels, slotLabels } from "./labels";
+import { sideLabels, skinTypeLabels, slotLabels } from "./labels";
 import { MyForm, useMeasurements } from "./ProductDetail";
 import { Chip, Chips } from "./ProductList";
 import { agree, BodyForm, Consent, consentOf } from "./TryOnPerson";
@@ -49,6 +55,7 @@ export function Profile() {
             <p className={note}>고치면 바로 저장돼요</p>
           </div>
           <div className="border-t border-neutral-200">
+            <Side userId={userId} />
             <Body userId={userId} />
             {memory.data && <OwnedItems items={memory.data.owned} />}
           </div>
@@ -233,6 +240,60 @@ function Row({
       </summary>
       <div className="flex flex-col gap-4 pt-1 pb-6">{children}</div>
     </details>
+  );
+}
+
+/** 추천받을 옷. 사람의 성별을 묻지 않는다 */
+function Side({ userId }: { userId: string }) {
+  const client = useQueryClient();
+  const queryKey = ["clothes-for", userId];
+  const side = useQuery({
+    queryKey,
+    queryFn: async () => {
+      const { data } = await api.GET("/api/me/clothes-for");
+      if (!data) throw new Error("추천받을 옷을 불러오지 못했어요");
+      return data.clothes_for;
+    },
+  });
+  const save = useMutation({
+    mutationFn: async (clothes_for: ClothesFor | null) => {
+      const { data } = await api.PUT("/api/me/clothes-for", {
+        body: { clothes_for },
+      });
+      if (!data) throw new Error();
+      return data.clothes_for;
+    },
+    onSuccess: (picked) => {
+      client.setQueryData(queryKey, picked);
+      void client.invalidateQueries({ queryKey: ["home"] });
+    },
+  });
+  if (side.isError) return <p role="alert">추천받을 옷을 불러오지 못했어요.</p>;
+  if (side.data === undefined) return null;
+  const picked = side.data;
+  return (
+    <Row
+      title="추천받을 옷"
+      value={picked ? sideLabels[picked] : "가리지 않아요"}
+    >
+      <p className={note}>
+        고른 쪽과 공용 옷만 추천해요. 검색과 상품 목록은 그대로 모두 보여요
+      </p>
+      <fieldset disabled={save.isPending} className="disabled:opacity-50">
+        <Chips label="추천받을 옷">
+          {(["female", "male", null] as const).map((one) => (
+            <Chip
+              key={one ?? "all"}
+              pressed={picked === one}
+              onClick={() => save.mutate(one)}
+            >
+              {one ? sideLabels[one] : "가리지 않기"}
+            </Chip>
+          ))}
+        </Chips>
+      </fieldset>
+      {save.isError && <p role="alert">추천받을 옷을 저장하지 못했어요.</p>}
+    </Row>
   );
 }
 

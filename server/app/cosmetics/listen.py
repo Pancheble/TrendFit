@@ -65,19 +65,24 @@ SKIN = {
     "복합성": SkinType.COMBINATION,
     "민감성": SkinType.SENSITIVE,
     "민감": SkinType.SENSITIVE,
+    **dict.fromkeys(("건조", "건조한", "건조해", "건조해서"), SkinType.DRY),
+    **dict.fromkeys(("번들거리는", "번들거려", "번들거려서"), SkinType.OILY),
+    **dict.fromkeys(("민감한", "예민한", "예민해", "예민해서"), SkinType.SENSITIVE),
 }
 KINDS = {
     **dict.fromkeys(
-        ("스킨케어", "크림", "로션", "세럼", "에센스", "토너", "앰플"),
+        ("스킨케어", "스킨", "기초", "크림", "로션", "세럼", "에센스", "토너", "앰플"),
         Category.SKINCARE,
     ),
     **dict.fromkeys(("립", "립스틱", "틴트", "립밤"), Category.LIP),
-    **dict.fromkeys(("헤어케어", "샴푸", "트리트먼트", "린스"), Category.HAIRCARE),
+    **dict.fromkeys(
+        ("헤어케어", "헤어", "샴푸", "트리트먼트", "린스"), Category.HAIRCARE
+    ),
 }
 FILLER = frozenset(
     re.split(
         r"\s+",
-        "피부 타입 피부타입 화장품 제품 상품 성분 거 것 걸 게 건 그리고 또 좀 더 이제 그럼"
+        "피부 타입 피부타입 케어 용품 케어용품 화장품 제품 상품 성분 거 것 걸 게 건 그리고 또 좀 더 이제 그럼"
         " 나 난 내 저 전 제 나는 저는 내가 제가 그 이 다른 돼 되 해 마 말 안 그냥 혹시",
     )
 )

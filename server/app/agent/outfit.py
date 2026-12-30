@@ -13,8 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.agent.change import OutfitChange, OutfitConditions, Thing
-from app.catalog.models import Product
-from app.contract import ProductKind
+from app.catalog.models import Product, visible
 from app.outfit.compose import PARTS, CannotCompose, recommend
 from app.outfit.edit import matches
 from app.outfit.listen import KINDS, Want
@@ -38,7 +37,7 @@ def products_of(session: Session, ids: Iterable[UUID]) -> dict[UUID, Product]:
         return {}
     query = (
         select(Product)
-        .where(Product.id.in_(wanted), Product.kind != ProductKind.SYNTHETIC)
+        .where(Product.id.in_(wanted), visible())
         .options(selectinload(Product.sizes))
     )
     return {product.id: product for product in session.scalars(query)}

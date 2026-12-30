@@ -1,3 +1,4 @@
+import os
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -8,6 +9,7 @@ from sqlalchemy import (
     REAL,
     BigInteger,
     CheckConstraint,
+    ColumnElement,
     DateTime,
     Dialect,
     Enum,
@@ -16,9 +18,12 @@ from sqlalchemy import (
     Numeric,
     String,
     TypeDecorator,
+    case,
     func,
+    or_,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.contract import (
@@ -26,10 +31,39 @@ from app.contract import (
     Category,
     ColorName,
     ContractModel,
+    Fit,
+    Gender,
     Material,
+    Pattern,
     ProductKind,
 )
 from app.db import Base
+
+# 입어 보기의 칸이 있는 분류
+TRYABLE = {
+    Category.OUTER,
+    Category.TOP,
+    Category.BOTTOM,
+    Category.DRESS,
+    Category.SHOES,
+    Category.BAG,
+    Category.LIP,
+}
+
+
+def shown_kinds() -> list[ProductKind]:
+    """사람에게 보이고 추천할 상품의 종류. 합성 상품은 늘 보이지 않는다."""
+    if real_only():
+        return [ProductKind.REAL]
+    return [ProductKind.REAL, ProductKind.VIRTUAL_SELLER]
+
+
+def real_only() -> bool:
+    """실제 상품만 보이기로 했는지. 서버, 워커, 배치에 똑같이 넣는다.
+
+    실제 상품이 모자라도 가상 입점사 상품으로 채우지 않는다. 가상 상품은 DB에 그대로 있다.
+    """
+    return os.environ.get("REAL_PRODUCTS_ONLY") == "1"
 
 
 class AttributesJSON(TypeDecorator[Attributes]):
@@ -106,6 +140,19 @@ class Product(Base):
             values_callable=lambda kinds: [kind.value for kind in kinds],
         )
     )
+    # 판매처에 적힌 값만 쓴다. 사진이나 이름으로 짐작하지 않는다
+    gender: Mapped[Gender] = mapped_column(
+        Enum(
+            Gender,
+            name="gender",
+            native_enum=False,
+            create_constraint=True,
+            length=10,
+            values_callable=lambda genders: [gender.value for gender in genders],
+        ),
+        default=Gender.UNKNOWN,
+        server_default=Gender.UNKNOWN.value,
+    )
     name: Mapped[str]
     # 원. 지금 파는 값. 공급처에 가격이 없는 실제 상품은 null이고 살 수 없다
     price: Mapped[int | None]
@@ -114,6 +161,8 @@ class Product(Base):
     brand: Mapped[str | None]
     description: Mapped[str] = mapped_column(server_default="")
     image_url: Mapped[str | None]
+    # 입혀 볼 때 쓰는 사진. 대표 사진은 모델이 입고 있는 것이 많아 따로 고른다(fitting.py)
+    fitting_photo: Mapped[str | None]
     detail_image_urls: Mapped[list[str]] = mapped_column(
         ARRAY(String), server_default="{}"
     )
@@ -135,8 +184,41 @@ class Product(Base):
         return sum(size.stock for size in self.sizes)
 
     @property
+    def stock_known(self) -> bool:
+        """재고를 받은 상품인지. 아니면 stock이 0이어도 품절이 아니라 모르는 것이다."""
+        return bool(self.sizes)
+
+    @property
     def buyable(self) -> bool:
         return self.price is not None and self.stock > 0
+
+    @property
+    def sold_out(self) -> bool:
+        """품절인 것을 아는지. 재고를 모르는 상품은 품절도, 살 수 있는 것도 아니다."""
+        return self.stock_known and self.stock == 0
+
+    @property
+    def visible(self) -> bool:
+        """사람에게 보일 상품인지. 상품을 찾을 때는 아래의 visible()로 거른다."""
+        return self.kind in shown_kinds()
+
+    @hybrid_property
+    def garment_photo(self) -> str | None:
+        """입혀 볼 때 읽을 사진. 남의 서버에 있는 대표 사진은 바로 쓰지 않는다."""
+        if self.fitting_photo or not self.image_url:
+            return self.fitting_photo
+        return None if self.image_url.startswith("https://") else self.image_url
+
+    @garment_photo.inplace.expression
+    @classmethod
+    def _garment_photo(cls) -> ColumnElement[str | None]:
+        ours = case((~cls.image_url.startswith("https://"), cls.image_url))
+        return func.coalesce(cls.fitting_photo, ours)
+
+    @property
+    def tryable(self) -> bool:
+        """입어 볼 수 있는지. 살 수 있는지(buyable)와는 따로다."""
+        return self.attributes.category in TRYABLE and self.garment_photo is not None
 
 
 class ProductSize(Base):
@@ -152,6 +234,20 @@ class ProductSize(Base):
     position: Mapped[int]  # 작은 사이즈부터
     stock: Mapped[int]
     measurements: Mapped[Measurements | None] = mapped_column(MeasurementsJSON)
+
+
+def visible() -> ColumnElement[bool]:
+    """사람에게 보일 상품을 고르는 조건. 결제 말고 상품을 찾는 곳은 모두 이것을 쓴다."""
+    return Product.kind.in_(shown_kinds())
+
+
+def not_sold_out() -> ColumnElement[bool]:
+    """`sold_out`이 아닌 상품을 고르는 조건. 추천과 입어 보기의 후보가 함께 쓴다.
+
+    재고를 모르는 실제 상품도 들어간다. 살 수 있다는 뜻은 아니라서, 담기와 결제는
+    `buyable`로 따로 막는다.
+    """
+    return or_(~Product.sizes.any(), Product.sizes.any(ProductSize.stock > 0))
 
 
 class ProductEmbedding(Base):
@@ -237,11 +333,14 @@ class ItemData(ContractModel):
     category: Category
     color: ColorName | None = None
     materials: tuple[Material, ...] = ()
+    fit: Fit | None = None
+    pattern: Pattern | None = None
     model: str | None = None  # 제조사 모델 번호. 같은 상품인지 볼 때 쓴다
     quantity: str | None = None  # 용량
     ingredients: str | None = None  # 전성분 원문
     photo: str | None = None  # 사진 파일 이름
     photo_url: str | None = None  # 사진을 받을 주소
+    detail_photos: tuple[str, ...] = ()  # 뒷면, 라벨처럼 더 보여 줄 사진 파일 이름
 
 
 class ItemDataJSON(TypeDecorator[ItemData]):
@@ -282,6 +381,10 @@ class AboItem(SourceItem):
 
 class ObfItem(SourceItem):
     __tablename__ = "obf_items"
+
+
+class RiseItem(SourceItem):
+    __tablename__ = "rise_items"
 
 
 class DuplicateReview(Base):

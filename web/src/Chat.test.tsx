@@ -20,6 +20,7 @@ afterEach(() => {
 const pants: Product = {
   id: "00000000-0000-4000-8000-000000000001",
   kind: "virtual_seller",
+  gender: "unknown",
   name: "기모 와이드 바지",
   price: 29000,
   list_price: 29000,
@@ -522,7 +523,23 @@ const detail: ProductDetail = {
   source: null,
   seller_name: null,
   sizes: [],
+  stock_known: true,
 };
+
+test("재고를 모르는 상품은 자세히에서 품절이라고 하지 않는다", async () => {
+  const sizes = [{ id: pants.id, size: "FREE", stock: 0, measurements: null }];
+  const seen = { tool: "detail", products: null } as const;
+  const sold = { ...detail, price: 29000, stock: 0, sizes };
+  show(
+    answer(brown, { ...seen, detail: { ...sold, stock_known: false } }),
+    answer(brown, { ...seen, detail: sold }),
+  );
+  say("이 바지 자세히");
+  expect(await screen.findByText(/재고는 확인하지 못했어요/)).toBeTruthy();
+  expect(screen.queryByText(/품절/)).toBeNull();
+  say("이 바지 자세히");
+  expect(await screen.findByText(/품절/)).toBeTruthy();
+});
 
 test("자세히 물으면 보던 목록을 두고 상품 하나를 보여 준다", async () => {
   const seen = { tool: "detail", products: null } as const;

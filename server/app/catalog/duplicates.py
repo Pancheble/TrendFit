@@ -11,7 +11,7 @@ from itertools import combinations
 from typing import NamedTuple
 
 from app.catalog.models import ItemData
-from app.catalog.sources import ABO, fold
+from app.catalog.sources import ABO, RISE, fold
 from app.contract import Category
 
 # 사진의 모양 차이(256비트 중 다른 비트)와 색 차이(0~255의 평균). 사진을 보고 정했다
@@ -55,7 +55,7 @@ def find(
 ) -> tuple[dict[str, list[str]], dict[Pair, str]]:
     """(대표 → 묶인 번호들, 애매한 짝 → 이유). decided는 사람이 이미 정한 짝이다."""
     groups = Groups(sorted(entries))
-    rules = _abo if source == ABO else _obf
+    rules = {ABO: _abo, RISE: _rise}.get(source, _obf)
     unsure = list(rules(entries, groups))
     for (one, other), same in decided.items():
         if same and one in entries and other in entries:
@@ -140,6 +140,14 @@ def _obf(
         a, b = entries[one].data, entries[other].data
         if shape <= SAME_SHAPE and color < NEAR_COLOR and numbers(a) == numbers(b):
             yield one, other, "사진이 거의 같음"
+
+
+def _rise(
+    entries: Mapping[str, Entry], groups: Groups
+) -> Iterator[tuple[str, str, str]]:
+    # 한 줄이 실제 옷 한 벌이다. 같은 디자인이 두 벌일 수 있어 저절로 묶지 않는다
+    for one, other, _, _ in _near(entries, groups):
+        yield one, other, "사진이 거의 같음"
 
 
 def _near(

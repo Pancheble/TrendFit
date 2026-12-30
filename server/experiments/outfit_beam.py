@@ -12,6 +12,7 @@ virtual_users.py의 가상 사용자다.
 import json
 import os
 import platform
+import sys
 from bisect import bisect_left
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
@@ -386,13 +387,20 @@ def cut_loss(session: Session, persons: Sequence[UUID]) -> dict[str, Any]:
     }
 
 
+def machine_load() -> float | None:
+    """앞선 1분의 부하. 윈도우에는 이 값이 없다."""
+    if sys.platform == "win32":
+        return None
+    return round(os.getloadavg()[0], 1)
+
+
 def run_times(url: str) -> dict[str, Any]:
     """다른 일을 함께 돌리지 않고 하나씩 잰다."""
     os.environ["DATABASE_URL"] = new_database(url, "times")
     get_engine.cache_clear()
     result: dict[str, Any] = {
         "기계": f"{platform.machine()} CPU {os.cpu_count()}개",
-        "앞선 1분의 부하": round(os.getloadavg()[0], 1),
+        "앞선 1분의 부하": machine_load(),
     }
     with Session(get_engine()) as session:
         persons, _ = fill(session, SEEDS[0])
@@ -402,7 +410,7 @@ def run_times(url: str) -> dict[str, Any]:
         result["상품 1만 개"] = time_requests(session, persons, BIG_BEAMS)
         result["후보 100개로 줄이며 잃은 점수"] = cut_loss(session, persons)
     get_engine().dispose()
-    result["끝날 때의 부하"] = round(os.getloadavg()[0], 1)
+    result["끝날 때의 부하"] = machine_load()
     return result
 
 

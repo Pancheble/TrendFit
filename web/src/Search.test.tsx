@@ -27,6 +27,7 @@ const nothing: Conditions = {
 const jacket: Product = {
   id: "00000000-0000-4000-8000-000000000001",
   kind: "virtual_seller",
+  gender: "unknown",
   name: "울 네이비 싱글 재킷",
   price: 90000,
   list_price: 90000,

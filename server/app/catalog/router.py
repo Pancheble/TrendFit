@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
@@ -10,11 +10,18 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import selectinload
 
 from app.catalog.marketplace import LABELS
-from app.catalog.models import Measurements, Product, ProductSize, Seller
+from app.catalog.models import (
+    Measurements,
+    Product,
+    ProductSize,
+    Seller,
+    visible,
+)
 from app.catalog.sources import SOURCES
 from app.contract import (
     Attributes,
     ColorName,
+    Gender,
     ProductKind,
     ShelfIn,
     categories_of,
@@ -35,13 +42,14 @@ class ProductOut(BaseModel):
 
     id: UUID
     kind: ProductKind
+    gender: Gender  # unknown은 확인하지 못한 것이다. 공용이 아니다
     name: str
     price: int | None  # null이면 가격 정보가 없고 살 수 없다
     list_price: int | None
     brand: str | None
     image_url: str | None
     attributes: Attributes
-    stock: int  # 모든 사이즈의 재고 합. 0이면 품절이다
+    stock: int  # 모든 사이즈의 재고 합. 0이면 품절이거나 모르는 것이다
 
 
 class ProductList(BaseModel):
@@ -93,6 +101,7 @@ class SourceOut(BaseModel):
 
 class ProductDetail(ProductOut):
     description: str
+    stock_known: bool  # 아니면 stock이 0이어도 품절이 아니라 모르는 것이다
     detail_image_urls: list[str] = []
     source: SourceOut | None
     seller_name: str | None
@@ -110,11 +119,13 @@ def list_products(
     in_stock: bool = False,
     sale: bool = False,
     ranked: bool = False,  # 랭킹에 든 상품만
+    # 그쪽 옷과 공용 옷만. 고르지 않으면 거르지 않는다
+    clothes_for: Literal[Gender.MALE, Gender.FEMALE] | None = None,
     sort: Sort = Sort.POPULAR,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ProductList:
     attributes = type_coerce(Product.attributes, JSONB)
-    scope = [Product.kind != ProductKind.SYNTHETIC]
+    scope = [visible()]
     if category:
         scope.append(attributes["category"].astext.in_(categories_of(category)))
     if sale:
@@ -131,6 +142,8 @@ def list_products(
         filters.append(Product.price <= max_price)
     if in_stock:
         filters.append(Product.sizes.any(ProductSize.stock > 0))
+    if clothes_for:
+        filters.append(Product.gender.in_([clothes_for, Gender.UNISEX]))
     if ranked:
         filters.append(Product.id.in_(select(Ranking.product_id)))
 
@@ -181,7 +194,7 @@ def get_product(
 ) -> ProductDetail:
     """from과 position은 어디서 몇 번째를 눌렀는지다. 조회 기록에만 쓴다."""
     product = session.get(Product, product_id)
-    if product is None or product.kind == ProductKind.SYNTHETIC:
+    if product is None or not product.visible:
         raise HTTPException(404, "없는 상품이에요")
     seller = product.seller_id and session.get(Seller, product.seller_id)
     source = SOURCES.get(product.source) if product.source else None
@@ -189,6 +202,7 @@ def get_product(
     detail = ProductDetail(
         **ProductOut.model_validate(product).model_dump(),
         description=product.description,
+        stock_known=product.stock_known,
         detail_image_urls=product.detail_image_urls,
         source=SourceOut(
             label=source.label,

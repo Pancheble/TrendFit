@@ -19,6 +19,7 @@ import {
 import {
   colorLabels,
   fitLabels,
+  genderLabels,
   kindLabels,
   lengthLabels,
   materialLabels,
@@ -27,7 +28,7 @@ import {
   patternLabels,
   shelfOf,
 } from "./labels";
-import { won } from "./LookCart";
+import { outside, won } from "./LookCart";
 import { agree, Consent, consentOf, useSetup } from "./TryOnPerson";
 import { rememberSeen } from "./seen";
 import { HeartButton } from "./wish";
@@ -145,6 +146,8 @@ function Goods({ product }: { product: Detail }) {
   const quantity = Math.min(wanted, size?.stock ?? 1);
   const soldOut = product.sizes.every((s) => s.stock === 0);
   const unsold = product.price === null; // 가격 정보가 없어 살 수 없다
+  // 판매처에서만 살 수 있다. 재고를 모르니 품절이라고 하지 않는다
+  const shop = outside(product) ? product.source : null;
   const [message, setMessage] = useState("");
   const [tab, setTab] = useState<"info" | "size">("info");
 
@@ -227,7 +230,15 @@ function Goods({ product }: { product: Detail }) {
               수는 없어요. 지금 파는 상품인지도 확인하지 못했어요.
             </p>
           )}
-          {!unsold && (
+          {shop && (
+            <p className="rounded-lg bg-neutral-100 px-4 py-3.5 text-sm">
+              {shop.label}에서 파는 상품이에요. {shop.fetched_on}에 본 가격이고,{" "}
+              {product.stock_known
+                ? "재고는 그 뒤에 바뀌었을 수 있어요."
+                : "재고와 사이즈는 확인하지 못했어요."}
+            </p>
+          )}
+          {!unsold && !shop && (
             <label className="flex flex-col gap-2 text-sm font-semibold">
               사이즈
               <select
@@ -255,7 +266,7 @@ function Goods({ product }: { product: Detail }) {
             </label>
           )}
 
-          {wearable && !unsold && (
+          {wearable && !unsold && !shop && (
             <div className="rounded-lg bg-neutral-100 px-4 py-3.5 text-sm">
               {diffs.length > 0 ? (
                 <>
@@ -334,7 +345,16 @@ function Goods({ product }: { product: Detail }) {
                 name={product.name}
                 className="h-14 rounded-lg border border-neutral-300"
               />
-              {unsold ? (
+              {shop ? (
+                <a
+                  href={shop.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`${buttonStyle} col-span-2 flex items-center justify-center bg-neutral-900 text-white`}
+                >
+                  {shop.label}에서 보기
+                </a>
+              ) : unsold ? (
                 <button
                   type="button"
                   className={`${buttonStyle} col-span-2`}
@@ -468,10 +488,15 @@ function SourceNote({ source }: { source: NonNullable<Detail["source"]> }) {
   return (
     <div className="flex flex-col gap-1 border-t border-neutral-200 pt-4 text-[13px] break-keep text-neutral-600">
       <p>
-        상품 정보와 사진: {source.label},{" "}
-        <a href={source.license_url} {...link}>
-          {source.license}
-        </a>
+        상품 정보와 사진: {source.label}
+        {source.license && (
+          <>
+            ,{" "}
+            <a href={source.license_url} {...link}>
+              {source.license}
+            </a>
+          </>
+        )}
       </p>
       <p>{source.changes}</p>
       <p>
@@ -493,6 +518,13 @@ function Info({ product }: { product: Detail }) {
     product.attributes;
   const rows: [string, string | null | undefined][] = [
     ["카테고리", pageLabels[shelfOf(category)]],
+    // 가상 상품과 화장품은 성별을 나누지 않는다
+    [
+      "성별",
+      product.kind === "real" && worn.includes(category)
+        ? genderLabels[product.gender]
+        : null,
+    ],
     ["색", color && colorLabels[color.name]],
     ["핏", fit && fitLabels[fit]],
     ["패턴", pattern && patternLabels[pattern]],

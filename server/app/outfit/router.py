@@ -10,7 +10,7 @@ from sqlalchemy import Select, delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
-from app.catalog.models import Product
+from app.catalog.models import Product, visible
 from app.catalog.router import ProductOut, SizeOut
 from app.db import SessionDep
 from app.order.router import AddLook, Cart, put_look_in_cart
@@ -105,7 +105,9 @@ class Edited(BaseModel):
 
 
 def with_items(query: Select[Outfit]) -> Select[Outfit]:
-    return query.options(
+    """상품까지 읽는다. 보이지 않는 상품이 하나라도 든 코디는 없는 것으로 친다."""
+    hidden = Outfit.items.any(OutfitItem.product.has(~visible()))
+    return query.where(~hidden).options(
         selectinload(Outfit.items)
         .selectinload(OutfitItem.product)
         .selectinload(Product.sizes)

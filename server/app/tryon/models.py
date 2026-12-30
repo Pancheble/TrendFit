@@ -95,6 +95,10 @@ class Tryon(Base):
     # 칸 → 상품 ID, 내 옷 ID, 헤어 스타일. 비어 있는 칸은 넣지 않는다
     slots: Mapped[dict[str, str]] = mapped_column(JSONB)
     locked: Mapped[list[str]] = mapped_column(JSONB, default=list)  # 고정한 칸
+    # 열 때 든 것. 고른 것을 빼면 여기로 돌아간다. 이것까지 뺀 칸은 지운다
+    opened_with: Mapped[dict[str, str]] = mapped_column(
+        JSONB, default=dict, server_default="{}"
+    )
     # 두 표가 서로를 가리키게 되어 외래 키는 걸지 않는다
     image_job_id: Mapped[UUID | None]
     candidate_job_id: Mapped[UUID | None]
@@ -127,10 +131,28 @@ class TryonJob(Base):
     # 내 사진이나 내 옷으로 그려서 image를 암호화했다
     sealed: Mapped[bool] = mapped_column(default=False, server_default=false())
     media_type: Mapped[str | None]
+    error: Mapped[str | None]  # 다시 해도 안 되는 이유. 화면에 그대로 보인다
     sample: Mapped[bool | None]  # 진짜 편집이 아니라 예시 그림이다
     choice: Mapped[Choice | None] = mapped_column(String)
     # 칸을 본 뒤 바꾸기까지. 고를 때 행동 기록에 옮긴다
     elapsed_ms: Mapped[int | None]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class TryonResult(Base):
+    """가상 모델에게 입힌 결과. 같은 조합이면 모델을 다시 부르지 않고 이것을 쓴다.
+
+    내 사진이나 내 옷이 든 결과는 여기에 두지 않는다. 그것은 작업(TryonJob)에만
+    암호화해 두고 원본과 함께 지운다. key를 만드는 법은 backend.py에 있다.
+    """
+
+    __tablename__ = "tryon_results"
+
+    key: Mapped[str] = mapped_column(primary_key=True)
+    # ponytail: 쌓이기만 한다. 커지면 오래 안 쓴 것부터 지운다
+    image: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

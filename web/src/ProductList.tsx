@@ -2,8 +2,14 @@ import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, type Clicked, type ListQuery, type Product } from "./api/client";
-import { colorLabels, pageLabels, shelfOf } from "./labels";
-import { won } from "./LookCart";
+import {
+  colorLabels,
+  colorsOf,
+  pageLabels,
+  shelfOf,
+  sideLabels,
+} from "./labels";
+import { outside, won } from "./LookCart";
 import { HeartButton } from "./wish";
 
 // 가격대는 [가장 싼 값, 가장 비싼 값]. 양 끝을 포함한다. 홈의 가격대별 상품
@@ -72,6 +78,8 @@ export function counts({
     .join(" · ");
 }
 
+const cosmetics: unknown[] = ["beauty", "lip"];
+
 /** 목록, 신상, 세일, 브랜드 홈은 조건만 다른 같은 화면이다 */
 export function ProductList({ page }: { page?: "new" | "sale" }) {
   const { brand: brandHome } = useParams();
@@ -83,6 +91,7 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
     min_price: price(params.get("min_price")),
     max_price: price(params.get("max_price")),
     in_stock: params.get("in_stock") === "true" || undefined,
+    clothes_for: known(sideLabels, params.get("clothes_for")),
   };
   const defaultSort = page === "new" ? "new" : "popular";
   const sort = known(sortLabels, params.get("sort")) ?? defaultSort;
@@ -125,6 +134,14 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
     (page === "new" ? "신상" : page === "sale" ? "세일" : undefined) ??
     (filters.category ? pageLabels[filters.category] : "전체 상품");
   const categoryChoices = [undefined, ...navCategories];
+  const colors = colorsOf(filters.category);
+  /** 고른 색이 새 종류에 없으면 푼다. 안 그러면 보이지 않는 조건으로 0개가 된다 */
+  const keptSide = (category: typeof filters.category) =>
+    cosmetics.includes(category) ? undefined : filters.clothes_for;
+  const keptColor = (category: typeof filters.category) =>
+    filters.color && colorsOf(category).includes(filters.color)
+      ? filters.color
+      : undefined;
 
   return (
     <main className="mx-auto max-w-[1080px] px-4 py-5 md:grid md:grid-cols-[208px_minmax(0,1fr)] md:gap-10 md:py-8">
@@ -139,6 +156,8 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
               update({
                 category,
                 brand: undefined,
+                color: keptColor(category),
+                clothes_for: keptSide(category),
               })
             }
           >
@@ -155,7 +174,14 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
             <Chip
               key={category ?? "all"}
               pressed={filters.category === category}
-              onClick={() => update({ category, brand: undefined })}
+              onClick={() =>
+                update({
+                  category,
+                  brand: undefined,
+                  color: keptColor(category),
+                  clothes_for: keptSide(category),
+                })
+              }
             >
               {category ? pageLabels[category] : "전체"}
             </Chip>
@@ -165,6 +191,24 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
           <Link to="/cosmetics" className="self-start text-sm underline">
             넣고 뺄 성분으로 찾기
           </Link>
+        )}
+        {!cosmetics.includes(filters.category) && (
+          <Chips label="성별">
+            {(["female", "male"] as const).map((side) => (
+              <Chip
+                key={side}
+                pressed={filters.clothes_for === side}
+                onClick={() =>
+                  update({
+                    clothes_for:
+                      filters.clothes_for === side ? undefined : side,
+                  })
+                }
+              >
+                {sideLabels[side]}
+              </Chip>
+            ))}
+          </Chips>
         )}
         <Chips label="가격">
           {priceBands.map(([name, min, max]) => {
@@ -205,26 +249,28 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
             )}
           </Chips>
         )}
-        <Chips label="색">
-          {Object.entries(colorLabels).map(([color, name]) => (
-            <Chip
-              key={color}
-              pressed={filters.color === color}
-              onClick={() =>
-                update({
-                  color: filters.color === color ? undefined : color,
-                })
-              }
-            >
-              <span
-                aria-hidden="true"
-                className="mr-1.5 inline-block size-3 rounded-full border border-neutral-300 align-[-1px]"
-                style={{ background: swatches[color as keyof typeof swatches] }}
-              />
-              {name}
-            </Chip>
-          ))}
-        </Chips>
+        {colors.length > 0 && (
+          <Chips label="색">
+            {colors.map((color) => (
+              <Chip
+                key={color}
+                pressed={filters.color === color}
+                onClick={() =>
+                  update({
+                    color: filters.color === color ? undefined : color,
+                  })
+                }
+              >
+                <span
+                  aria-hidden="true"
+                  className="mr-1.5 inline-block size-3 rounded-full border border-neutral-300 align-[-1px]"
+                  style={{ background: swatches[color] }}
+                />
+                {colorLabels[color]}
+              </Chip>
+            ))}
+          </Chips>
+        )}
         {!brandHome && filters.brand && (
           <Link
             to={`/brands/${encodeURIComponent(filters.brand)}`}
@@ -479,7 +525,9 @@ export function ProductCard({
           <h2 className="truncate text-sm text-neutral-700">{product.name}</h2>
           <Price product={product} compact={compact} />
           <p className="min-h-5">
-            {price === null ? null : stock === 0 ? (
+            {price === null ? null : outside(product) ? (
+              <span className={badge}>판매처에서 구매</span>
+            ) : stock === 0 ? (
               <span className={badge}>품절</span>
             ) : (
               stock < 4 && <span className={badge}>남은 수량 {stock}</span>

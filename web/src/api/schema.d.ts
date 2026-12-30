@@ -220,6 +220,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/clothes-for": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Clothes For */
+        get: operations["get_clothes_for_api_me_clothes_for_get"];
+        /**
+         * Put Clothes For
+         * @description 추천에만 쓴다. 목록과 검색은 거르지 않는다.
+         */
+        put: operations["put_clothes_for_api_me_clothes_for_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/wishlist": {
         parameters: {
             query?: never;
@@ -602,6 +623,7 @@ export interface paths {
          *     위쪽은 누가 봐도 같다. 유행하는 상품이 먼저고, 산 것과 찜한 것도 빼지 않는다.
          *     내 기록으로 만든 추천이 없으면 아래쪽도 유행하는 상품을 앞에 놓고 인기순으로 채운다.
          *     기록은 있는데 추천이 비면 인기순으로만 채운다. 둘 다 산 것과 찜한 것은 뺀다.
+         *     추천받을 옷(남성, 여성)은 아래쪽에만 쓴다.
          */
         get: operations["get_home_api_home_get"];
         put?: never;
@@ -1383,6 +1405,14 @@ export interface components {
          * @enum {string}
          */
         Choice: "keep" | "only_this_time" | "awkward";
+        /**
+         * ClothesFor
+         * @description 추천받을 옷. 사람의 성별을 묻는 것이 아니다. null이면 가리지 않는다.
+         */
+        ClothesFor: {
+            /** Clothes For */
+            clothes_for: ("male" | "female") | null;
+        };
         /** ClothingOut */
         ClothingOut: {
             /**
@@ -1457,6 +1487,7 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["ProductKind"];
+            gender: components["schemas"]["Gender"];
             /** Name */
             name: string;
             /** Price */
@@ -1560,6 +1591,14 @@ export interface components {
             slot: "outer" | "top" | "bottom" | "dress" | "shoes" | "bag";
             color: components["schemas"]["ColorName"] | null;
         };
+        /**
+         * Gender
+         * @description 누구에게 파는 상품인지. 확인하지 못했으면 공용이 아니라 unknown이다.
+         *
+         *     속성(Attributes)이 아니라 상품의 칸이다. 취향과 유행을 셀 때 섞이지 않게 한다.
+         * @enum {string}
+         */
+        Gender: "male" | "female" | "unisex" | "unknown";
         /** GraphPoint */
         GraphPoint: {
             /**
@@ -1871,6 +1910,7 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["ProductKind"];
+            gender: components["schemas"]["Gender"];
             /** Name */
             name: string;
             /** Price */
@@ -2014,6 +2054,7 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["ProductKind"];
+            gender: components["schemas"]["Gender"];
             /** Name */
             name: string;
             /** Price */
@@ -2038,6 +2079,7 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["ProductKind"];
+            gender: components["schemas"]["Gender"];
             /** Name */
             name: string;
             /** Price */
@@ -2053,6 +2095,8 @@ export interface components {
             stock: number;
             /** Description */
             description: string;
+            /** Stock Known */
+            stock_known: boolean;
             /**
              * Detail Image Urls
              * @default []
@@ -2091,6 +2135,7 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["ProductKind"];
+            gender: components["schemas"]["Gender"];
             /** Name */
             name: string;
             /** Price */
@@ -2702,6 +2747,7 @@ export interface operations {
                 in_stock?: boolean;
                 sale?: boolean;
                 ranked?: boolean;
+                clothes_for?: ("male" | "female") | null;
                 sort?: components["schemas"]["Sort"];
                 offset?: number;
             };
@@ -3328,6 +3374,90 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_clothes_for_api_me_clothes_for_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClothesFor"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_clothes_for_api_me_clothes_for_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClothesFor"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClothesFor"];
+                };
             };
             /** @description Unauthorized */
             401: {

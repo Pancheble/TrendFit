@@ -77,7 +77,13 @@ export function Home() {
         </div>
       )}
       {store && <Looks looks={store.looks} />}
-      {home.data && <ForMe tabs={home.data.tabs} signedIn={!!me.data} />}
+      {home.data && (
+        <ForMe
+          tabs={home.data.tabs}
+          signedIn={!!me.data}
+          counted={!!home.data.popular.items.length}
+        />
+      )}
       {!!store?.bands.length && <Bands bands={store.bands} />}
       {!!store?.outers.items.length && <Outers outers={store.outers} />}
       {!!store?.beauty.items.length && <Beauty beauty={store.beauty} />}
@@ -102,13 +108,25 @@ function mixed(tabs: Tab[]) {
   return items;
 }
 
-function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
+function ForMe({
+  tabs,
+  signedIn,
+  counted,
+}: {
+  tabs: Tab[];
+  signedIn: boolean;
+  counted: boolean; // 인기를 셀 기록이 있는지
+}) {
   const [shown, setShown] = useState(STEP);
   const items = mixed(tabs.map((tab) => ({ ...tab, items: [...tab.items] })));
   const personal = tabs.some((tab) => tab.personal);
   const computed_at = tabs.find((tab) => tab.personal)?.computed_at;
   const trendy = items.some((item) => item.trend);
-  const order = trendy ? "유행하는 상품부터 인기순으로" : "인기순으로";
+  const order = trendy
+    ? "유행하는 상품부터 인기순으로"
+    : counted
+      ? "인기순으로"
+      : "새로 들어온 순서로";
 
   return (
     <Section
@@ -125,7 +143,7 @@ function ForMe({ tabs, signedIn }: { tabs: Tab[]; signedIn: boolean }) {
               </>
             ) : signedIn ? (
               `지금은 ${order} 보여 드려요. 찜하거나 사면 조금 뒤에 달라져요.`
-            ) : trendy ? (
+            ) : trendy || !counted ? (
               `지금은 ${order} 보여 드려요. 로그인하고 찜하거나 사면 달라져요.`
             ) : (
               "지금은 인기순이에요. 로그인하고 찜하거나 사면 달라져요."

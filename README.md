@@ -227,6 +227,12 @@ cd server && uv run python -m experiments.outfit_beam
 
 결과와 재는 방법은 [docs/validation/outfit-beam.md](docs/validation/outfit-beam.md)에 있다.
 
+### 실제 상품만 보이기
+
+시연처럼 가상 상품을 보이지 않으려면 `REAL_PRODUCTS_ONLY=1`을 서버, 워커, 배치에 모두 넣는다. 홈, 검색, 랭킹, 추천, 코디, 상세, 찜, 입어 보기에서 실제 상품만 나오고, 모자라도 가상 상품으로 채우지 않는다. 가상 상품은 DB에 그대로 있다. 켠 뒤에는 랭킹, 홈, 검색 색인의 배치를 한 번 돌린다.
+
+장바구니와 결제는 거르지 않는다. 실제 상품은 우리가 팔지 않아서, 켜 두면 새로 담거나 테스트 결제를 할 상품이 없다.
+
 ### 입어 보기 이미지 워커
 
 `docker compose up`이 서버와 따로 `worker`를 띄운다. 큐는 PostgreSQL의 `tryon_jobs` 표이고, 지금은 외부 API 없이 예시 그림을 그린다. 진짜 편집(#51)은 `server/app/tryon/editor.py`의 `edit`만 바꿔 끼운다. 워커는 코드를 고쳐도 저절로 다시 뜨지 않으니 `docker compose restart worker`를 한다.

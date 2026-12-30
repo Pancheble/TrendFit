@@ -8,7 +8,7 @@ import type {
   ProductDetail,
 } from "./api/client";
 import { PinItem } from "./Compose";
-import { totalOf, unpriced, won } from "./LookCart";
+import { buyable, outside, totalOf, unpriced, won } from "./LookCart";
 import { Cover } from "./Outfits";
 import { columns } from "./ProductDetail";
 import { shelfOf } from "./labels";
@@ -142,7 +142,9 @@ export function ProductRows({
                     </s>
                   )}
                 {price !== null && stock === 0 && (
-                  <p className="text-xs font-semibold text-neutral-600">품절</p>
+                  <p className="text-xs font-semibold text-neutral-600">
+                    {outside(product) ? "판매처에서 구매" : "품절"}
+                  </p>
                 )}
               </div>
               <HeartButton id={id} name={name} className="size-11 flex-none" />
@@ -202,7 +204,7 @@ export function LookRows({
             <p className="text-xs text-neutral-600 tabular-nums">
               {unpriced(look.items).replace(" · ", "")}
               {look.available_total < look.total &&
-                ` 품절 빼고 ${won(look.available_total)}`}
+                ` ${buyable(look.items, look.available_total)}`}
             </p>
           </div>
         </li>
@@ -278,7 +280,9 @@ export function DetailCard({
                   ? "가격 정보가 없어 살 수 없어요"
                   : stock
                     ? `재고 ${stock}개`
-                    : "품절"}
+                    : product.stock_known
+                      ? "품절"
+                      : "재고는 확인하지 못했어요"}
                 {measurements &&
                   columns
                     .filter(([key]) => measurements[key] != null)

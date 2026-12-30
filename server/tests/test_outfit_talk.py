@@ -295,6 +295,10 @@ def test_저장하면_새_코디가_생기고_입어_보고_한_번에_담는다
     # 원래 코디는 그대로다
     assert ids(me.get(f"/api/outfits/{OUTFIT}").json()["items"]) == BASE
 
+    # 옷 사진이 있어야 입어 볼 수 있다
+    drawn = "/api/product-images/pants-navy-solid.png"
+    closet.execute(update(Product).values(image_url=drawn))
+    closet.commit()
     tryon = me.post("/api/tryons", json={"outfit_id": mine["id"]})
     assert tryon.status_code == 201
     slots = {k: v for k, v in worn(tryon.json()).items() if v}

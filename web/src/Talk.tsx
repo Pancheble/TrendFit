@@ -9,7 +9,7 @@ import {
   type OutfitTalk,
 } from "./api/client";
 import { budgets, PinItem } from "./Compose";
-import { totalOf, unpriced, won } from "./LookCart";
+import { buyable, totalOf, unpriced, won } from "./LookCart";
 import { Cover, useOutfit } from "./Outfits";
 import { reason } from "./TryOn";
 
@@ -195,7 +195,7 @@ function Room({ outfit }: { outfit: Outfit }) {
             총액 <strong>{totalOf(now.items, now.total)}</strong>
             {unpriced(now.items)}
             {now.available_total < now.total &&
-              ` · 품절 빼고 ${won(now.available_total)}`}
+              ` · ${buyable(now.items, now.available_total)}`}
           </p>
           <label className="flex items-center gap-3 text-sm font-semibold">
             예산

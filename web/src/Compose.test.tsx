@@ -15,6 +15,7 @@ type Part = Product["attributes"]["category"];
 const goods = (id: string, category: Part, price: number | null = 10000) => ({
   id,
   kind: "virtual_seller" as const,
+  gender: "unknown" as const,
   name: `${id} 상품`,
   price,
   list_price: null,

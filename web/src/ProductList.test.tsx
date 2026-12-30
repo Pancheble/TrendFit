@@ -49,6 +49,7 @@ const list = (items: Product[]) => () =>
 const lip: Product = {
   id: "00000000-0000-4000-8000-000000000002",
   kind: "virtual_seller",
+  gender: "unknown",
   name: "벨벳 립",
   price: 18000,
   list_price: 20000,
@@ -71,6 +72,7 @@ test("가격 없는 실제 상품은 품절이 아니라 가격 정보 없음이
     ...lip,
     id: "00000000-0000-4000-8000-000000000003",
     kind: "real",
+    gender: "unknown",
     name: "실제 립밤",
     price: null,
     list_price: null,
@@ -170,4 +172,34 @@ test("서버가 실패하면 알리고 다시 불러올 수 있다", async () =>
     "상품을 불러오지 못했어요",
   );
   expect(screen.getByRole("button", { name: "다시 불러오기" })).toBeTruthy();
+});
+
+test("색은 그 종류에 있는 것만 보이고, 없는 색은 종류를 바꿀 때 풀린다", async () => {
+  const { at } = renderAt("/products?category=top&color=black", list([lip]));
+  const names = () =>
+    screen
+      .queryAllByRole("button")
+      .map((button) => button.textContent)
+      .filter((name) => ["검정", "빨강"].includes(name ?? ""));
+  expect(names()).toEqual(["검정", "빨강"]);
+
+  fireEvent.click(screen.getAllByRole("button", { name: "뷰티" })[0]!);
+  expect(at.url).toBe("/products?category=beauty");
+  expect(names()).toEqual(["빨강"]);
+});
+
+test("성별은 고를 때만 거르고, 화장품에는 묻지 않는다", async () => {
+  const { requests, at } = renderAt("/products?category=top", list([lip]));
+  await screen.findByRole("heading", { name: "벨벳 립" });
+  expect(requests[0]!.has("clothes_for")).toBe(false);
+
+  fireEvent.click(screen.getByRole("button", { name: "남성" }));
+  expect(at.url).toContain("clothes_for=male");
+  await vi.waitFor(() =>
+    expect(requests.at(-1)!.get("clothes_for")).toBe("male"),
+  );
+  // 화장품으로 옮기면 보이지 않는 조건이 남지 않는다
+  fireEvent.click(screen.getAllByRole("button", { name: "뷰티" })[0]!);
+  expect(at.url).not.toContain("clothes_for");
+  expect(screen.queryByRole("button", { name: "남성" })).toBeNull();
 });

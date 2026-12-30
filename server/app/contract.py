@@ -140,6 +140,18 @@ class ContractModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class Gender(StrEnum):
+    """누구에게 파는 상품인지. 확인하지 못했으면 공용이 아니라 unknown이다.
+
+    속성(Attributes)이 아니라 상품의 칸이다. 취향과 유행을 셀 때 섞이지 않게 한다.
+    """
+
+    MALE = "male"
+    FEMALE = "female"
+    UNISEX = "unisex"
+    UNKNOWN = "unknown"
+
+
 class Color(ContractModel):
     """대표 색. 이름은 필터에, Lab은 색 사이의 거리 계산에 쓴다."""
 

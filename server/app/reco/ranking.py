@@ -15,8 +15,7 @@ from uuid import UUID
 from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
-from app.catalog.models import Product
-from app.contract import ProductKind
+from app.catalog.models import Product, visible
 from app.db import get_engine
 from app.reco.models import Action, ActionKind, Ranking, RankingRun
 
@@ -88,9 +87,7 @@ def rebuild(session: Session) -> int:
     """랭킹을 다시 만들고 순위에 든 상품 수를 돌려준다."""
     # 손으로 돌린 것과 주기 실행이 겹치면 줄을 선다. 읽기는 막지 않는다
     session.execute(text("LOCK TABLE rankings IN EXCLUSIVE MODE"))
-    shown = set(
-        session.scalars(select(Product.id).where(Product.kind != ProductKind.SYNTHETIC))
-    )
+    shown = set(session.scalars(select(Product.id).where(visible())))
     ranked = [
         Ranking(product_id=product_id, score=score)
         for product_id, score in scores(session).items()

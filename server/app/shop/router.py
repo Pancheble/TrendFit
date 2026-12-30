@@ -1,4 +1,4 @@
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Response
@@ -7,12 +7,12 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import selectinload
 
-from app.catalog.models import Product
+from app.catalog.models import Product, visible
 from app.catalog.router import ProductOut
-from app.contract import ProductKind, SkinType
+from app.contract import Gender, SkinType
 from app.db import SessionDep
 from app.reco.log import record
-from app.reco.models import ActionKind
+from app.reco.models import ActionKind, Home
 from app.shop.auth import (
     CurrentUser,
     SessionCookie,
@@ -222,13 +222,39 @@ def delete_skin_type(user: CurrentUser, session: SessionDep) -> None:
     session.commit()
 
 
+class ClothesFor(BaseModel):
+    """추천받을 옷. 사람의 성별을 묻는 것이 아니다. null이면 가리지 않는다."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    clothes_for: Literal[Gender.MALE, Gender.FEMALE] | None
+
+
+@router.get("/me/clothes-for", responses=errors(401))
+def get_clothes_for(user: CurrentUser) -> ClothesFor:
+    return ClothesFor.model_validate({"clothes_for": user.clothes_for})
+
+
+@router.put("/me/clothes-for", responses=errors(401))
+def put_clothes_for(
+    body: ClothesFor, user: CurrentUser, session: SessionDep
+) -> ClothesFor:
+    """추천에만 쓴다. 목록과 검색은 거르지 않는다."""
+    if user.clothes_for != body.clothes_for:
+        user.clothes_for = body.clothes_for
+        # 다음 배치가 홈을 다시 만든다. 그때까지는 읽을 때 반대쪽 옷을 뺀다
+        session.execute(update(Home).where(Home.user_id == user.id).values(stale=True))
+    session.commit()
+    return body
+
+
 # 찜. 대상 회원은 로그인 세션에서만 정한다
 @router.get("/me/wishlist", responses=errors(401))
 def get_wishlist(user: CurrentUser, session: SessionDep) -> list[ProductOut]:
     products = session.scalars(
         select(Product)
         .join(WishlistItem, WishlistItem.product_id == Product.id)
-        .where(WishlistItem.user_id == user.id)
+        .where(WishlistItem.user_id == user.id, visible())
         .options(selectinload(Product.sizes))
         .order_by(WishlistItem.created_at.desc(), Product.id)
     )
@@ -238,7 +264,7 @@ def get_wishlist(user: CurrentUser, session: SessionDep) -> list[ProductOut]:
 @router.put("/me/wishlist/{product_id}", status_code=204, responses=errors(401, 404))
 def add_wish(product_id: UUID, user: CurrentUser, session: SessionDep) -> None:
     product = session.get(Product, product_id)
-    if product is None or product.kind == ProductKind.SYNTHETIC:
+    if product is None or not product.visible:
         raise HTTPException(404, "없는 상품이에요")
     added = session.scalar(
         insert(WishlistItem)
