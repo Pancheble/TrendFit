@@ -12,6 +12,7 @@ from sqlalchemy import ColumnElement, String, and_, case, func, literal, or_, se
 from sqlalchemy.orm import Session
 
 from app.catalog.models import Product
+from app.contract import Category
 from app.trend.found import found
 from app.trend.keywords import Keyword, load
 from app.trend.models import Trend, TrendType
@@ -20,6 +21,43 @@ from app.trend.models import Trend, TrendType
 class Rising(NamedTuple):
     words: tuple[str, ...]  # 상품 이름에서 찾는 말
     score: int  # 0~100
+
+
+class Wear(NamedTuple):
+    part: Category
+    words: tuple[str, ...]  # 상품 이름에서 찾는 말
+    without: tuple[str, ...] = ()  # 이름에 이 말이 있으면 다른 옷이다
+
+
+# 사진에서 찾은 유행(PhotoTrend)의 이름 → 상품을 찾는 법. 사진을 읽는 쪽
+# (experiments/trend_looks.py)의 이름과 같아야 한다. 여기 없는 옷은 그 이름으로만 찾는다
+WEARS = {
+    "롱스커트": Wear(
+        Category.BOTTOM, ("롱 스커트", "맥시 스커트", "미디 스커트", "롱 치마")
+    ),
+    "쇼트 팬츠": Wear(
+        Category.BOTTOM,
+        ("쇼트 팬츠", "숏 팬츠", "쇼츠", "shorts", "반바지", "버뮤다"),
+    ),
+    "터틀넥": Wear(Category.TOP, ("터틀넥", "목폴라")),
+    "가죽 재킷": Wear(
+        Category.OUTER,
+        tuple(
+            f"{leather} {jacket}"
+            for leather in ("가죽", "레더", "leather")
+            for jacket in ("재킷", "자켓", "블루종", "jacket", "blouson")
+        ),
+        without=("패딩", "푸퍼", "다운"),
+    ),
+    # "퍼 코트"로 찾으면 지퍼, 푸퍼, 점퍼가 걸린다
+    "퍼 아우터": Wear(
+        Category.OUTER,
+        ("페이크퍼", "에코퍼", "인조퍼", "밍크"),
+        without=("패딩", "푸퍼", "다운"),
+    ),
+    "앵클부츠": Wear(Category.SHOES, ("앵클부츠", "첼시부츠", "숏부츠")),
+    "힐": Wear(Category.SHOES, ("힐", "펌프스")),
+}
 
 
 def named(words: Iterable[str]) -> ColumnElement[bool]:
@@ -34,6 +72,16 @@ def named(words: Iterable[str]) -> ColumnElement[bool]:
             if word.split()
         )
     )
+
+
+def worn(name: str) -> ColumnElement[bool]:
+    """사진에서 찾은 유행의 관련 상품. 짧은 이름("힐")이 많아 부위도 함께 본다."""
+    if (wear := WEARS.get(name)) is None:
+        return named((name,))
+    right = Product.attributes["category"].astext == wear.part.value
+    if not wear.without:
+        return and_(right, named(wear.words))
+    return and_(right, named(wear.words), ~named(wear.without))
 
 
 def words_of(keyword: str, listed: Iterable[Keyword]) -> tuple[str, ...]:
