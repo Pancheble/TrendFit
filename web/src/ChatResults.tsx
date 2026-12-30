@@ -11,6 +11,7 @@ import { PinItem } from "./Compose";
 import { totalOf, unpriced, won } from "./LookCart";
 import { Cover } from "./Outfits";
 import { columns } from "./ProductDetail";
+import { shelfOf } from "./labels";
 import { choices } from "./Search";
 import { HeartButton } from "./wish";
 
@@ -34,8 +35,10 @@ function Rank({ rank }: { rank: number }) {
 function evidence(product: Product, conditions: Conditions) {
   const { category, color, fit, pattern, length, materials, moods } =
     product.attributes;
+  // "립"이라고 말했으면 립, 아니면 뷰티로 보인다
+  const said = conditions.categories.some((one) => one === category);
   const has: [keyof typeof choices, string[]][] = [
-    ["categories", [category]],
+    ["categories", [said ? category : shelfOf(category)]],
     ["colors", color ? [color.name] : []],
     ["fits", fit ? [fit] : []],
     ["patterns", pattern ? [pattern] : []],

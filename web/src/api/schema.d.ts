@@ -647,6 +647,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/storefront": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Storefront */
+        get: operations["get_storefront_api_home_storefront_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tryons": {
         parameters: {
             query?: never;
@@ -1116,6 +1133,17 @@ export interface components {
              * @default []
              */
             moods: components["schemas"]["Mood"][];
+        };
+        /** Band */
+        Band: {
+            /** Items */
+            items: components["schemas"]["ProductOut"][];
+            /** Ranked */
+            ranked: number;
+            /** Min Price */
+            min_price: number | null;
+            /** Max Price */
+            max_price: number | null;
         };
         /** BodyProfile */
         BodyProfile: {
@@ -1664,6 +1692,13 @@ export interface components {
              */
             password: string;
         };
+        /** LookTrend */
+        LookTrend: {
+            /** Name */
+            name: string;
+            /** Photo */
+            photo: boolean;
+        };
         /**
          * Material
          * @enum {string}
@@ -1790,6 +1825,15 @@ export interface components {
          * @enum {string}
          */
         Outcome: "none" | "mixed" | "difference" | "rate";
+        /** Outers */
+        Outers: {
+            /** Items */
+            items: components["schemas"]["ProductOut"][];
+            /** Ranked */
+            ranked: number;
+            /** Kinds */
+            kinds: components["schemas"]["Kind"][];
+        };
         /**
          * OutfitConditions
          * @description 코디를 부르는 조건. 상품을 찾는 조건과 따로 이어진다.
@@ -1942,6 +1986,13 @@ export interface components {
         /** PickSkinType */
         PickSkinType: {
             skin_type: components["schemas"]["SkinType"];
+        };
+        /** Picked */
+        Picked: {
+            /** Items */
+            items: components["schemas"]["ProductOut"][];
+            /** Ranked */
+            ranked: number;
         };
         /**
          * Popular
@@ -2139,7 +2190,7 @@ export interface components {
              * Categories
              * @default []
              */
-            categories: components["schemas"]["Category"][];
+            categories: components["schemas"]["Shelf"][];
             /**
              * Kinds
              * @default []
@@ -2213,6 +2264,22 @@ export interface components {
             person: components["schemas"]["Person"] | null;
             /** Photo Expires At */
             photo_expires_at: string | null;
+        };
+        /**
+         * Shelf
+         * @description 상품을 고르는 분류. 목록과 검색이 이것으로 거르고, 상품에는 저장하지 않는다.
+         * @enum {string}
+         */
+        Shelf: "outer" | "top" | "bottom" | "dress" | "shoes" | "bag" | "hat" | "beauty" | "lip";
+        /** Shortcut */
+        Shortcut: {
+            /** Name */
+            name: string;
+            kind: components["schemas"]["Kind"];
+            /** Word */
+            word: string;
+            /** Image Url */
+            image_url: string;
         };
         /** Signup */
         Signup: {
@@ -2293,6 +2360,23 @@ export interface components {
         StartPayment: {
             /** Amount */
             amount: number;
+        };
+        /** Storefront */
+        Storefront: {
+            /** Winter */
+            winter: boolean;
+            /** Ranking */
+            ranking: components["schemas"]["ProductOut"][];
+            /** Ranked At */
+            ranked_at: string | null;
+            /** Shortcuts */
+            shortcuts: components["schemas"]["Shortcut"][];
+            /** Looks */
+            looks: components["schemas"]["TrendyLook"][];
+            /** Bands */
+            bands: components["schemas"]["Band"][];
+            outers: components["schemas"]["Outers"];
+            beauty: components["schemas"]["Picked"];
         };
         /**
          * StudyOut
@@ -2480,6 +2564,19 @@ export interface components {
          * @enum {string}
          */
         TrendType: "steady" | "flash" | "season" | "none";
+        /** TrendyLook */
+        TrendyLook: {
+            /** Id */
+            id: string | null;
+            /** Name */
+            name: string;
+            /** Items */
+            items: components["schemas"]["OutfitProduct"][];
+            /** Total */
+            total: number;
+            /** Trends */
+            trends: components["schemas"]["LookTrend"][];
+        };
         /** TryonOut */
         TryonOut: {
             /**
@@ -2597,7 +2694,7 @@ export interface operations {
     list_products_api_products_get: {
         parameters: {
             query?: {
-                category?: components["schemas"]["Category"] | null;
+                category?: components["schemas"]["Shelf"] | null;
                 brand?: string | null;
                 color?: components["schemas"]["ColorName"] | null;
                 min_price?: number | null;
@@ -2731,7 +2828,7 @@ export interface operations {
     search_api_search_get: {
         parameters: {
             query?: {
-                categories?: components["schemas"]["Category"][];
+                categories?: components["schemas"]["Shelf"][];
                 kinds?: components["schemas"]["Kind"][];
                 colors?: components["schemas"]["ColorName"][];
                 min_price?: number | null;
@@ -4502,6 +4599,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_storefront_api_home_storefront_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Storefront"];
                 };
             };
         };

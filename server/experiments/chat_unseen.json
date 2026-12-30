@@ -552,7 +552,7 @@
     "kind": "add",
     "after": {
      "categories": [
-      "skincare"
+      "beauty"
      ],
      "max_price": 30000
     }
@@ -563,7 +563,7 @@
     "told": true,
     "after": {
      "categories": [
-      "skincare"
+      "beauty"
      ],
      "max_price": 30000
     }
@@ -573,8 +573,7 @@
     "kind": "add",
     "after": {
      "categories": [
-      "skincare",
-      "haircare"
+      "beauty"
      ],
      "max_price": 30000
     }
@@ -584,9 +583,6 @@
     "kind": "remove",
     "told": true,
     "after": {
-     "categories": [
-      "haircare"
-     ],
      "max_price": 30000
     }
    }

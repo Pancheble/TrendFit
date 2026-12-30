@@ -1,40 +1,86 @@
+import type { ReactNode } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { Account } from "./Account";
-import { pageLabels } from "./labels";
-import { navCategories } from "./ProductList";
+import { pageLabels, shelfOf } from "./labels";
 import { SearchBox } from "./Search";
+import { lastSeen } from "./seen";
 import { TryOnStatus } from "./TryOn";
 import { Heart } from "./wish";
 
-// 아직 화면이 없는 메뉴는 만들 때 붙인다
+// 신발, 가방, 모자, 원피스는 카테고리 화면에서 간다
 const tabs: [string, string][] = [
+  ["/", "추천"],
   ["/ranking", "랭킹"],
   ["/sale", "세일"],
   ["/new", "신상"],
-  ...navCategories.map((category): [string, string] => [
-    `/products?category=${category}`,
-    pageLabels[category],
-  ]),
+  ...(["outer", "top", "bottom", "beauty"] as const).map(
+    (category): [string, string] => [
+      `/products?category=${category}`,
+      pageLabels[category],
+    ],
+  ),
   ["/trends", "트렌드"],
   ["/outfits", "코디"],
-  ["/chat", "AI 추천"],
+  ["/chat", "AI 검색"],
 ];
 
-const iconLink =
-  "flex h-9 flex-none items-center gap-1.5 px-1 text-sm font-medium";
+function Icon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+const icons: [string, string, ReactNode][] = [
+  [
+    "/categories",
+    "카테고리",
+    <Icon>
+      <path d="M4 6.5h16M4 12h16M4 17.5h16" />
+    </Icon>,
+  ],
+  ["/wishlist", "찜", <Heart stroke="currentColor" />],
+  [
+    "/profile",
+    "내 정보",
+    <Icon>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" />
+    </Icon>,
+  ],
+  [
+    "/cart",
+    "장바구니",
+    <Icon>
+      <path d="M5 8h14l1 12.5H4L5 8ZM8.5 10V7a3.5 3.5 0 0 1 7 0v3" />
+    </Icon>,
+  ],
+];
 
 export function Layout() {
   const { pathname, search } = useLocation();
   const category = new URLSearchParams(search).get("category");
   const current =
     pathname === "/products" && category
-      ? `${pathname}?category=${category}`
+      ? `${pathname}?category=${shelfOf(category)}`
       : pathname;
 
   return (
-    <div className="text-[#16171b]">
-      <header className="border-b border-neutral-200">
-        <div className="mx-auto flex max-w-[1080px] flex-wrap items-start justify-between gap-2 px-3 pt-3 min-[360px]:gap-3 min-[360px]:px-4 md:flex-nowrap md:gap-6">
+    <div className="flex min-h-dvh flex-col text-[#16171b]">
+      {/* 좁은 화면에서는 메뉴 줄만 위에 붙는다. 머리글이 화면을 많이 가려서다 */}
+      <header className="contents bg-white md:sticky md:top-0 md:z-30 md:block md:border-b md:border-neutral-200">
+        <div className="mx-auto flex w-full max-w-[1080px] flex-wrap items-center justify-between gap-x-2 gap-y-2.5 px-4 pt-3 md:flex-nowrap md:gap-6">
           <Link
             to="/"
             className="text-xl font-extrabold tracking-tight min-[360px]:text-2xl"
@@ -42,69 +88,124 @@ export function Layout() {
             TrendFit
           </Link>
           <SearchBox />
-          <div className="flex items-start md:gap-3">
-            <Link
-              to="/categories"
-              className="flex-none py-1.5 text-sm font-medium"
-            >
-              카테고리
-            </Link>
-            <Link to="/wishlist" aria-label="찜" className={iconLink}>
-              <Heart stroke="currentColor" />
-              <span className="hidden md:inline">찜</span>
-            </Link>
-            <Link to="/cart" aria-label="장바구니" className={iconLink}>
-              <svg
-                viewBox="0 0 24 24"
-                width="24"
-                height="24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinejoin="round"
-                aria-hidden="true"
+          <div className="flex flex-none items-center gap-0.5 md:ml-auto md:gap-3">
+            {icons.map(([to, name, icon]) => (
+              <Link
+                key={to}
+                to={to}
+                aria-label={name}
+                className="flex h-11 flex-none items-center gap-1.5 px-1 text-[13px] font-semibold"
               >
-                <path d="M5 8h14l1 12.5H4L5 8ZM8.5 10V7a3.5 3.5 0 0 1 7 0v3" />
-              </svg>
-              <span className="hidden md:inline">장바구니</span>
-            </Link>
-            <Link to="/profile" aria-label="스타일 프로필" className={iconLink}>
-              <svg
-                viewBox="0 0 24 24"
-                width="24"
-                height="24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="8" r="4" />
-                <path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" />
-              </svg>
-              <span className="hidden md:inline">프로필</span>
-            </Link>
+                {icon}
+                <span className="hidden md:inline">{name}</span>
+              </Link>
+            ))}
             <Account />
           </div>
         </div>
         <nav
           aria-label="주요 메뉴"
-          className="mx-auto flex max-w-[1080px] gap-5 overflow-x-auto px-4 [scrollbar-width:none]"
+          className="border-neutral-200 bg-white max-md:sticky max-md:top-0 max-md:z-30 max-md:border-b"
         >
-          {tabs.map(([to, name]) => (
-            <Link
-              key={to}
-              to={to}
-              aria-current={current === to ? "page" : undefined}
-              className="flex h-11 flex-none items-center border-b-2 border-transparent text-[15px] font-medium text-neutral-700 aria-[current=page]:border-neutral-900 aria-[current=page]:font-bold aria-[current=page]:text-neutral-900"
-            >
-              {name}
-            </Link>
-          ))}
+          <div className="mx-auto flex max-w-[1080px] gap-6 overflow-x-auto px-4 [scrollbar-width:none]">
+            {tabs.map(([to, name]) => (
+              <Link
+                key={to}
+                to={to}
+                aria-current={current === to ? "page" : undefined}
+                className="flex h-11 flex-none items-center border-b-2 border-transparent text-[15px] font-medium text-neutral-700 aria-[current=page]:border-neutral-900 aria-[current=page]:font-bold aria-[current=page]:text-neutral-900"
+              >
+                {name}
+              </Link>
+            ))}
+          </div>
         </nav>
       </header>
-      <Outlet />
+      <div className="flex-1">
+        <Outlet />
+      </div>
+      <Footer />
+      {pathname === "/" && <Quick />}
       <TryOnStatus />
+    </div>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="mt-10 bg-[#f4f5f7]">
+      <div className="mx-auto flex max-w-[1080px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 pt-9 pb-24 text-[13px] text-neutral-600 md:pb-9">
+        <span className="text-base font-extrabold tracking-tight text-neutral-900">
+          TrendFit
+        </span>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          <Link to="/sources" className="underline">
+            출처 안내
+          </Link>
+          {/* 아직 화면이 없다. 만들면 링크로 바꾼다 */}
+          <span>이용약관</span>
+          <span>개인정보 처리방침</span>
+          <span>입점 문의</span>
+          <span>고객센터</span>
+          <span>(준비 중)</span>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+const square = "grid size-12 place-items-center rounded-xl shadow-md";
+
+/** 홈의 오른쪽 아래 버튼. 좁은 화면에서는 상품을 가리지 않게 둘만 둔다 */
+function Quick() {
+  const seen = lastSeen();
+  return (
+    <div
+      role="group"
+      aria-label="바로가기"
+      className="fixed right-4 bottom-20 z-20 flex flex-col items-center gap-2 md:right-5 md:bottom-5"
+    >
+      {seen && (
+        <Link
+          to={`/products/${seen.id}`}
+          aria-label={`최근 본 상품 ${seen.name}`}
+          className={`${square} overflow-hidden border-2 border-white bg-[#ccd2dc] max-md:hidden`}
+        >
+          {seen.image_url && (
+            <img
+              src={seen.image_url}
+              alt=""
+              className="size-full object-cover"
+            />
+          )}
+        </Link>
+      )}
+      <Link
+        to="/products"
+        aria-label="전체 상품"
+        className={`${square} bg-neutral-900 text-sm font-bold text-white max-md:hidden`}
+      >
+        전체
+      </Link>
+      <button
+        type="button"
+        aria-label="맨 위로"
+        className={`${square} border border-neutral-100 bg-white`}
+        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+      >
+        <Icon>
+          <path d="m6 14.5 6-6 6 6" />
+        </Icon>
+      </button>
+      <Link
+        to="/chat"
+        className="flex size-15 flex-col items-center justify-center gap-0.5 rounded-xl bg-neutral-900 text-[11px] font-bold text-white shadow-md"
+      >
+        <Icon>
+          <path d="M12 4.5c.8 4.7 2.8 6.7 7.5 7.5-4.7.8-6.7 2.8-7.5 7.5-.8-4.7-2.8-6.7-7.5-7.5 4.7-.8 6.7-2.8 7.5-7.5Z" />
+        </Icon>
+        AI 검색
+      </Link>
     </div>
   );
 }

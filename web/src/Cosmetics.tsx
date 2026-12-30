@@ -6,10 +6,10 @@ import {
   type CosmeticConditions,
   type Recommendation,
 } from "./api/client";
-import { categoryLabels, skinTypeLabels } from "./labels";
+import { cosmeticLabels, skinTypeLabels } from "./labels";
 import { Chip, Chips, ProductCard } from "./ProductList";
+import { Pill } from "./Search";
 
-const kinds = ["skincare", "lip", "haircare"] as const;
 const skinTypes = Object.keys(
   skinTypeLabels,
 ) as (keyof typeof skinTypeLabels)[];
@@ -69,17 +69,19 @@ export function Cosmetics() {
         aria-busy={turn.isPending}
       >
         <legend className="sr-only">조건</legend>
-        <Chips label="종류">
-          {[undefined, ...kinds].map((kind) => (
-            <Chip
-              key={kind ?? "all"}
-              pressed={(conditions?.category ?? undefined) === kind}
-              onClick={() => change({ op: "category", value: kind })}
+        {/* 종류는 "크림", "샴푸"처럼 말로 고른다 */}
+        {conditions?.category && (
+          <ul aria-label="고른 종류" className="flex">
+            <Pill
+              name={cosmeticLabels[conditions.category]}
+              onRemove={() => change({ op: "category", value: undefined })}
             >
-              {kind ? categoryLabels[kind] : "전체"}
-            </Chip>
-          ))}
-        </Chips>
+              <span className="pl-4">
+                {cosmeticLabels[conditions.category]}
+              </span>
+            </Pill>
+          </ul>
+        )}
         <div className="flex flex-col gap-2">
           <Chips label="피부 타입">
             {skinTypes.map((skin) => {

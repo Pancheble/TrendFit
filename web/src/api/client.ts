@@ -44,6 +44,7 @@ export type Trend = components["schemas"]["TrendItem"];
 export type PhotoTrend = components["schemas"]["PhotoTrendItem"];
 export type TrendGraph = components["schemas"]["TrendGraph"];
 export type Home = components["schemas"]["HomeOut"];
+export type Storefront = components["schemas"]["Storefront"];
 export type Reason = components["schemas"]["Reason"];
 export type Memory = components["schemas"]["Memory"];
 export type Remembered = components["schemas"]["Remembered"];

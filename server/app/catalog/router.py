@@ -12,7 +12,13 @@ from sqlalchemy.orm import selectinload
 from app.catalog.marketplace import LABELS
 from app.catalog.models import Measurements, Product, ProductSize, Seller
 from app.catalog.sources import SOURCES
-from app.contract import Attributes, Category, ColorName, ProductKind
+from app.contract import (
+    Attributes,
+    ColorName,
+    ProductKind,
+    ShelfIn,
+    categories_of,
+)
 from app.db import SessionDep
 from app.reco.log import ViewFrom, record_view
 from app.reco.models import Ranking, RankingRun
@@ -96,7 +102,7 @@ class ProductDetail(ProductOut):
 @router.get("")
 def list_products(
     session: SessionDep,
-    category: Category | None = None,
+    category: ShelfIn | None = None,
     brand: str | None = None,
     color: ColorName | None = None,
     min_price: Annotated[int | None, Query(ge=0)] = None,
@@ -110,7 +116,7 @@ def list_products(
     attributes = type_coerce(Product.attributes, JSONB)
     scope = [Product.kind != ProductKind.SYNTHETIC]
     if category:
-        scope.append(attributes["category"].astext == category)
+        scope.append(attributes["category"].astext.in_(categories_of(category)))
     if sale:
         scope.append(Product.list_price > Product.price)
 

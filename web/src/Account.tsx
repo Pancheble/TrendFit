@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation } from "react-router";
 import { api, type Me } from "./api/client";
+import { forgetSeen } from "./seen";
 
 export async function fetchMe(): Promise<Me | null> {
   const { data, response } = await api.GET("/api/me");
@@ -21,7 +22,10 @@ export function Account() {
       if (!response.ok) throw new Error();
     },
     // 앞사람의 정보가 화면에 남지 않게 모두 버리고 다시 불러온다
-    onSuccess: () => client.resetQueries(),
+    onSuccess: () => {
+      forgetSeen();
+      return client.resetQueries();
+    },
   });
 
   // 상태를 모르면 아무것도 보이지 않는다. 상품은 그대로 볼 수 있다
@@ -36,17 +40,15 @@ export function Account() {
   return (
     <div className="flex flex-col items-end pb-1 text-sm">
       {me.data ? (
-        <p className="flex items-center gap-3">
-          <span className="hidden md:inline">{me.data.email}</span>
-          <button
-            type="button"
-            className={headerButton}
-            disabled={logout.isPending}
-            onClick={() => logout.mutate()}
-          >
-            로그아웃
-          </button>
-        </p>
+        <button
+          type="button"
+          title={me.data.email}
+          className={headerButton}
+          disabled={logout.isPending}
+          onClick={() => logout.mutate()}
+        >
+          로그아웃
+        </button>
       ) : (
         <Link to="/login" state={{ from }} className={headerButton}>
           로그인

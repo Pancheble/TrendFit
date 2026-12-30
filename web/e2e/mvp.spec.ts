@@ -76,14 +76,15 @@ async function names(where: Locator) {
 
 async function home(page: Page) {
   await page.goto("/");
+  const top = section(page, "랭킹").getByRole("listitem");
+  await expect(top.first()).toBeVisible();
+  const ranking = await top.allInnerTexts();
+  // 옷과 뷰티가 한 목록에 섞여 있다. 끝까지 편다
   const mine = section(page, "나를 위한 추천");
-  const popular = await names(section(page, "지금 인기 있는 상품"));
-  const clothes = await names(mine);
-  const clothesText = await mine.innerText();
-  await mine.getByRole("button", { name: "메이크업", exact: true }).click();
-  const makeup = await names(mine);
-  const makeupText = await mine.innerText();
-  return { popular, clothes, clothesText, makeup, makeupText };
+  await expect(mine).toBeVisible();
+  const more = mine.getByRole("button", { name: "추천 상품 더보기" });
+  while (await more.isVisible()) await more.click();
+  return { ranking, picks: await names(mine), text: await mine.innerText() };
 }
 
 /** 저장, 찜처럼 누르면 이름이 바뀌는 버튼. 목록을 받기 전에 누른 것은 무시된다 */
@@ -96,7 +97,7 @@ async function toggle(page: Page, from: string, to: string) {
   }).toPass();
 }
 
-test("시연 계정 A와 B는 인기 상품은 같고 추천이 다르다", async ({
+test("시연 계정 A와 B는 랭킹은 같고 추천이 다르다", async ({
   browser,
   baseURL,
 }) => {
@@ -131,12 +132,11 @@ test("시연 계정 A와 B는 인기 상품은 같고 추천이 다르다", asyn
   }
   const [a, b] = found;
 
-  expect(a!.popular).toHaveLength(7);
-  expect(b!.popular).toEqual(a!.popular);
-  expect(b!.clothes).not.toEqual(a!.clothes);
-  expect(b!.makeup).not.toEqual(a!.makeup);
-  expect(a!.clothesText).toContain("저장한 레더 블랙 블루종에 맞춰 골랐어요");
-  expect(b!.clothesText).not.toContain("맞춰 골랐어요");
+  expect(a!.ranking).toHaveLength(6);
+  expect(b!.ranking).toEqual(a!.ranking);
+  expect(b!.picks).not.toEqual(a!.picks);
+  expect(a!.text).toContain("저장한 레더 블랙 블루종에 맞춰 골랐어요");
+  expect(b!.text).not.toContain("맞춰 골랐어요");
 });
 
 test("찾고 입어 보고 찜하고 결제하면 배치 뒤에 홈이 달라진다", async ({
@@ -152,7 +152,7 @@ test("찾고 입어 보고 찜하고 결제하면 배치 뒤에 홈이 달라진
 
   await logIn(page, email, password);
   const before = await home(page);
-  expect(before.makeupText).toContain("지금은 인기순으로 보여 드려요");
+  expect(before.text).toContain("지금은 인기순으로 보여 드려요");
 
   // 말로 찾기
   const search = page.getByRole("searchbox", { name: "검색" });
@@ -221,22 +221,17 @@ test("찾고 입어 보고 찜하고 결제하면 배치 뒤에 홈이 달라진
   await expect(page.getByText("남겼어요.")).toBeVisible();
 
   // 방금 한 행동은 배치 전에는 홈에 보이지 않는다(ADR-0003)
-  expect((await home(page)).makeupText).toContain(
-    "지금은 인기순으로 보여 드려요",
-  );
+  expect((await home(page)).text).toContain("지금은 인기순으로 보여 드려요");
   run("app.reco.ranking");
   run("app.reco.home");
   const after = await home(page);
 
-  expect(after.clothesText).toContain("찜하고, 사고, 고른 걸 보고 골랐어요");
-  expect(before.clothesText).not.toContain("맞춰 골랐어요");
-  expect(after.clothesText).toContain(
-    "저장한 레더 블랙 블루종에 맞춰 골랐어요",
-  );
-  expect(after.clothes).not.toEqual(before.clothes);
+  expect(after.text).toContain("찜하고, 사고, 고른 걸 보고 골랐어요");
+  expect(before.text).not.toContain("맞춰 골랐어요");
+  expect(after.text).toContain("저장한 레더 블랙 블루종에 맞춰 골랐어요");
   // 산 것과 찜한 것은 빠지고, 남은 추천의 이유가 그 행동이다
-  expect(after.makeup).not.toEqual(before.makeup);
-  expect(after.makeup).not.toContain(bought);
-  expect(after.makeup).not.toContain(wished);
-  expect(after.makeupText).toMatch(/(샀|찜했)어요/);
+  expect(after.picks).not.toEqual(before.picks);
+  expect(after.picks).not.toContain(bought);
+  expect(after.picks).not.toContain(wished);
+  expect(after.text).toMatch(/(샀|찜했)어요/);
 });

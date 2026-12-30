@@ -8,12 +8,12 @@ import type { ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { api, type Conditions, type SearchQuery } from "./api/client";
 import {
-  categoryLabels,
   colorLabels,
   fitLabels,
   lengthLabels,
   materialLabels,
   moodLabels,
+  pageLabels,
   patternLabels,
   typeLabels,
 } from "./labels";
@@ -41,7 +41,7 @@ const sortLabels = {
 
 /** 값을 여럿 고를 수 있는 조건. 앞의 셋은 꼭 지키고 나머지는 순서에만 쓴다 */
 export const choices = {
-  categories: ["카테고리", categoryLabels],
+  categories: ["카테고리", pageLabels],
   kinds: ["종류", typeLabels],
   colors: ["색", colorLabels],
   fits: ["핏", fitLabels],
@@ -54,14 +54,18 @@ export const choices = {
 type Choice = keyof typeof choices;
 export const choiceNames = Object.keys(choices) as Choice[];
 
+/** 예전 주소의 분류는 지금 이름으로 읽는다 */
+const renamed = (value: string) =>
+  value === "skincare" || value === "haircare" ? "beauty" : value;
+
 /** 주소에 적힌 조건. 모르는 값은 버린다 */
 function fromUrl(params: URLSearchParams): Conditions {
   const lists = Object.fromEntries(
     choiceNames.map((name) => [
       name,
-      params
-        .getAll(name)
-        .filter((value) => known<string>(choices[name][1], value)),
+      [...new Set(params.getAll(name).map(renamed))].filter((value) =>
+        known<string>(choices[name][1], value),
+      ),
     ]),
   ) as Pick<Conditions, Choice>;
   return {
@@ -121,7 +125,7 @@ export function SearchBox() {
         name="q"
         type="search"
         aria-label="검색"
-        placeholder="남색 재킷, 10만 원 이하"
+        placeholder="상품, 브랜드, 코디 검색"
         autoComplete="off"
         maxLength={LONGEST}
         defaultValue={q}
@@ -512,7 +516,10 @@ export function ConditionChips({
               }
             >
               {Object.entries(labels)
-                .filter(([one]) => one === value || !values.includes(one))
+                .filter(
+                  ([one]) =>
+                    one === value || (!values.includes(one) && one !== "lip"),
+                )
                 .map(([one, text]) => (
                   <option key={one} value={one}>
                     {text}
