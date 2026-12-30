@@ -1948,6 +1948,29 @@ export interface components {
         PersonIn: {
             person: components["schemas"]["Person"];
         };
+        /**
+         * PhotoTrendItem
+         * @description SNS 코디 사진에서 작년보다 많이 입은 옷. 사진과 게시물은 주지 않는다.
+         */
+        PhotoTrendItem: {
+            /** Name */
+            name: string;
+            /** Share Before */
+            share_before: number;
+            /** Share Now */
+            share_now: number;
+            /** Posts */
+            posts: number;
+            /** Sure */
+            sure: boolean;
+            /**
+             * Judged At
+             * Format: date-time
+             */
+            judged_at: string;
+            /** Products */
+            products: components["schemas"]["ProductOut"][];
+        };
         /** Pick */
         Pick: {
             product: components["schemas"]["ProductOut"];
@@ -2492,6 +2515,8 @@ export interface components {
         TrendList: {
             /** Items */
             items: components["schemas"]["TrendItem"][];
+            /** Photos */
+            photos: components["schemas"]["PhotoTrendItem"][];
             /** Judged At */
             judged_at: string | null;
         };

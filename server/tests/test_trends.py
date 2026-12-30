@@ -14,7 +14,7 @@ from app.catalog.virtual import build
 from app.contract import Attributes, Category, ProductKind
 from app.trend import batch, datalab, router
 from app.trend.keywords import PATH, Keyword, load
-from app.trend.models import DatalabCalls, Trend
+from app.trend.models import DatalabCalls, PhotoTrend, Trend
 
 TODAY = date(2026, 12, 24)  # 목요일
 LAST = date(2026, 12, 14)  # 끝난 마지막 주의 월요일
@@ -173,7 +173,11 @@ def test_목록에서_뺀_키워드는_사라진다(
 def test_한_번도_판정하지_않았으면_비어_있다(
     session: Session, client: TestClient
 ) -> None:
-    assert client.get("/api/trends").json() == {"items": [], "judged_at": None}
+    assert client.get("/api/trends").json() == {
+        "items": [],
+        "photos": [],
+        "judged_at": None,
+    }
 
 
 def test_그래프는_계절을_뺀_값이고_볼_때마다_다시_받는다(
@@ -333,7 +337,11 @@ def test_키워드_목록을_읽을_수_있다() -> None:
 def test_유행이_하나도_없어도_마지막으로_판정한_때는_나온다(
     session: Session, client: TestClient, fake: FakeDatalab
 ) -> None:
-    assert client.get("/api/trends").json() == {"items": [], "judged_at": None}
+    assert client.get("/api/trends").json() == {
+        "items": [],
+        "photos": [],
+        "judged_at": None,
+    }
     fake.answers = {"롱코트": flat()}
 
     batch.run(session, [COAT])
@@ -405,3 +413,71 @@ def test_후보에서_트렌드에_올라간_수까지_알려_준다(
     assert batch.summary(session, 2, judged).endswith(
         "판정 0개 → 트렌드에 올라간 키워드 1개"
     )
+
+
+def photo_trend(name: str, before: float, now: float, sure: bool) -> PhotoTrend:
+    return PhotoTrend(
+        name=name,
+        share_before=before,
+        share_now=now,
+        posts=12,
+        sure=sure,
+        judged_at=datetime(2026, 12, 30, tzinfo=UTC),
+    )
+
+
+def test_사진에서_찾은_유행은_검색도_강한_것부터_나온다(
+    session: Session, client: TestClient
+) -> None:
+    session.add_all(
+        [
+            photo_trend("터틀넥", 0.01, 0.5, sure=False),
+            photo_trend("롱스커트", 0.048, 0.065, sure=True),
+            photo_trend("퍼 아우터", 0.0343, 0.0887, sure=True),
+        ]
+    )
+    session.commit()
+
+    body = client.get("/api/trends").json()
+
+    assert [p["name"] for p in body["photos"]] == ["퍼 아우터", "롱스커트", "터틀넥"]
+    first = body["photos"][0]
+    assert (first["share_before"], first["share_now"]) == (3.4, 8.9)
+    assert first["products"] == []
+    # 검색량 판정과 섞지 않는다
+    assert body["items"] == []
+    assert body["judged_at"] is None
+
+
+def test_사진_유행의_관련_상품은_부위가_같고_다른_옷이_섞이지_않는다(
+    session: Session, client: TestClient
+) -> None:
+    for name, category in (
+        ("워싱 레더 자켓", Category.OUTER),
+        ("Faux Leather Jacket", Category.OUTER),
+        ("레더 숏 패딩 재킷", Category.OUTER),
+        ("푸퍼 코트", Category.OUTER),
+        ("페이크퍼 코트", Category.OUTER),
+        ("힐링 티셔츠", Category.TOP),
+        ("스틸레토 힐", Category.SHOES),
+    ):
+        session.add(
+            Product(
+                kind=ProductKind.REAL,
+                name=name,
+                attributes=Attributes(category=category),
+            )
+        )
+    session.add_all(
+        photo_trend(name, 0.01, 0.02, sure=True)
+        for name in ("가죽 재킷", "퍼 아우터", "힐")
+    )
+    session.commit()
+
+    photos = client.get("/api/trends").json()["photos"]
+
+    assert {p["name"]: {i["name"] for i in p["products"]} for p in photos} == {
+        "가죽 재킷": {"워싱 레더 자켓", "Faux Leather Jacket"},
+        "퍼 아우터": {"페이크퍼 코트"},
+        "힐": {"스틸레토 힐"},
+    }

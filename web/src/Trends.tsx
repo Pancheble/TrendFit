@@ -1,6 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, type Trend, type TrendGraph } from "./api/client";
+import {
+  api,
+  type PhotoTrend,
+  type Trend,
+  type TrendGraph,
+} from "./api/client";
 import { trendLabels } from "./labels";
 import { ProductCard } from "./ProductList";
 import { RankedAt } from "./Ranking";
@@ -24,6 +29,34 @@ const day = (at: string) =>
 const change = (percent: number | null) =>
   percent === null ? "새로 떠요" : `${percent > 0 ? "+" : ""}${percent}%`;
 
+/** 사진 속 비중이 늘어난 만큼(%p) */
+const grown = (photo: PhotoTrend) =>
+  `+${(photo.share_now - photo.share_before).toFixed(1)}%p`;
+
+/** 목록 한 줄. 검색량으로 판정한 키워드이거나 코디 사진에서 찾은 옷이다 */
+type Entry = {
+  name: string;
+  label: string;
+  side: string;
+  products: Trend["products"];
+} & ({ trend: Trend; photo?: never } | { photo: PhotoTrend; trend?: never });
+
+const ofTrend = (trend: Trend): Entry => ({
+  name: trend.keyword,
+  label: trendLabels[trend.type],
+  side: change(trend.year_on_year),
+  products: trend.products,
+  trend,
+});
+
+const ofPhoto = (photo: PhotoTrend): Entry => ({
+  name: photo.name,
+  label: photo.sure ? "코디 사진과 검색" : "코디 사진",
+  side: grown(photo),
+  products: photo.products,
+  photo,
+});
+
 export function Trends() {
   const [chosen, setTab] = useState<(typeof tabs)[number][0] | null>(null);
   // 눌러서 고른 키워드. 누른 것만 그래프를 부른다(데이터랩에 하루 한도가 있다)
@@ -37,14 +70,29 @@ export function Trends() {
     },
   });
   const data = trends.data;
+  const photos = data?.photos ?? [];
+  const judged = data?.items ?? [];
   // 올해 뜨는 것이 없는 날에는 빈 화면 대신 있는 쪽을 먼저 보인다
   const onlySeason =
-    !!data?.items.length && data.items.every((t) => t.type === "season");
+    !photos.length &&
+    !!judged.length &&
+    judged.every((t) => t.type === "season");
   const tab = chosen ?? (onlySeason ? "season" : "now");
   const items =
-    data?.items.filter((t) => (t.type === "season") === (tab === "season")) ??
-    [];
-  const now = items.find((t) => t.keyword === picked) ?? items[0];
+    tab === "season"
+      ? judged.filter((t) => t.type === "season").map(ofTrend)
+      : [
+          ...photos.map(ofPhoto),
+          // 같은 옷이 양쪽에 있으면 사진에서 찾은 것 하나만 보인다
+          ...judged
+            .filter(
+              (t) =>
+                t.type !== "season" &&
+                !photos.some((photo) => photo.name === t.keyword),
+            )
+            .map(ofTrend),
+        ];
+  const now = items.find((t) => t.name === picked) ?? items[0];
 
   return (
     <main className="mx-auto flex max-w-[1080px] flex-col gap-6 px-4 py-5 md:gap-8 md:py-8">
@@ -53,10 +101,11 @@ export function Trends() {
           트렌드
         </h1>
         <p className="text-[15px] break-keep text-neutral-600">
-          검색량으로 올해 뜨는 것과 매년 이맘때 찾는 것을 나눠 봐요
+          SNS 코디 사진과 검색량으로 올해 뜨는 것과 매년 이맘때 찾는 것을 나눠
+          봐요
         </p>
         {data?.judged_at && (
-          <RankedAt at={data.judged_at} note="하루 한 번 판정해요" />
+          <RankedAt at={data.judged_at} note="검색량은 하루 한 번 판정해요" />
         )}
       </div>
       {trends.isPending && <p role="status">불러오는 중이에요</p>}
@@ -72,14 +121,14 @@ export function Trends() {
           </button>
         </div>
       )}
-      {data && data.items.length === 0 && (
+      {data && !judged.length && !photos.length && (
         <p className="py-16 text-center text-lg font-bold break-keep">
           {data.judged_at
             ? "지금은 유행이라고 볼 키워드가 없어요"
             : "아직 트렌드를 판정하기 전이에요"}
         </p>
       )}
-      {!!data?.items.length && (
+      {!!(judged.length || photos.length) && (
         <>
           <div className="flex gap-6 border-b border-neutral-200">
             {tabs.map(([key, name]) => (
@@ -110,43 +159,47 @@ export function Trends() {
                 <div className="flex flex-col gap-1">
                   <ol className="flex flex-col gap-1">
                     {items.map((t, i) => (
-                      <li key={t.keyword}>
+                      <li key={t.name}>
                         <button
                           type="button"
                           aria-pressed={t === now}
                           className="flex min-h-16 w-full items-center gap-4 rounded-lg px-3.5 text-left aria-pressed:bg-[#f0f2f4] md:min-h-19 md:px-4.5"
-                          onClick={() => setPicked(t.keyword)}
+                          onClick={() => setPicked(t.name)}
                         >
                           <strong className="w-5 text-lg text-[#c81e5b]">
                             {i + 1}
                           </strong>
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            <strong className="text-base">{t.keyword}</strong>
+                            <strong className="text-base">{t.name}</strong>
                             <span className="text-[13px] text-neutral-600">
-                              {trendLabels[t.type]}
+                              {t.label}
                             </span>
                           </span>
-                          <strong className="text-[15px]">
-                            {change(t.year_on_year)}
-                          </strong>
+                          <strong className="text-[15px]">{t.side}</strong>
                         </button>
                       </li>
                     ))}
                   </ol>
                   <p className="mt-2 px-3.5 text-[13px] text-neutral-600 md:px-4.5">
                     오른쪽 숫자는 작년 이맘때와 비교한 거예요
+                    {items.some((t) => t.photo) &&
+                      ". %p는 코디 사진에서 차지하는 비중이 늘어난 만큼이에요"}
                   </p>
                 </div>
-                <Detail
-                  key={now.keyword}
-                  trend={now}
-                  asked={picked === now.keyword}
-                  ask={() => setPicked(now.keyword)}
-                />
+                {now.photo ? (
+                  <PhotoDetail photo={now.photo} />
+                ) : (
+                  <Detail
+                    key={now.name}
+                    trend={now.trend}
+                    asked={picked === now.name}
+                    ask={() => setPicked(now.name)}
+                  />
+                )}
               </div>
               <section className="flex flex-col gap-4">
                 <h2 className="text-xl font-bold tracking-tight md:text-2xl">
-                  {now.keyword} 관련 상품
+                  {now.name} 관련 상품
                 </h2>
                 {now.products.length ? (
                   <ul className="-mx-4 grid grid-cols-2 gap-x-0.5 gap-y-6 md:mx-0 md:grid-cols-5 md:gap-y-7">
@@ -169,6 +222,61 @@ export function Trends() {
         </>
       )}
     </main>
+  );
+}
+
+function PhotoDetail({ photo }: { photo: PhotoTrend }) {
+  const top = Math.max(photo.share_before, photo.share_now) || 1;
+  const bars = [
+    ["작년", photo.share_before, "bg-[#8b9099]"],
+    ["올해", photo.share_now, "bg-[#c81e5b]"],
+  ] as const;
+
+  return (
+    <article className="flex min-w-0 flex-col gap-4 rounded-[10px] bg-[#f0f2f4] p-4 md:p-6">
+      <div className="flex flex-col gap-2">
+        <span className="self-start rounded-lg bg-white px-2.5 py-1.5 text-[13px] font-bold">
+          코디 사진에서 늘었어요
+        </span>
+        <h2 className="text-[28px] font-bold tracking-tight md:text-[38px]">
+          {photo.name}
+        </h2>
+        <p className="text-[15px] break-keep">
+          SNS 코디 사진에서 차지하는 비중이 작년 {photo.share_before}%에서 올해{" "}
+          {photo.share_now}%로 늘었어요
+        </p>
+        {photo.sure && (
+          <p className="text-[15px] break-keep">
+            검색량도 다른 옷보다 강한 편이에요
+          </p>
+        )}
+        <p className="text-[13px] text-neutral-600">
+          {day(photo.judged_at)}에 판정했어요
+        </p>
+      </div>
+      <dl className="flex flex-col gap-3 rounded-lg bg-white p-4">
+        {bars.map(([name, share, color]) => (
+          <div key={name} className="flex items-center gap-3 text-[15px]">
+            <dt className="w-8 shrink-0">{name}</dt>
+            <dd className="flex min-w-0 flex-1 items-center gap-3">
+              <span className="flex-1">
+                <span
+                  aria-hidden="true"
+                  className={`block h-5 rounded ${color}`}
+                  style={{ width: `${(share / top) * 100}%` }}
+                />
+              </span>
+              <strong className="w-14 shrink-0 text-right">{share}%</strong>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-[13px] break-keep text-neutral-600">
+        작년과 올해 같은 기간의 Instagram, YouTube 코디 게시물을 모아 견줬어요.
+        올해는 게시물 {photo.posts}개에 나왔어요. 일부만 모은 값이라 실제 유행과
+        다를 수 있어요.
+      </p>
+    </article>
   );
 }
 

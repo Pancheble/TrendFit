@@ -42,6 +42,7 @@ export type Clothing = components["schemas"]["ClothingOut"];
 export type LensReading = components["schemas"]["LensReading"];
 export type Person = components["schemas"]["Person"];
 export type Trend = components["schemas"]["TrendItem"];
+export type PhotoTrend = components["schemas"]["PhotoTrendItem"];
 export type TrendGraph = components["schemas"]["TrendGraph"];
 export type Home = components["schemas"]["HomeOut"];
 export type Reason = components["schemas"]["Reason"];

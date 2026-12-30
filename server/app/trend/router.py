@@ -15,8 +15,8 @@ from app.trend.batch import count_call
 from app.trend.found import found
 from app.trend.judge import YEAR, without_season
 from app.trend.keywords import load
-from app.trend.models import Trend, TrendType
-from app.trend.related import named, words_of
+from app.trend.models import PhotoTrend, Trend, TrendType
+from app.trend.related import named, words_of, worn
 
 router = APIRouter(prefix="/trends", tags=["trend"])
 
@@ -45,9 +45,25 @@ class TrendItem(TrendOut):
     products: list[ProductOut]  # 이름이 키워드나 검색어에 맞는 상품. 인기순
 
 
+class PhotoTrendItem(BaseModel):
+    """SNS 코디 사진에서 작년보다 많이 입은 옷. 사진과 게시물은 주지 않는다."""
+
+    name: str
+    # 그 옷이 나온 사진의 비중(%). 작년과 올해의 같은 기간을 견준다
+    share_before: float
+    share_now: float
+    posts: int  # 올해 이 옷이 나온 게시물 수
+    sure: bool  # 검색량도 다른 옷보다 강하다
+    judged_at: datetime
+    products: list[ProductOut]  # 이름과 부위로 찾은 관련 상품. 인기순
+
+
 class TrendList(BaseModel):
     items: list[TrendItem]  # 점수가 높은 것부터. 유행이 아닌 키워드는 없다
-    judged_at: datetime | None  # 가장 최근에 판정한 때. 한 번도 없으면 null
+    # 사진에서 찾은 유행. 검색도 강한 것부터, 그 안에서는 비중이 많이 늘어난 것부터
+    photos: list[PhotoTrendItem]
+    # 검색량을 가장 최근에 판정한 때. 한 번도 없으면 null
+    judged_at: datetime | None
 
 
 class GraphPoint(BaseModel):
@@ -67,6 +83,13 @@ def list_trends(session: SessionDep) -> TrendList:
         .where(Trend.type != TrendType.NONE)
         .order_by(Trend.score.desc(), Trend.keyword.collate("C"))
     ).all()
+    photos = session.scalars(
+        select(PhotoTrend).order_by(
+            PhotoTrend.sure.desc(),
+            (PhotoTrend.share_now - PhotoTrend.share_before).desc(),
+            PhotoTrend.name.collate("C"),
+        )
+    ).all()
     listed = load() + found(session)
     return TrendList(
         items=[
@@ -77,6 +100,18 @@ def list_trends(session: SessionDep) -> TrendList:
                 ),
             )
             for trend in trends
+        ],
+        photos=[
+            PhotoTrendItem(
+                name=photo.name,
+                share_before=round(photo.share_before * 100, 1),
+                share_now=round(photo.share_now * 100, 1),
+                posts=photo.posts,
+                sure=photo.sure,
+                judged_at=photo.judged_at,
+                products=by_rank(session, RELATED, worn(photo.name)),
+            )
+            for photo in photos
         ],
         judged_at=session.scalar(select(func.max(Trend.judged_at))),
     )
