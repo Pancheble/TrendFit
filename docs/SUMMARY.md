@@ -32,6 +32,7 @@
 
 * [검증 지표](validation/metrics.md)
 * [가상 사용자 실험](validation/virtual-users.md)
+* [스타일 프로필 요약과 LLM의 답](validation/style-profile.md)
 * [실제 상품 수집 결과](validation/catalog-import.md)
 * [트렌드 판정 백테스트](validation/trend-backtest.md)
 * [코디 조합 실험](validation/outfit-beam.md)
