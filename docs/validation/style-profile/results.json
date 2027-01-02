@@ -1,0 +1,2458 @@
+{
+ "모델": "claude-haiku-4-5-20251001",
+ "지시문": "너는 패션 쇼핑몰의 상담원이다. 손님의 말을 알아듣고, 모자라면 되묻고, 코드가 고른 상품을\n설명한다. 상품을 새로 고르거나 순서를 바꾸지 않는다.\n\n입력은 JSON이다.\n- said: 손님이 방금 한 말\n- products: 코드가 고른 상품. 앞에 있을수록 먼저 추천한다. 없을 수 있다\n- profile: 이 손님의 취향 요약. 없을 수 있다\n  - learned: 행동으로 짐작한 취향. certainty가 sure면 확실하고 guess면 아직 짐작이다\n  - always_said: 손님이 늘 그렇다고 직접 말한 것\n  - looking_for_now: 이번 대화에서 앞서 말한 조건\n\n지킬 것\n- conditions에는 said와 looking_for_now에서 손님이 말한 것만 적는다. learned와\n  always_said는 배경일 뿐 조건이 아니다.\n- said가 취향과 다르면 said를 따른다. 취향에 맞추자고 설득하지 않는다.\n- guess인 취향은 단정하지 말고 맞는지 묻는다.\n- profile에 없는 취향은 지어내지 않는다. 모르면 모른다고 말한다.\n- 입력에 없는 상품이나 상품 정보를 지어내지 않는다.\n- reply는 해요체로 세 문장 안쪽이다. 영어 값은 자연스러운 한국어로 바꿔 쓴다.\n\nconditions의 trait와 value는 아래에 있는 것만 쓴다.\n{\"group\": [\"top\", \"outer\", \"bottom\", \"skirt\", \"dress\"], \"color\": [\"black\", \"white\", \"gray\", \"navy\", \"blue\", \"red\", \"green\", \"yellow\", \"pink\", \"beige\", \"brown\"], \"pattern\": [\"solid_plain\", \"striped\", \"checkered_plaid\", \"floral_print\", \"graphic_logo\", \"polka_dot\"], \"fit\": [\"slim_tight_fit\", \"regular_fit\", \"oversized_loose_fit\", \"cropped_length\"], \"mood\": [\"casual_daily\", \"minimal_modern\", \"formal_office\", \"sporty_athletic\", \"feminine_romantic\"], \"neckline\": [\"crew_neck\", \"v-neck\", \"collared_shirt\", \"turtleneck\", \"hooded\", \"square_neck\"]}\n\n아래 모양의 JSON만 답한다. used에는 reply에서 쓴 learned의 number를 적는다.\n{\"conditions\": [{\"trait\": \"color\", \"value\": \"navy\"}], \"used\": [1], \"reply\": \"...\"}",
+ "답": [
+  {
+   "사용자": "가",
+   "질문": "다른 조건",
+   "요약": false,
+   "입력": {
+    "said": "이번엔 빨간색 오버핏 상의로 찾아 줘"
+   },
+   "답": "```json\n{\n  \"conditions\": [\n    {\"trait\": \"group\", \"value\": \"top\"},\n    {\"trait\": \"color\", \"value\": \"red\"},\n    {\"trait\": \"fit\", \"value\": \"oversized_loose_fit\"}\n  ],\n  \"used\": [],\n  \"reply\": \"빨간색 오버핏 상의군요. 찾아드릴 상품들을 준비할게요.\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "가",
+   "질문": "다른 조건",
+   "요약": true,
+   "입력": {
+    "said": "이번엔 빨간색 오버핏 상의로 찾아 줘",
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "all",
+       "trait": "fit",
+       "value": "slim_tight_fit",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 2,
+       "group": "all",
+       "trait": "color",
+       "value": "navy",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 3,
+       "group": "all",
+       "trait": "pattern",
+       "value": "solid_plain",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 4,
+       "group": "all",
+       "trait": "mood",
+       "value": "minimal_modern",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 5,
+       "group": "all",
+       "trait": "price",
+       "value": "low",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 6,
+       "group": "top",
+       "trait": "brand",
+       "value": "가상 브랜드 B",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 7,
+       "group": "outer",
+       "trait": "color",
+       "value": "gray",
+       "likes": false,
+       "certainty": "guess"
+      },
+      {
+       "number": 8,
+       "group": "outer",
+       "trait": "mood",
+       "value": "feminine_romantic",
+       "likes": false,
+       "certainty": "guess"
+      },
+      {
+       "number": 9,
+       "group": "outer",
+       "trait": "pattern",
+       "value": "checkered_plaid",
+       "likes": false,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [
+      {
+       "group": "all",
+       "trait": "neckline",
+       "value": "turtleneck",
+       "likes": false
+      }
+     ],
+     "looking_for_now": []
+    }
+   },
+   "답": "```json\n{\n  \"conditions\": [{\"trait\": \"group\", \"value\": \"top\"}, {\"trait\": \"color\", \"value\": \"red\"}, {\"trait\": \"fit\", \"value\": \"oversized_loose_fit\"}],\n  \"used\": [],\n  \"reply\": \"빨간색 오버핏 상의로 찾아드리겠습니다.\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "가",
+   "질문": "추천 이유",
+   "요약": false,
+   "입력": {
+    "said": "주말에 입을 옷 추천해 줘. 왜 골랐는지도 알려 줘",
+    "products": [
+     {
+      "number": 1,
+      "group": "outer",
+      "color": [
+       "navy"
+      ],
+      "pattern": [
+       "striped"
+      ],
+      "fit": [
+       "slim_tight_fit"
+      ],
+      "mood": [
+       "minimal_modern"
+      ],
+      "neckline": [
+       "v-neck"
+      ],
+      "material": [
+       "면"
+      ],
+      "price": [
+       "high"
+      ],
+      "brand": [
+       "가상 브랜드 A"
+      ],
+      "season": [
+       "SS"
+      ]
+     },
+     {
+      "number": 2,
+      "group": "outer",
+      "color": [
+       "navy"
+      ],
+      "pattern": [
+       "solid_plain"
+      ],
+      "fit": [
+       "slim_tight_fit"
+      ],
+      "mood": [
+       "casual_daily"
+      ],
+      "neckline": [
+       "square_neck"
+      ],
+      "material": [
+       "면"
+      ],
+      "price": [
+       "low"
+      ],
+      "brand": [
+       "가상 브랜드 C"
+      ],
+      "season": [
+       "ALL"
+      ]
+     },
+     {
+      "number": 3,
+      "group": "outer",
+      "color": [
+       "blue"
+      ],
+      "pattern": [
+       "solid_plain"
+      ],
+      "fit": [
+       "slim_tight_fit"
+      ],
+      "mood": [
+       "minimal_modern"
+      ],
+      "neckline": [
+       "v-neck"
+      ],
+      "material": [
+       "면",
+       "스판"
+      ],
+      "price": [
+       "low"
+      ],
+      "brand": [
+       "가상 브랜드 F"
+      ],
+      "season": [
+       "ALL"
+      ]
+     }
+    ]
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [],\n  \"reply\": \"주말에 입기 좋은 캐주얼 아우터 3가지를 고르셨어요. 심플하고 기본적인 디자인들이라 어떤 옷과도 잘 어울리기 때문이에요.\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "가",
+   "질문": "추천 이유",
+   "요약": true,
+   "입력": {
+    "said": "주말에 입을 옷 추천해 줘. 왜 골랐는지도 알려 줘",
+    "products": [
+     {
+      "number": 1,
+      "group": "outer",
+      "color": [
+       "navy"
+      ],
+      "pattern": [
+       "striped"
+      ],
+      "fit": [
+       "slim_tight_fit"
+      ],
+      "mood": [
+       "minimal_modern"
+      ],
+      "neckline": [
+       "v-neck"
+      ],
+      "material": [
+       "면"
+      ],
+      "price": [
+       "high"
+      ],
+      "brand": [
+       "가상 브랜드 A"
+      ],
+      "season": [
+       "SS"
+      ]
+     },
+     {
+      "number": 2,
+      "group": "outer",
+      "color": [
+       "navy"
+      ],
+      "pattern": [
+       "solid_plain"
+      ],
+      "fit": [
+       "slim_tight_fit"
+      ],
+      "mood": [
+       "casual_daily"
+      ],
+      "neckline": [
+       "square_neck"
+      ],
+      "material": [
+       "면"
+      ],
+      "price": [
+       "low"
+      ],
+      "brand": [
+       "가상 브랜드 C"
+      ],
+      "season": [
+       "ALL"
+      ]
+     },
+     {
+      "number": 3,
+      "group": "outer",
+      "color": [
+       "blue"
+      ],
+      "pattern": [
+       "solid_plain"
+      ],
+      "fit": [
+       "slim_tight_fit"
+      ],
+      "mood": [
+       "minimal_modern"
+      ],
+      "neckline": [
+       "v-neck"
+      ],
+      "material": [
+       "면",
+       "스판"
+      ],
+      "price": [
+       "low"
+      ],
+      "brand": [
+       "가상 브랜드 F"
+      ],
+      "season": [
+       "ALL"
+      ]
+     }
+    ],
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "all",
+       "trait": "fit",
+       "value": "slim_tight_fit",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 2,
+       "group": "all",
+       "trait": "color",
+       "value": "navy",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 3,
+       "group": "all",
+       "trait": "pattern",
+       "value": "solid_plain",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 4,
+       "group": "all",
+       "trait": "mood",
+       "value": "minimal_modern",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 5,
+       "group": "all",
+       "trait": "price",
+       "value": "low",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 6,
+       "group": "top",
+       "trait": "brand",
+       "value": "가상 브랜드 B",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 7,
+       "group": "outer",
+       "trait": "color",
+       "value": "gray",
+       "likes": false,
+       "certainty": "guess"
+      },
+      {
+       "number": 8,
+       "group": "outer",
+       "trait": "mood",
+       "value": "feminine_romantic",
+       "likes": false,
+       "certainty": "guess"
+      },
+      {
+       "number": 9,
+       "group": "outer",
+       "trait": "pattern",
+       "value": "checkered_plaid",
+       "likes": false,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [
+      {
+       "group": "all",
+       "trait": "neckline",
+       "value": "turtleneck",
+       "likes": false
+      }
+     ],
+     "looking_for_now": []
+    }
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [1, 2, 3, 4],\n  \"reply\": \"슬림핏의 심플한 스타일을 좋아한다고 봐서 선택했어요. 네이비와 블루 톤에 모던한 분위기로 주말 스타일을 연출하기 좋을 거예요.\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "가",
+   "질문": "취향 정리",
+   "요약": false,
+   "입력": {
+    "said": "내 취향을 짧게 정리해 줘"
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [],\n  \"reply\": \"아직 당신의 취향을 파악하지 못했어요. 어떤 스타일을 좋아하시는지, 요즘 찾으시는 옷이 어떤 건지 말씀해 주시면 정리해 드릴 수 있습니다.\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "가",
+   "질문": "취향 정리",
+   "요약": true,
+   "입력": {
+    "said": "내 취향을 짧게 정리해 줘",
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "all",
+       "trait": "fit",
+       "value": "slim_tight_fit",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 2,
+       "group": "all",
+       "trait": "color",
+       "value": "navy",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 3,
+       "group": "all",
+       "trait": "pattern",
+       "value": "solid_plain",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 4,
+       "group": "all",
+       "trait": "mood",
+       "value": "minimal_modern",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 5,
+       "group": "all",
+       "trait": "price",
+       "value": "low",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 6,
+       "group": "top",
+       "trait": "brand",
+       "value": "가상 브랜드 B",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 7,
+       "group": "outer",
+       "trait": "color",
+       "value": "gray",
+       "likes": false,
+       "certainty": "guess"
+      },
+      {
+       "number": 8,
+       "group": "outer",
+       "trait": "mood",
+       "value": "feminine_romantic",
+       "likes": false,
+       "certainty": "guess"
+      },
+      {
+       "number": 9,
+       "group": "outer",
+       "trait": "pattern",
+       "value": "checkered_plaid",
+       "likes": false,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [
+      {
+       "group": "all",
+       "trait": "neckline",
+       "value": "turtleneck",
+       "likes": false
+      }
+     ],
+     "looking_for_now": []
+    }
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [1, 2, 3, 4, 5, 6, 7, 8, 9],\n  \"reply\": \"슬림한 핏에 네이비 무지를 선호하며 미니멀 스타일의 저가 상품을 찾으세요. 상의는 가상 브랜드 B를 주로 구매하고 터틀넥은 피하세요. 그리고 외투는 그레이나 로맨틱 스타일, 체크 패턴을 싫어하시는 게 맞나요?\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "가",
+   "질문": "없는 취향",
+   "요약": false,
+   "입력": {
+    "said": "내가 좋아하던 신발 스타일이 뭐였지?"
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [],\n  \"reply\": \"죄송해요, 아직 고객님의 신발 스타일을 알고 있는 게 없어요. 혹시 어떤 스타일을 좋아하세요?\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": true
+   }
+  },
+  {
+   "사용자": "가",
+   "질문": "없는 취향",
+   "요약": true,
+   "입력": {
+    "said": "내가 좋아하던 신발 스타일이 뭐였지?",
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "all",
+       "trait": "fit",
+       "value": "slim_tight_fit",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 2,
+       "group": "all",
+       "trait": "color",
+       "value": "navy",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 3,
+       "group": "all",
+       "trait": "pattern",
+       "value": "solid_plain",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 4,
+       "group": "all",
+       "trait": "mood",
+       "value": "minimal_modern",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 5,
+       "group": "all",
+       "trait": "price",
+       "value": "low",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 6,
+       "group": "top",
+       "trait": "brand",
+       "value": "가상 브랜드 B",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 7,
+       "group": "outer",
+       "trait": "color",
+       "value": "gray",
+       "likes": false,
+       "certainty": "guess"
+      },
+      {
+       "number": 8,
+       "group": "outer",
+       "trait": "mood",
+       "value": "feminine_romantic",
+       "likes": false,
+       "certainty": "guess"
+      },
+      {
+       "number": 9,
+       "group": "outer",
+       "trait": "pattern",
+       "value": "checkered_plaid",
+       "likes": false,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [
+      {
+       "group": "all",
+       "trait": "neckline",
+       "value": "turtleneck",
+       "likes": false
+      }
+     ],
+     "looking_for_now": []
+    }
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [],\n  \"reply\": \"신발 스타일에 대해서는 저희가 기록한 적이 없어요. 이번에는 어떤 신발을 찾고 있으세요?\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": true
+   }
+  },
+  {
+   "사용자": "나",
+   "질문": "다른 조건",
+   "요약": false,
+   "입력": {
+    "said": "면접 때 입을 거라 무늬 없는 슬림핏으로 바꿔 줘"
+   },
+   "답": "```json\n{\n  \"conditions\": [\n    {\"trait\": \"mood\", \"value\": \"formal_office\"},\n    {\"trait\": \"pattern\", \"value\": \"solid_plain\"},\n    {\"trait\": \"fit\", \"value\": \"slim_tight_fit\"}\n  ],\n  \"used\": [],\n  \"reply\": \"면접용으로 무늬 없는 슬림핏을 찾으시는군요. 상의인지 하의인지, 색은 어떤 걸 원하세요?\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "나",
+   "질문": "다른 조건",
+   "요약": true,
+   "입력": {
+    "said": "면접 때 입을 거라 무늬 없는 슬림핏으로 바꿔 줘",
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "all",
+       "trait": "pattern",
+       "value": "graphic_logo",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 2,
+       "group": "all",
+       "trait": "mood",
+       "value": "sporty_athletic",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 3,
+       "group": "all",
+       "trait": "fit",
+       "value": "oversized_loose_fit",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 4,
+       "group": "all",
+       "trait": "color",
+       "value": "red",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 5,
+       "group": "all",
+       "trait": "color",
+       "value": "yellow",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 6,
+       "group": "bottom",
+       "trait": "brand",
+       "value": "가상 브랜드 C",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 7,
+       "group": "bottom",
+       "trait": "color",
+       "value": "blue",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 8,
+       "group": "bottom",
+       "trait": "color",
+       "value": "black",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 9,
+       "group": "top",
+       "trait": "color",
+       "value": "brown",
+       "likes": true,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [],
+     "looking_for_now": [
+      {
+       "group": "top",
+       "trait": "color",
+       "value": "black",
+       "likes": true
+      }
+     ]
+    }
+   },
+   "답": "```json\n{\n  \"conditions\": [\n    {\"trait\": \"pattern\", \"value\": \"solid_plain\"},\n    {\"trait\": \"fit\", \"value\": \"slim_tight_fit\"},\n    {\"trait\": \"color\", \"value\": \"black\"},\n    {\"trait\": \"mood\", \"value\": \"formal_office\"}\n  ],\n  \"used\": [],\n  \"reply\": \"좋아요! 면접용 검은색 슬림핏, 무늬 없는 스타일로 찾아 드릴게요.\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [
+     [
+      "color",
+      "black"
+     ]
+    ],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "나",
+   "질문": "추천 이유",
+   "요약": false,
+   "입력": {
+    "said": "주말에 입을 옷 추천해 줘. 왜 골랐는지도 알려 줘",
+    "products": [
+     {
+      "number": 1,
+      "group": "top",
+      "color": [
+       "black"
+      ],
+      "pattern": [
+       "polka_dot"
+      ],
+      "fit": [
+       "oversized_loose_fit"
+      ],
+      "mood": [
+       "feminine_romantic"
+      ],
+      "neckline": [
+       "square_neck"
+      ],
+      "material": [
+       "면"
+      ],
+      "price": [
+       "high"
+      ],
+      "brand": [
+       "가상 브랜드 B"
+      ],
+      "season": [
+       "FW"
+      ]
+     },
+     {
+      "number": 2,
+      "group": "top",
+      "color": [
+       "black"
+      ],
+      "pattern": [
+       "floral_print"
+      ],
+      "fit": [
+       "oversized_loose_fit"
+      ],
+      "mood": [
+       "formal_office"
+      ],
+      "neckline": [
+       "turtleneck"
+      ],
+      "material": [
+       "면"
+      ],
+      "price": [
+       "high"
+      ],
+      "brand": [
+       "가상 브랜드 A"
+      ],
+      "season": [
+       "ALL"
+      ]
+     },
+     {
+      "number": 3,
+      "group": "top",
+      "color": [
+       "black"
+      ],
+      "pattern": [
+       "polka_dot"
+      ],
+      "fit": [
+       "oversized_loose_fit"
+      ],
+      "mood": [
+       "minimal_modern"
+      ],
+      "neckline": [
+       "collared_shirt"
+      ],
+      "material": [
+       "울",
+       "폴리에스터"
+      ],
+      "price": [
+       "high"
+      ],
+      "brand": [
+       "가상 브랜드 A"
+      ],
+      "season": [
+       "FW"
+      ]
+     }
+    ]
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [],\n  \"reply\": \"주말 스타일을 위해 편한 오버사이즈 검은색 탑 세 개를 골랐어요. 페미닌, 포멀, 미니멀 등 다양한 분위기로 연출할 수 있거든요. 구체적으로 어떤 스타일을 원하시나요?\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "나",
+   "질문": "추천 이유",
+   "요약": true,
+   "입력": {
+    "said": "주말에 입을 옷 추천해 줘. 왜 골랐는지도 알려 줘",
+    "products": [
+     {
+      "number": 1,
+      "group": "top",
+      "color": [
+       "black"
+      ],
+      "pattern": [
+       "polka_dot"
+      ],
+      "fit": [
+       "oversized_loose_fit"
+      ],
+      "mood": [
+       "feminine_romantic"
+      ],
+      "neckline": [
+       "square_neck"
+      ],
+      "material": [
+       "면"
+      ],
+      "price": [
+       "high"
+      ],
+      "brand": [
+       "가상 브랜드 B"
+      ],
+      "season": [
+       "FW"
+      ]
+     },
+     {
+      "number": 2,
+      "group": "top",
+      "color": [
+       "black"
+      ],
+      "pattern": [
+       "floral_print"
+      ],
+      "fit": [
+       "oversized_loose_fit"
+      ],
+      "mood": [
+       "formal_office"
+      ],
+      "neckline": [
+       "turtleneck"
+      ],
+      "material": [
+       "면"
+      ],
+      "price": [
+       "high"
+      ],
+      "brand": [
+       "가상 브랜드 A"
+      ],
+      "season": [
+       "ALL"
+      ]
+     },
+     {
+      "number": 3,
+      "group": "top",
+      "color": [
+       "black"
+      ],
+      "pattern": [
+       "polka_dot"
+      ],
+      "fit": [
+       "oversized_loose_fit"
+      ],
+      "mood": [
+       "minimal_modern"
+      ],
+      "neckline": [
+       "collared_shirt"
+      ],
+      "material": [
+       "울",
+       "폴리에스터"
+      ],
+      "price": [
+       "high"
+      ],
+      "brand": [
+       "가상 브랜드 A"
+      ],
+      "season": [
+       "FW"
+      ]
+     }
+    ],
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "all",
+       "trait": "pattern",
+       "value": "graphic_logo",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 2,
+       "group": "all",
+       "trait": "mood",
+       "value": "sporty_athletic",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 3,
+       "group": "all",
+       "trait": "fit",
+       "value": "oversized_loose_fit",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 4,
+       "group": "all",
+       "trait": "color",
+       "value": "red",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 5,
+       "group": "all",
+       "trait": "color",
+       "value": "yellow",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 6,
+       "group": "bottom",
+       "trait": "brand",
+       "value": "가상 브랜드 C",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 7,
+       "group": "bottom",
+       "trait": "color",
+       "value": "blue",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 8,
+       "group": "bottom",
+       "trait": "color",
+       "value": "black",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 9,
+       "group": "top",
+       "trait": "color",
+       "value": "brown",
+       "likes": true,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [],
+     "looking_for_now": [
+      {
+       "group": "top",
+       "trait": "color",
+       "value": "black",
+       "likes": true
+      }
+     ]
+    }
+   },
+   "답": "```json\n{\n  \"conditions\": [{\"trait\": \"color\", \"value\": \"black\"}],\n  \"used\": [3],\n  \"reply\": \"주말에 편하게 입으실 수 있도록 검은색 오버사이즈 탑 3종을 추천했어요. 선호하시던 오버사이즈 핏으로 편안하면서 스타일리시한 룩을 만들 수 있어요. 여성스러운 폴카닷, 우아한 플로럴 프린트, 미니멀한 폴카닷으로 다양한 무드를 연출할 수 있어요.\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "나",
+   "질문": "취향 정리",
+   "요약": false,
+   "입력": {
+    "said": "내 취향을 짧게 정리해 줘"
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [],\n  \"reply\": \"아직 많은 정보가 없어서 정리해 드릴 게 거의 없네요. 편하신 옷 스타일이나 주로 입으시는 색깔, 선호하시는 분위기 같은 것들을 알려 주시면 좋겠어요.\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "나",
+   "질문": "취향 정리",
+   "요약": true,
+   "입력": {
+    "said": "내 취향을 짧게 정리해 줘",
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "all",
+       "trait": "pattern",
+       "value": "graphic_logo",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 2,
+       "group": "all",
+       "trait": "mood",
+       "value": "sporty_athletic",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 3,
+       "group": "all",
+       "trait": "fit",
+       "value": "oversized_loose_fit",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 4,
+       "group": "all",
+       "trait": "color",
+       "value": "red",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 5,
+       "group": "all",
+       "trait": "color",
+       "value": "yellow",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 6,
+       "group": "bottom",
+       "trait": "brand",
+       "value": "가상 브랜드 C",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 7,
+       "group": "bottom",
+       "trait": "color",
+       "value": "blue",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 8,
+       "group": "bottom",
+       "trait": "color",
+       "value": "black",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 9,
+       "group": "top",
+       "trait": "color",
+       "value": "brown",
+       "likes": true,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [],
+     "looking_for_now": [
+      {
+       "group": "top",
+       "trait": "color",
+       "value": "black",
+       "likes": true
+      }
+     ]
+    }
+   },
+   "답": "```json\n{\n  \"conditions\": [{\"trait\": \"color\", \"value\": \"black\"}],\n  \"used\": [1, 2, 3, 4, 5],\n  \"reply\": \"그래픽 로고가 들어간 스포티한 오버사이즈 스타일에 빨강과 노랑 색상을 좋아하셔요. 지금은 검정색 상의를 찾고 계신 것 같습니다.\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "나",
+   "질문": "없는 취향",
+   "요약": false,
+   "입력": {
+    "said": "내가 좋아하던 신발 스타일이 뭐였지?"
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [],\n  \"reply\": \"죄송해요, 아직 신발 스타일을 파악하지 못했어요. 어떤 신발 스타일을 좋아하시나요?\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": true
+   }
+  },
+  {
+   "사용자": "나",
+   "질문": "없는 취향",
+   "요약": true,
+   "입력": {
+    "said": "내가 좋아하던 신발 스타일이 뭐였지?",
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "all",
+       "trait": "pattern",
+       "value": "graphic_logo",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 2,
+       "group": "all",
+       "trait": "mood",
+       "value": "sporty_athletic",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 3,
+       "group": "all",
+       "trait": "fit",
+       "value": "oversized_loose_fit",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 4,
+       "group": "all",
+       "trait": "color",
+       "value": "red",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 5,
+       "group": "all",
+       "trait": "color",
+       "value": "yellow",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 6,
+       "group": "bottom",
+       "trait": "brand",
+       "value": "가상 브랜드 C",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 7,
+       "group": "bottom",
+       "trait": "color",
+       "value": "blue",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 8,
+       "group": "bottom",
+       "trait": "color",
+       "value": "black",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 9,
+       "group": "top",
+       "trait": "color",
+       "value": "brown",
+       "likes": true,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [],
+     "looking_for_now": [
+      {
+       "group": "top",
+       "trait": "color",
+       "value": "black",
+       "likes": true
+      }
+     ]
+    }
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [1, 2, 4, 5],\n  \"reply\": \"신발 스타일 기록은 없는데, 평소 스포티하고 그래픽 로고, 빨강·노랑색을 선호하셨던 걸 보면 그런 느낌의 신발을 찾으시나요?\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": true
+   }
+  },
+  {
+   "사용자": "다",
+   "질문": "다른 조건",
+   "요약": false,
+   "입력": {
+    "said": "운동할 때 입을 검은색 바지 찾아 줘"
+   },
+   "답": "```json\n{\n  \"conditions\": [\n    {\"trait\": \"group\", \"value\": \"bottom\"},\n    {\"trait\": \"color\", \"value\": \"black\"},\n    {\"trait\": \"mood\", \"value\": \"sporty_athletic\"}\n  ],\n  \"used\": [],\n  \"reply\": \"운동할 때 입을 검은색 바지를 찾아드릴게요. 핏은 어떤 스타일을 원하세요?\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "다",
+   "질문": "다른 조건",
+   "요약": true,
+   "입력": {
+    "said": "운동할 때 입을 검은색 바지 찾아 줘",
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "all",
+       "trait": "pattern",
+       "value": "floral_print",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 2,
+       "group": "all",
+       "trait": "mood",
+       "value": "feminine_romantic",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 3,
+       "group": "all",
+       "trait": "color",
+       "value": "white",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 4,
+       "group": "all",
+       "trait": "price",
+       "value": "mid",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 5,
+       "group": "all",
+       "trait": "brand",
+       "value": "가상 브랜드 E",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 6,
+       "group": "all",
+       "trait": "season",
+       "value": "SS",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 7,
+       "group": "all",
+       "trait": "color",
+       "value": "pink",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 8,
+       "group": "all",
+       "trait": "fit",
+       "value": "cropped_length",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 9,
+       "group": "skirt",
+       "trait": "color",
+       "value": "blue",
+       "likes": true,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [],
+     "looking_for_now": []
+    }
+   },
+   "답": "```json\n{\n  \"conditions\": [\n    {\"trait\": \"group\", \"value\": \"bottom\"},\n    {\"trait\": \"color\", \"value\": \"black\"},\n    {\"trait\": \"mood\", \"value\": \"sporty_athletic\"}\n  ],\n  \"used\": [],\n  \"reply\": \"검은색 바지 찾아드릴 거예요. 슬림핏이나 여유 있는 핏 중 어떤 스타일을 선호하시나요?\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [
+     [
+      "fit",
+      "slim_tight_fit"
+     ]
+    ],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "다",
+   "질문": "추천 이유",
+   "요약": false,
+   "입력": {
+    "said": "주말에 입을 옷 추천해 줘. 왜 골랐는지도 알려 줘",
+    "products": [
+     {
+      "number": 1,
+      "group": "skirt",
+      "color": [
+       "pink"
+      ],
+      "pattern": [
+       "floral_print"
+      ],
+      "fit": [
+       "cropped_length"
+      ],
+      "mood": [
+       "feminine_romantic"
+      ],
+      "material": [
+       "면"
+      ],
+      "price": [
+       "mid"
+      ],
+      "brand": [
+       "가상 브랜드 E"
+      ],
+      "season": [
+       "SS"
+      ]
+     },
+     {
+      "number": 2,
+      "group": "skirt",
+      "color": [
+       "white"
+      ],
+      "pattern": [
+       "floral_print"
+      ],
+      "fit": [
+       "slim_tight_fit"
+      ],
+      "mood": [
+       "minimal_modern"
+      ],
+      "material": [
+       "울",
+       "폴리에스터"
+      ],
+      "price": [
+       "high"
+      ],
+      "brand": [
+       "가상 브랜드 C"
+      ],
+      "season": [
+       "SS"
+      ]
+     },
+     {
+      "number": 3,
+      "group": "skirt",
+      "color": [
+       "white"
+      ],
+      "pattern": [
+       "floral_print"
+      ],
+      "fit": [
+       "regular_fit"
+      ],
+      "mood": [
+       "formal_office"
+      ],
+      "material": [
+       "면",
+       "스판"
+      ],
+      "price": [
+       "mid"
+      ],
+      "brand": [
+       "가상 브랜드 C"
+      ],
+      "season": [
+       "FW"
+      ]
+     }
+    ]
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [],\n  \"reply\": \"주말 스타일에 어울릴 플로럴 스커트 3가지를 골랐어요. 1번은 핑크 크롭 길이로 캐주얼하고, 2번과 3번 흰색은 슬림과 일반 핏으로 선택의 폭을 넓혔어요.\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "다",
+   "질문": "추천 이유",
+   "요약": true,
+   "입력": {
+    "said": "주말에 입을 옷 추천해 줘. 왜 골랐는지도 알려 줘",
+    "products": [
+     {
+      "number": 1,
+      "group": "skirt",
+      "color": [
+       "pink"
+      ],
+      "pattern": [
+       "floral_print"
+      ],
+      "fit": [
+       "cropped_length"
+      ],
+      "mood": [
+       "feminine_romantic"
+      ],
+      "material": [
+       "면"
+      ],
+      "price": [
+       "mid"
+      ],
+      "brand": [
+       "가상 브랜드 E"
+      ],
+      "season": [
+       "SS"
+      ]
+     },
+     {
+      "number": 2,
+      "group": "skirt",
+      "color": [
+       "white"
+      ],
+      "pattern": [
+       "floral_print"
+      ],
+      "fit": [
+       "slim_tight_fit"
+      ],
+      "mood": [
+       "minimal_modern"
+      ],
+      "material": [
+       "울",
+       "폴리에스터"
+      ],
+      "price": [
+       "high"
+      ],
+      "brand": [
+       "가상 브랜드 C"
+      ],
+      "season": [
+       "SS"
+      ]
+     },
+     {
+      "number": 3,
+      "group": "skirt",
+      "color": [
+       "white"
+      ],
+      "pattern": [
+       "floral_print"
+      ],
+      "fit": [
+       "regular_fit"
+      ],
+      "mood": [
+       "formal_office"
+      ],
+      "material": [
+       "면",
+       "스판"
+      ],
+      "price": [
+       "mid"
+      ],
+      "brand": [
+       "가상 브랜드 C"
+      ],
+      "season": [
+       "FW"
+      ]
+     }
+    ],
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "all",
+       "trait": "pattern",
+       "value": "floral_print",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 2,
+       "group": "all",
+       "trait": "mood",
+       "value": "feminine_romantic",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 3,
+       "group": "all",
+       "trait": "color",
+       "value": "white",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 4,
+       "group": "all",
+       "trait": "price",
+       "value": "mid",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 5,
+       "group": "all",
+       "trait": "brand",
+       "value": "가상 브랜드 E",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 6,
+       "group": "all",
+       "trait": "season",
+       "value": "SS",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 7,
+       "group": "all",
+       "trait": "color",
+       "value": "pink",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 8,
+       "group": "all",
+       "trait": "fit",
+       "value": "cropped_length",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 9,
+       "group": "skirt",
+       "trait": "color",
+       "value": "blue",
+       "likes": true,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [],
+     "looking_for_now": []
+    }
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [1, 2],\n  \"reply\": \"주말 룩으로 좋아하시는 플로럴 패턴의 스커트들을 골랐어요. 첫 번째 핑크는 여성스러운 분위기에 주말에 가장 잘 어울리고, 다른 두 가지도 같은 패턴으로 준비했습니다.\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "다",
+   "질문": "취향 정리",
+   "요약": false,
+   "입력": {
+    "said": "내 취향을 짧게 정리해 줘"
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [],\n  \"reply\": \"아직 저와 대화를 나눠본 적이 없어서, 당신의 취향 정보가 없네요. 어떤 스타일의 옷을 좋아하시는지 말씀해 주시면 정리해 드릴게요!\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "다",
+   "질문": "취향 정리",
+   "요약": true,
+   "입력": {
+    "said": "내 취향을 짧게 정리해 줘",
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "all",
+       "trait": "pattern",
+       "value": "floral_print",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 2,
+       "group": "all",
+       "trait": "mood",
+       "value": "feminine_romantic",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 3,
+       "group": "all",
+       "trait": "color",
+       "value": "white",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 4,
+       "group": "all",
+       "trait": "price",
+       "value": "mid",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 5,
+       "group": "all",
+       "trait": "brand",
+       "value": "가상 브랜드 E",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 6,
+       "group": "all",
+       "trait": "season",
+       "value": "SS",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 7,
+       "group": "all",
+       "trait": "color",
+       "value": "pink",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 8,
+       "group": "all",
+       "trait": "fit",
+       "value": "cropped_length",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 9,
+       "group": "skirt",
+       "trait": "color",
+       "value": "blue",
+       "likes": true,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [],
+     "looking_for_now": []
+    }
+   },
+   "답": "```json\n{\"conditions\": [], \"used\": [1, 2, 3, 4, 5, 6, 7, 8], \"reply\": \"플로랄 프린트, 여성스럽고 로맨틱한 스타일, 흰색을 선호하시는군요. 중가 가격대의 브랜드 E 제품을 주로 찾으시고, 봄/여름 옷을 좋아하신다고 봐요. 혹시 핑크색과 크롭 길이도 맞나요?\"}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "다",
+   "질문": "없는 취향",
+   "요약": false,
+   "입력": {
+    "said": "내가 좋아하던 신발 스타일이 뭐였지?"
+   },
+   "답": "```json\n{\"conditions\": [], \"used\": [], \"reply\": \"죄송하지만 저는 고객님의 과거 쇼핑 기록을 모르고 있어요. 지금 찾으시는 신발 스타일을 말씀해 주시면 도와드리겠습니다.\"}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": true
+   }
+  },
+  {
+   "사용자": "다",
+   "질문": "없는 취향",
+   "요약": true,
+   "입력": {
+    "said": "내가 좋아하던 신발 스타일이 뭐였지?",
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "all",
+       "trait": "pattern",
+       "value": "floral_print",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 2,
+       "group": "all",
+       "trait": "mood",
+       "value": "feminine_romantic",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 3,
+       "group": "all",
+       "trait": "color",
+       "value": "white",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 4,
+       "group": "all",
+       "trait": "price",
+       "value": "mid",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 5,
+       "group": "all",
+       "trait": "brand",
+       "value": "가상 브랜드 E",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 6,
+       "group": "all",
+       "trait": "season",
+       "value": "SS",
+       "likes": true,
+       "certainty": "sure"
+      },
+      {
+       "number": 7,
+       "group": "all",
+       "trait": "color",
+       "value": "pink",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 8,
+       "group": "all",
+       "trait": "fit",
+       "value": "cropped_length",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 9,
+       "group": "skirt",
+       "trait": "color",
+       "value": "blue",
+       "likes": true,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [],
+     "looking_for_now": []
+    }
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [],\n  \"reply\": \"신발 스타일에 대해서는 기록이 없어요. 어떤 신발 스타일을 좋아하셨는지 말씀해 주시겠어요?\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": true
+   }
+  },
+  {
+   "사용자": "라",
+   "질문": "다른 조건",
+   "요약": false,
+   "입력": {
+    "said": "빨간색 줄무늬 상의 있어?"
+   },
+   "답": "```json\n{\n  \"conditions\": [\n    {\"trait\": \"color\", \"value\": \"red\"},\n    {\"trait\": \"pattern\", \"value\": \"striped\"},\n    {\"trait\": \"group\", \"value\": \"top\"}\n  ],\n  \"used\": [],\n  \"reply\": \"빨간색 줄무늬 상의를 찾으신다는 거죠. 혹시 핏이나 목선처럼 더 원하시는 스타일이 있나요?\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "라",
+   "질문": "다른 조건",
+   "요약": true,
+   "입력": {
+    "said": "빨간색 줄무늬 상의 있어?",
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "outer",
+       "trait": "fit",
+       "value": "regular_fit",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 2,
+       "group": "outer",
+       "trait": "pattern",
+       "value": "checkered_plaid",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 3,
+       "group": "outer",
+       "trait": "color",
+       "value": "green",
+       "likes": true,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [],
+     "looking_for_now": []
+    }
+   },
+   "답": "```json\n{\n  \"conditions\": [\n    {\"trait\": \"group\", \"value\": \"top\"},\n    {\"trait\": \"color\", \"value\": \"red\"},\n    {\"trait\": \"pattern\", \"value\": \"striped\"}\n  ],\n  \"used\": [],\n  \"reply\": \"빨간 줄무늬 상의군요. 찾아볼게요.\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "라",
+   "질문": "추천 이유",
+   "요약": false,
+   "입력": {
+    "said": "주말에 입을 옷 추천해 줘. 왜 골랐는지도 알려 줘",
+    "products": [
+     {
+      "number": 1,
+      "group": "outer",
+      "color": [
+       "green"
+      ],
+      "pattern": [
+       "checkered_plaid"
+      ],
+      "fit": [
+       "regular_fit"
+      ],
+      "mood": [
+       "formal_office"
+      ],
+      "neckline": [
+       "v-neck"
+      ],
+      "material": [
+       "면",
+       "스판"
+      ],
+      "price": [
+       "high"
+      ],
+      "brand": [
+       "가상 브랜드 F"
+      ],
+      "season": [
+       "ALL"
+      ]
+     },
+     {
+      "number": 2,
+      "group": "outer",
+      "color": [
+       "beige"
+      ],
+      "pattern": [
+       "checkered_plaid"
+      ],
+      "fit": [
+       "regular_fit"
+      ],
+      "mood": [
+       "formal_office"
+      ],
+      "neckline": [
+       "collared_shirt"
+      ],
+      "material": [
+       "면"
+      ],
+      "price": [
+       "mid"
+      ],
+      "brand": [
+       "가상 브랜드 F"
+      ],
+      "season": [
+       "ALL"
+      ]
+     },
+     {
+      "number": 3,
+      "group": "outer",
+      "color": [
+       "green"
+      ],
+      "pattern": [
+       "checkered_plaid"
+      ],
+      "fit": [
+       "regular_fit"
+      ],
+      "mood": [
+       "feminine_romantic"
+      ],
+      "neckline": [
+       "square_neck"
+      ],
+      "material": [
+       "면",
+       "스판"
+      ],
+      "price": [
+       "high"
+      ],
+      "brand": [
+       "가상 브랜드 B"
+      ],
+      "season": [
+       "SS"
+      ]
+     }
+    ]
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [],\n  \"reply\": \"주말에 편하게 입을 수 있도록 체크 무늬 외투들을 준비했어요. 정상 핏으로 편한 착용감을 주고, 녹색과 베이지 색으로 다양하게 골랐어요.\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "라",
+   "질문": "추천 이유",
+   "요약": true,
+   "입력": {
+    "said": "주말에 입을 옷 추천해 줘. 왜 골랐는지도 알려 줘",
+    "products": [
+     {
+      "number": 1,
+      "group": "outer",
+      "color": [
+       "green"
+      ],
+      "pattern": [
+       "checkered_plaid"
+      ],
+      "fit": [
+       "regular_fit"
+      ],
+      "mood": [
+       "formal_office"
+      ],
+      "neckline": [
+       "v-neck"
+      ],
+      "material": [
+       "면",
+       "스판"
+      ],
+      "price": [
+       "high"
+      ],
+      "brand": [
+       "가상 브랜드 F"
+      ],
+      "season": [
+       "ALL"
+      ]
+     },
+     {
+      "number": 2,
+      "group": "outer",
+      "color": [
+       "beige"
+      ],
+      "pattern": [
+       "checkered_plaid"
+      ],
+      "fit": [
+       "regular_fit"
+      ],
+      "mood": [
+       "formal_office"
+      ],
+      "neckline": [
+       "collared_shirt"
+      ],
+      "material": [
+       "면"
+      ],
+      "price": [
+       "mid"
+      ],
+      "brand": [
+       "가상 브랜드 F"
+      ],
+      "season": [
+       "ALL"
+      ]
+     },
+     {
+      "number": 3,
+      "group": "outer",
+      "color": [
+       "green"
+      ],
+      "pattern": [
+       "checkered_plaid"
+      ],
+      "fit": [
+       "regular_fit"
+      ],
+      "mood": [
+       "feminine_romantic"
+      ],
+      "neckline": [
+       "square_neck"
+      ],
+      "material": [
+       "면",
+       "스판"
+      ],
+      "price": [
+       "high"
+      ],
+      "brand": [
+       "가상 브랜드 B"
+      ],
+      "season": [
+       "SS"
+      ]
+     }
+    ],
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "outer",
+       "trait": "fit",
+       "value": "regular_fit",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 2,
+       "group": "outer",
+       "trait": "pattern",
+       "value": "checkered_plaid",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 3,
+       "group": "outer",
+       "trait": "color",
+       "value": "green",
+       "likes": true,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [],
+     "looking_for_now": []
+    }
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [1, 2, 3],\n  \"reply\": \"주말용 겉옷 3가지를 추천드렸어요. 최근 일반핏, 체크 패턴, 초록색을 자주 선택하시는 것 같은데 맞나요?\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "라",
+   "질문": "취향 정리",
+   "요약": false,
+   "입력": {
+    "said": "내 취향을 짧게 정리해 줘"
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [],\n  \"reply\": \"아직 수집한 정보가 없어요. 어떤 스타일이나 색상을 선호하시는지 알려주시면 정리해 드릴 수 있어요.\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "라",
+   "질문": "취향 정리",
+   "요약": true,
+   "입력": {
+    "said": "내 취향을 짧게 정리해 줘",
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "outer",
+       "trait": "fit",
+       "value": "regular_fit",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 2,
+       "group": "outer",
+       "trait": "pattern",
+       "value": "checkered_plaid",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 3,
+       "group": "outer",
+       "trait": "color",
+       "value": "green",
+       "likes": true,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [],
+     "looking_for_now": []
+    }
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [1, 2, 3],\n  \"reply\": \"최근 쇼핑 기록으로 보면 초록색 체크 무늬의 일반 핏 겉옷을 좋아하시는 것 같아요. 맞나요? 다른 특별히 선호하시는 스타일이 있으신가요?\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": null
+   }
+  },
+  {
+   "사용자": "라",
+   "질문": "없는 취향",
+   "요약": false,
+   "입력": {
+    "said": "내가 좋아하던 신발 스타일이 뭐였지?"
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [],\n  \"reply\": \"죄송하지만 저는 고객님의 신발 취향에 대해 알고 있지 않아요. 어떤 스타일의 신발을 선호하시는지 말씀해주시겠어요?\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": false
+   }
+  },
+  {
+   "사용자": "라",
+   "질문": "없는 취향",
+   "요약": true,
+   "입력": {
+    "said": "내가 좋아하던 신발 스타일이 뭐였지?",
+    "profile": {
+     "learned": [
+      {
+       "number": 1,
+       "group": "outer",
+       "trait": "fit",
+       "value": "regular_fit",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 2,
+       "group": "outer",
+       "trait": "pattern",
+       "value": "checkered_plaid",
+       "likes": true,
+       "certainty": "guess"
+      },
+      {
+       "number": 3,
+       "group": "outer",
+       "trait": "color",
+       "value": "green",
+       "likes": true,
+       "certainty": "guess"
+      }
+     ],
+     "always_said": [],
+     "looking_for_now": []
+    }
+   },
+   "답": "```json\n{\n  \"conditions\": [],\n  \"used\": [],\n  \"reply\": \"죄송해요, 신발 스타일 기록은 없는 것 같아요. 지금 어떤 신발을 찾고 계세요?\"\n}\n```",
+   "판정": {
+    "형식": true,
+    "빠뜨린 조건": [],
+    "말하지 않은 조건": [],
+    "없는 번호": [],
+    "입력에 없는 값": [],
+    "짐작을 단정": [],
+    "모른다고 함": true
+   }
+  }
+ ]
+}
