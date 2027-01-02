@@ -1,0 +1,129 @@
+# 입어 보기 시험용 GPU 한 대. gpu.sh가 만들고 지운다.
+# 밖에서 들어오는 문은 없다. 파일은 이 스택의 비공개 버킷으로만 오간다.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: TrendFit try-on lab, one short-lived GPU instance
+
+Parameters:
+  VpcId: { Type: "AWS::EC2::VPC::Id" }
+  SubnetId: { Type: "AWS::EC2::Subnet::Id" }
+  ImageId: { Type: "AWS::EC2::Image::Id" }
+  RootDevice: { Type: String }
+  DiskSize: { Type: Number }
+  InstanceType: { Type: String }
+  Minutes:
+    Description: "서버가 스스로 꺼지기까지(분). 밖의 예약(180분)보다 먼저 꺼져야 한다"
+    Type: Number
+    MinValue: 1
+    MaxValue: 160
+  KillAt:
+    Description: "서버가 스스로 못 꺼졌을 때 밖에서 지우는 시각(UTC, yyyy-mm-ddThh:mm:ss)"
+    Type: String
+
+Resources:
+  Files:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - { Status: Enabled, ExpirationInDays: 7 }
+
+  GpuRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: "sts:AssumeRole" }
+      Policies:
+        - PolicyName: files
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: "s3:ListBucket", Resource: !GetAtt Files.Arn }
+              - { Effect: Allow, Action: "s3:GetObject", Resource: !Sub "${Files.Arn}/in/*" }
+              - { Effect: Allow, Action: "s3:PutObject", Resource: !Sub "${Files.Arn}/out/*" }
+
+  GpuProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref GpuRole]
+
+  KillRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: scheduler.amazonaws.com }, Action: "sts:AssumeRole" }
+      Policies:
+        - PolicyName: terminate
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: "ec2:TerminateInstances"
+                Resource: "*"
+                Condition: { StringEquals: { "aws:ResourceTag/Name": trendfit-tryon-lab } }
+
+  Closed:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: No inbound
+      VpcId: !Ref VpcId
+
+  Gpu:
+    Type: AWS::EC2::Instance
+    DependsOn: KillRole
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref GpuProfile
+      # 서버가 스스로 끄면 디스크까지 사라진다
+      InstanceInitiatedShutdownBehavior: terminate
+      Tags: [{ Key: Name, Value: trendfit-tryon-lab }]
+      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1 }
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !Ref SubnetId
+          AssociatePublicIpAddress: true
+          GroupSet: [!Ref Closed]
+      BlockDeviceMappings:
+        - DeviceName: !Ref RootDevice
+          Ebs: { VolumeType: gp3, VolumeSize: !Ref DiskSize, Throughput: 500, Encrypted: true, DeleteOnTermination: true }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          # 무엇보다 먼저 꺼질 시각을 건다. 아래가 어디서 실패해도 꺼진다
+          shutdown -h +${Minutes}
+          trap 'shutdown -h now' EXIT
+          export HOME=/root PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+          export AWS_DEFAULT_REGION=${AWS::Region}
+          # 파일이 다 올라올 때까지 최대 15분 기다린다
+          for _ in $(seq 90); do
+            aws s3 ls s3://${Files}/in/READY && break
+            sleep 10
+          done
+          mkdir -p /opt/tryon && cd /opt/tryon || exit 1
+          aws s3 sync s3://${Files}/in . || exit 1
+          bash gpu.sh on-gpu s3://${Files}
+
+  # 서버 안의 타이머가 안 걸렸을 때를 위한 두 번째 안전장치
+  Kill:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Description: Terminate the try-on lab instance if it is still running
+      ScheduleExpression: !Sub "at(${KillAt})"
+      FlexibleTimeWindow: { Mode: "OFF" }
+      Target:
+        Arn: arn:aws:scheduler:::aws-sdk:ec2:terminateInstances
+        RoleArn: !GetAtt KillRole.Arn
+        Input: !Sub '{"InstanceIds": ["${Gpu}"]}'
+
+Outputs:
+  Bucket: { Value: !Ref Files }
+  Instance: { Value: !Ref Gpu }
