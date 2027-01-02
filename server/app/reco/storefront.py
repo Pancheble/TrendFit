@@ -21,8 +21,10 @@ from sqlalchemy import ColumnElement, or_, select, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
+from app.catalog.audience import opposite
 from app.catalog.models import Product
 from app.catalog.router import ProductOut
+from app.catalog.side import Side, on_side
 from app.contract import BEAUTY, Category
 from app.db import SessionDep
 from app.outfit.compose import CannotCompose, offered, recommend
@@ -154,10 +156,14 @@ def picked(session: Session, limit: int, *filters: ColumnElement[bool]) -> Picke
     return Picked(items=items, ranked=len(known))
 
 
-def shortcuts(session: Session) -> list[Shortcut]:
+def shortcuts(session: Session, side: Side = None) -> list[Shortcut]:
     found: list[Shortcut] = []
     for way in WAYS:
-        filters = [of_kind(way.kind), Product.image_url.is_not(None)]
+        filters = [
+            of_kind(way.kind),
+            Product.image_url.is_not(None),
+            on_side(side),
+        ]
         if way.word:
             # "겨울 코트"나 "서울"의 "울"은 아니다
             alone = rf"(^|[^가-힣]){way.word}(핏|[^가-힣]|$)"
@@ -191,18 +197,20 @@ def trends_in(
     return {product_id: [*trends.values()] for product_id, trends in found.items()}
 
 
-def looks(session: Session) -> list[TrendyLook]:
+def looks(session: Session, side: Side = None) -> list[TrendyLook]:
     """미리 묶은 코디가 있으면 그것을, 없으면 유행하는 상품에 맞춰 지금 만든다."""
-    return saved_looks(session) or made_looks(session)
+    return saved_looks(session, side) or made_looks(session, side)
 
 
-def saved_looks(session: Session) -> list[TrendyLook]:
+def saved_looks(session: Session, side: Side = None) -> list[TrendyLook]:
     """유행하는 옷이 많이 든 코디부터. 되도록 상품이 겹치지 않게 고른다."""
     outfits = [
         outfit
         for outfit in list_outfits(session)
         # 재고를 받지 않은 상품은 사이즈가 없다. 품절이 아니라 모르는 것이다
-        if outfit.items and not any(p.sizes and p.stock == 0 for p in outfit.items)
+        if outfit.items
+        and not any(p.sizes and p.stock == 0 for p in outfit.items)
+        and not any(opposite(p.gender, side) for p in outfit.items)
     ]
     trends = trends_in(session, {p.id for outfit in outfits for p in outfit.items})
     found = [
@@ -229,7 +237,7 @@ def saved_looks(session: Session) -> list[TrendyLook]:
     return [*chosen, *again][:LOOKS]
 
 
-def made_looks(session: Session) -> list[TrendyLook]:
+def made_looks(session: Session, side: Side = None) -> list[TrendyLook]:
     """유행마다 가장 인기 있는 상품을 하나 두고 나머지를 맞춘다.
 
     코디마다 다른 상품이 나오게 앞에서 쓴 것은 되도록 뺀다. 저장하지 않는다.
@@ -239,7 +247,9 @@ def made_looks(session: Session) -> list[TrendyLook]:
     for name, related in related_now(session):
         if len(made) == LOOKS:
             break
-        for product in by_rank(session, 1, related, offered()):
+        # 그쪽 옷을 앞에 두면 나머지도 그쪽에 맞춰진다
+        own = [Product.gender == side] if side else []
+        for product in by_rank(session, 1, related, offered(), *own):
             if product.id in used:
                 continue
             try:
@@ -284,10 +294,10 @@ def trends_of(
     return [*{t.name: t for p in items for t in trends.get(p.id, ())}.values()]
 
 
-def bands(session: Session) -> list[Band]:
+def bands(session: Session, side: Side = None) -> list[Band]:
     found = []
     for low, high in BANDS:
-        limits: list[ColumnElement[bool]] = [Product.price.is_not(None)]
+        limits = [Product.price.is_not(None), on_side(side)]
         if low is not None:
             limits.append(Product.price >= low)
         if high is not None:
@@ -298,26 +308,31 @@ def bands(session: Session) -> list[Band]:
     return found
 
 
-def outers(session: Session, winter: bool) -> Outers:
+def outers(session: Session, winter: bool, side: Side = None) -> Outers:
     if winter:
-        some = picked(session, OUTERS, or_(*map(of_kind, WINTER_OUTERS)))
+        some = picked(session, OUTERS, or_(*map(of_kind, WINTER_OUTERS)), on_side(side))
         if some.items:
             return Outers(**some.model_dump(), kinds=list(WINTER_OUTERS))
-    some = picked(session, OUTERS, of(Category.OUTER))
+    some = picked(session, OUTERS, of(Category.OUTER), on_side(side))
     return Outers(**some.model_dump(), kinds=[])
 
 
 @router.get("/home/storefront")
-def get_storefront(session: SessionDep) -> Storefront:
+def get_storefront(session: SessionDep, clothes_for: Side = None) -> Storefront:
     run = session.get(RankingRun, 1)
     winter = now().month in WINTER
     return Storefront(
         winter=winter,
-        ranking=by_rank(session, RANKED, Product.id.in_(select(Ranking.product_id))),
+        ranking=by_rank(
+            session,
+            RANKED,
+            Product.id.in_(select(Ranking.product_id)),
+            on_side(clothes_for),
+        ),
         ranked_at=run.computed_at if run else None,
-        shortcuts=shortcuts(session),
-        looks=looks(session),
-        bands=bands(session),
-        outers=outers(session, winter),
+        shortcuts=shortcuts(session, clothes_for),
+        looks=looks(session, clothes_for),
+        bands=bands(session, clothes_for),
+        outers=outers(session, winter, clothes_for),
         beauty=picked(session, BEAUTIES, of(*BEAUTY)),
     )

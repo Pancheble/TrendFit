@@ -16,6 +16,7 @@ import {
 } from "./HomeSections";
 import { ProductCard } from "./ProductList";
 import { RankedAt } from "./Ranking";
+import { useSide } from "./side";
 
 type Tab = HomeData["tabs"][number];
 
@@ -25,21 +26,26 @@ const note =
 /** 가운데의 "나를 위한 추천"만 사람마다 다르고, 나머지는 모두에게 같다 */
 export function Home() {
   const me = useQuery({ queryKey: ["me"], queryFn: fetchMe });
+  const clothes_for = useSide();
   const home = useQuery({
     // 로그인하거나 로그아웃하면 다른 홈이다
-    queryKey: ["home", me.data?.id],
+    queryKey: ["home", me.data?.id, clothes_for],
     // 로그인했는지 알기 전에 불러 두 번 받지 않게 한다. 확인에 실패하면 그냥 보인다
     enabled: !me.isPending,
     queryFn: async () => {
-      const { data } = await api.GET("/api/home");
+      const { data } = await api.GET("/api/home", {
+        params: { query: { clothes_for } },
+      });
       if (!data) throw new Error("홈을 불러오지 못했어요");
       return data;
     },
   });
   const storefront = useQuery({
-    queryKey: ["storefront"],
+    queryKey: ["storefront", clothes_for],
     queryFn: async () => {
-      const { data } = await api.GET("/api/home/storefront");
+      const { data } = await api.GET("/api/home/storefront", {
+        params: { query: { clothes_for } },
+      });
       if (!data) throw new Error("홈을 불러오지 못했어요");
       return data;
     },

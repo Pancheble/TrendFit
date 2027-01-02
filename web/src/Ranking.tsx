@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 import { api } from "./api/client";
-import { pageLabels, shelfOf } from "./labels";
-import { Chip, Chips, navCategories, ProductCard } from "./ProductList";
+import { shelfOf } from "./labels";
+import { findMenu } from "./menu";
+import { navCategories, ProductCard } from "./ProductList";
 import { useSide } from "./side";
 
 /** 만든 때와 언제 바뀌는지. 모아서 갱신하니 "실시간"이라고 하지 않는다 */
@@ -30,17 +31,18 @@ export function RankedAt({
 
 /** 상품 목록의 인기순과 같은 순서에서, 점수가 있는 상품만 순위를 붙여 보인다 */
 export function Ranking() {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const category = navCategories.find(
     (c) => c === shelfOf(params.get("category") ?? ""),
   );
   const side = useSide();
   const clothes_for = category === "beauty" ? undefined : side;
+  const menu = findMenu(params.get("menu"), side)?.value;
   const ranking = useQuery({
-    queryKey: ["ranking", category, clothes_for],
+    queryKey: ["ranking", category, menu, clothes_for],
     queryFn: async () => {
       const { data } = await api.GET("/api/products", {
-        params: { query: { ranked: true, category, clothes_for } },
+        params: { query: { ranked: true, category, menu, clothes_for } },
       });
       if (!data) throw new Error("랭킹을 불러오지 못했어요");
       return data;
@@ -56,17 +58,6 @@ export function Ranking() {
         </h1>
         {data?.ranked_at && <RankedAt at={data.ranked_at} />}
       </div>
-      <Chips label="상품 종류">
-        {[undefined, ...navCategories].map((c) => (
-          <Chip
-            key={c ?? "all"}
-            pressed={category === c}
-            onClick={() => setParams(c ? { category: c } : {})}
-          >
-            {c ? pageLabels[c] : "전체"}
-          </Chip>
-        ))}
-      </Chips>
       {ranking.isPending && <p role="status">불러오는 중이에요</p>}
       {ranking.isError && <p role="alert">랭킹을 불러오지 못했어요.</p>}
       {data?.items.length === 0 && (
@@ -77,7 +68,13 @@ export function Ranking() {
               : "아직 랭킹을 만들기 전이에요"}
           </p>
           <Link
-            to={category ? `/products?category=${category}` : "/products"}
+            to={
+              menu
+                ? `/products?menu=${menu}`
+                : category
+                  ? `/products?category=${category}`
+                  : "/products"
+            }
             className="flex h-12 items-center rounded-lg bg-neutral-900 px-5 font-bold text-white"
           >
             상품 보러 가기

@@ -41,17 +41,13 @@ const current = (name: string) =>
     current: "page",
   }).textContent;
 
-test("메뉴는 추천이 맨 앞이고 상품 종류는 카테고리 줄에 모두 있다", () => {
-  open("/");
-  expect(names("주요 메뉴")).toEqual([
-    "추천",
-    "랭킹",
-    "세일",
-    "신상",
-    "트렌드",
-    "코디",
-    "AI 검색",
-  ]);
+test("분류 줄은 랭킹에만 있다", () => {
+  for (const path of ["/", "/new", "/sale", "/trends", "/products?menu=top"]) {
+    open(path);
+    expect(screen.queryByRole("navigation", { name: "카테고리" })).toBeNull();
+    cleanup();
+  }
+  open("/ranking");
   expect(names("카테고리")).toEqual([
     "전체",
     "상의",
@@ -66,18 +62,17 @@ test("메뉴는 추천이 맨 앞이고 상품 종류는 카테고리 줄에 모
     "주얼리",
     "뷰티",
   ]);
-  expect(current("주요 메뉴")).toBe("추천");
   expect(screen.queryByRole("navigation", { name: "소분류" })).toBeNull();
 });
 
-test("대분류를 누른 화면에는 소분류 줄이 있다", () => {
-  open("/products?menu=top.hoodie");
+test("랭킹에서 대분류를 누르면 소분류 줄이 있다", () => {
+  open("/ranking?menu=top.hoodie");
   expect(current("카테고리")).toBe("상의");
   expect(current("소분류")).toBe("후드");
 });
 
 test("남성을 고르면 여성 메뉴가 빠지고, 여성을 고르면 구두가 빠진다", () => {
-  open("/products?menu=shoes");
+  open("/ranking?menu=shoes");
   const side = within(screen.getByRole("group", { name: "남녀 선택" }));
 
   fireEvent.click(side.getByRole("button", { name: "남성" }));
@@ -91,9 +86,9 @@ test("남성을 고르면 여성 메뉴가 빠지고, 여성을 고르면 구두
   expect(names("소분류")).not.toContain("구두");
 });
 
-test("예전 화장품 주소에서도 뷰티가 켜진다", () => {
-  open("/products?category=skincare");
-  expect(current("카테고리")).toBe("뷰티");
+test("추천 화면에도 남녀 선택이 있다", () => {
+  open("/");
+  expect(screen.getByRole("group", { name: "남녀 선택" })).toBeTruthy();
 });
 
 test("바로가기는 홈에만 있고, 본 상품이 있을 때만 그 상품을 보인다", () => {

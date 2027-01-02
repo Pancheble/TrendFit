@@ -12,9 +12,11 @@ from sqlalchemy import ColumnElement, delete, func, or_, select, type_coerce, up
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.catalog.audience import Cell, allowed, allowed_in, clothes_for, opposite
+from app.catalog.audience import Cell, allowed, allowed_in, opposite
+from app.catalog.audience import clothes_for as profile_side
 from app.catalog.models import Product, not_sold_out, real_only, visible
 from app.catalog.router import ORDER, ProductOut, Sort
+from app.catalog.side import Side, on_side
 from app.contract import Category, Gender
 from app.db import SessionDep
 from app.reco.home import TABS, Tab, excluded, owned
@@ -271,7 +273,12 @@ def picks(
 
 
 @router.get("/home")
-def get_home(session: SessionDep, user: OptionalUser) -> HomeOut:
+def get_home(
+    session: SessionDep,
+    user: OptionalUser,
+    # 화면 오른쪽 아래에서 고른 쪽. 있으면 내 정보에 둔 것보다 먼저다
+    clothes_for: Side = None,
+) -> HomeOut:
     """품절된 상품도 랭킹처럼 그대로 보인다. 지워진 상품은 저절로 빠진다.
 
     위쪽은 누가 봐도 같다. 유행하는 상품이 먼저고, 산 것과 찜한 것도 빼지 않는다.
@@ -284,19 +291,23 @@ def get_home(session: SessionDep, user: OptionalUser) -> HomeOut:
     home = session.get(Home, user.id) if user else None
     if home and not home.personal:
         home = None
-    wanted = clothes_for(session, user.id if user else None)
+    wanted = clothes_for or profile_side(session, user.id if user else None)
     mine = picks(session, home.user_id, wanted) if home else {}
     skip = excluded(session, [user.id])[user.id] if user else set()
     category = type_coerce(Product.attributes, JSONB)["category"].astext
     trends = trending(session)
-    top = in_turn(for_whom(trends, None), POPULAR)
+    top = in_turn(for_whom(trends, clothes_for), POPULAR)
     trends = for_whom(trends, wanted)
     home_out = HomeOut(
         popular=Popular(
             items=[
                 PopularProduct(**product.model_dump(), trend=keyword)
                 for product, keyword in trends_first(
-                    session, POPULAR, top, Product.id.in_(select(Ranking.product_id))
+                    session,
+                    POPULAR,
+                    top,
+                    Product.id.in_(select(Ranking.product_id)),
+                    on_side(clothes_for),
                 )
             ],
             ranked_at=ranked_at,

@@ -12,12 +12,14 @@ import { MakeOutfit } from "./Compose";
 import { Home } from "./Home";
 import "./index.css";
 import { Layout } from "./Layout";
+import { NewArrivals } from "./NewArrivals";
 import { Orders } from "./Orders";
 import { OutfitDetail, OutfitList } from "./Outfits";
 import { ProductDetail } from "./ProductDetail";
 import { ProductList } from "./ProductList";
 import { Profile } from "./Profile";
 import { Ranking } from "./Ranking";
+import { Sale } from "./Sale";
 import { Search } from "./Search";
 import { Sources } from "./Sources";
 import { TalkOutfit } from "./Talk";
@@ -39,11 +41,8 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/ranking" element={<Ranking />} />
             <Route path="/trends" element={<Trends />} />
             <Route path="/products/:id" element={<ProductDetail />} />
-            <Route path="/new" element={<ProductList key="new" page="new" />} />
-            <Route
-              path="/sale"
-              element={<ProductList key="sale" page="sale" />}
-            />
+            <Route path="/new" element={<NewArrivals />} />
+            <Route path="/sale" element={<Sale />} />
             <Route path="/brands/:brand" element={<ProductList />} />
             <Route path="/outfits" element={<OutfitList />} />
             <Route path="/outfits/make" element={<MakeOutfit />} />

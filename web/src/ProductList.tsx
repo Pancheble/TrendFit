@@ -76,8 +76,8 @@ export function counts({
 
 const cosmetics: unknown[] = ["beauty", "lip"];
 
-/** 목록, 신상, 세일, 브랜드 홈은 조건만 다른 같은 화면이다 */
-export function ProductList({ page }: { page?: "new" | "sale" }) {
+/** 목록과 브랜드 홈은 조건만 다른 같은 화면이다 */
+export function ProductList() {
   const { brand: brandHome } = useParams();
   const [params, setParams] = useSearchParams();
   const side = useSide();
@@ -93,13 +93,13 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
   };
   // 남녀는 오른쪽 아래에서 고른다. 화장품은 나누지 않는다
   const clothes_for = cosmetics.includes(filters.category) ? undefined : side;
-  const defaultSort = page === "new" ? "new" : "popular";
+  const defaultSort = "popular";
   const sort = known(sortLabels, params.get("sort")) ?? defaultSort;
   const query: ListQuery = {
     ...filters,
     clothes_for,
     sort,
-    sale: page === "sale",
+    sale: false,
   };
 
   const products = useInfiniteQuery({
@@ -137,7 +137,6 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
   );
   const title =
     brandHome ??
-    (page === "new" ? "신상" : page === "sale" ? "세일" : undefined) ??
     menu?.label ??
     (filters.category ? pageLabels[filters.category] : "전체 상품");
   const colors = colorsOf(filters.category);
@@ -253,7 +252,7 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
               }
             >
               {Object.entries(sortLabels)
-                .filter(([key]) => key !== "new" || page === "new")
+                .filter(([key]) => key !== "new")
                 .map(([key, name]) => (
                   <option key={key} value={key}>
                     {name}
