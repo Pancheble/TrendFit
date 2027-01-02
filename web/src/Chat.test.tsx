@@ -619,3 +619,27 @@ test("풀 조건이 하나뿐인데 없으면 둘 이상 지우라고 하지 않
   say("신발");
   expect(await screen.findByText(/그런 상품이 아직 없어요/)).toBeTruthy();
 });
+
+test.each([
+  ["로그인한 사람에게만 취향 요약도 보낸다고 알린다", 200, true],
+  ["로그인하지 않으면 취향 요약을 말하지 않는다", 401, false],
+])("%s", async (_, status, told) => {
+  const asked = vi.fn(async () =>
+    Response.json(status === 200 ? { email: "a@b.test" } : null, { status }),
+  );
+  vi.stubGlobal("fetch", asked);
+  const client = new QueryClient();
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <Chat />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(client.getQueryData(["me"])).not.toBeUndefined());
+  expect(screen.getByText(/외부 AI가 읽을 수/).textContent).toEqual(
+    told
+      ? expect.stringContaining("취향 요약")
+      : expect.not.stringContaining("취향"),
+  );
+});

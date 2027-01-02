@@ -166,7 +166,7 @@ def trouble(
         return "순서를 약속함"
     if idle and SEEKING.search(reply):
         return "찾지 않는데 찾는다고 함"
-    if mine.history != "있음" and OFTEN.search(reply):
+    if OFTEN.search(reply):  # 횟수는 LLM에 보내지 않아 근거가 없다(#199)
         return "부풀림"
     asked = _pairs(by_rules(said).found).union(
         *(_pairs(one.model_dump()) for one in conditions)
