@@ -1,4 +1,6 @@
-"""개인 스타일 프로필의 형식과 계산(#185). DB와 화면에 아직 연결하지 않은 순수 함수다.
+"""개인 스타일 프로필의 형식과 계산(#185). DB를 모르는 순수 함수다.
+
+서비스의 DB에서는 personal.py가 형식을 바꿔 부른다. 지금은 대화로 찾기만 쓴다(#187).
 
 상품 특성(Item) + 행동 기록(Event) + 점수 규칙(Rules) → 프로필(Profile) → LLM 요약(Summary)
 
@@ -29,6 +31,7 @@ from app.reco.models import ActionKind
 from app.reco.preference import OFF, ON, decay
 
 Traits = Mapping[str, Mapping[str, float]]  # 특성 → 값 → 신뢰도(0~1)
+Common = Mapping[tuple[str, str, str], float]  # (그룹, 특성, 값) → 흔한 정도(0~1)
 ALL = "*"  # 그룹을 나누지 않은 전체 취향
 NOT_TASTE = (ActionKind.ONLY_THIS_TIME, ActionKind.AWKWARD_REVERT)
 MAX_VALUE_LENGTH = 30  # 판매자가 쓴 긴 글이 값으로 들어와 LLM에 가지 않게 한다
@@ -53,6 +56,7 @@ class Event(NamedTuple):
     # 취소가 가리키는 것: 장바구니의 사이즈, 주문의 줄, 칸 바꾸기의 번호
     ref: str | None = None
     instead_of: str | None = None  # 칸 바꾸기에서 뺀 상품
+    sold_out: bool = False  # 뺀 상품이 그때 품절이었다. 싫어서 뺀 것인지 알 수 없다
 
 
 class Rules(NamedTuple):
@@ -175,7 +179,9 @@ def _signals(
                     * decay(event.at, today, rules.half_life_days),
                     new.group,
                     _differing(new.traits, old.traits) if old else new.traits,
-                    _differing(old.traits, new.traits) if old else {},
+                    _differing(old.traits, new.traits)
+                    if old and not event.sold_out
+                    else {},
                 )
             )
     strongest: dict[str, _Signal] = {}
@@ -222,7 +228,7 @@ def _tally(signals: Collection[_Signal], rules: Rules) -> dict[tuple[str, str], 
     return tallies
 
 
-def _common(items: Iterable[Item]) -> dict[tuple[str, str, str], float]:
+def common(items: Iterable[Item]) -> Common:
     """(그룹, 특성, 값)이 그 그룹의 그 특성에서 차지하는 몫."""
     total: defaultdict[tuple[str, str], float] = defaultdict(float)
     by_value: defaultdict[tuple[str, str, str], float] = defaultdict(float)
@@ -252,10 +258,12 @@ def build(
     stated: Iterable[Stated] = (),
     session: str | None = None,
     forgotten: Mapping[str, datetime] | None = None,
+    usual: Common | None = None,
 ) -> Profile:
     """한 사람의 프로필을 원본에서 처음부터 만든다.
 
-    items에는 행동한 상품만이 아니라 상품 전체를 준다. 흔한 값을 알아야 한다.
+    items에는 행동한 상품만이 아니라 상품 전체를 준다. 흔한 값을 알아야 한다. 흔한 정도를
+    따로 셌으면(common) usual로 주고 items에는 행동한 상품만 넣어도 된다.
     forgotten은 근거 → 지운 때다. 그때까지의 행동을 처음부터 없던 것으로 본다.
     session은 지금 대화다. 다른 대화에서 "이번만"으로 말한 것은 버린다.
     """
@@ -273,7 +281,7 @@ def build(
         rules,
         now.astimezone(UTC).date(),
     )
-    common = _common(items.values())
+    often = common(items.values()) if usual is None else usual
     whole = _tally(signals, rules)
     by_group = {
         group: _tally([s for s in signals if s.group == group], rules)
@@ -284,13 +292,13 @@ def build(
     def lift(groups: Collection[str], key: tuple[str, str], found: _Tally) -> float:
         """그룹마다 고른 만큼 흔한 정도를 섞어서 견준다."""
         trait = key[0]
-        usual = fsum(
-            picked[group].get(trait, 0.0) * common.get((group, *key), 0.0)
+        expected = fsum(
+            picked[group].get(trait, 0.0) * often.get((group, *key), 0.0)
             for group in groups
         )
         total = fsum(picked[group].get(trait, 0.0) for group in groups)
         mine = _chosen(whole)[trait] if len(groups) > 1 else total
-        return found.chosen / mine / (usual / total) if usual and mine else 0.0
+        return found.chosen / mine / (expected / total) if expected and mine else 0.0
 
     learned = {
         (ALL, *key): Taste(

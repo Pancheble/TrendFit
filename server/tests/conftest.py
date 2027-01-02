@@ -19,6 +19,7 @@ from app.main import app
 
 # 셸에 켜 두었어도 시험은 진짜 LLM을 부르지 않는다
 os.environ.pop("AGENT_MODEL", None)
+os.environ.pop("AGENT_TALK", None)
 
 
 @pytest.fixture(scope="session")

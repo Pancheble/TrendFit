@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import type {
@@ -60,6 +66,8 @@ function answer(
       brands: [],
       loose: false,
     },
+    ranked_at: null,
+    reply: null,
     options: [],
     composed: null,
     recommended: null,
@@ -75,6 +83,7 @@ type Sent = {
   cosmetics: Answer["cosmetics"];
   tool: Answer["tool"];
   offset: number;
+  ranked_at: string | null;
   shown: string[];
   pick?: string;
 };
@@ -83,6 +92,7 @@ const alone = {
   outfit: { pinned: [], budget: null },
   cosmetics: { include: [], exclude: [] },
   tool: "products",
+  ranked_at: null,
   shown: [],
 };
 
@@ -122,6 +132,23 @@ function say(said: string) {
 }
 
 const brown: Partial<Conditions> = { kinds: ["pants"], colors: ["brown"] };
+
+test("AI가 한 말을 먼저 보이고, 더 볼 때는 앞쪽의 순서를 이어 받는다", async () => {
+  const reply = "갈색 바지로 찾아볼게요.";
+  const ranked_at = "2027-01-02T00:00:00Z";
+  const sent = show(
+    answer(brown, { total: 2, reply, ranked_at }),
+    answer(brown, { total: 2, ranked_at }),
+  );
+  say("갈색 바지");
+  const first = await screen.findByText(reply);
+  expect(first.nextElementSibling?.textContent).toBe("더했어요: 바지");
+
+  fireEvent.click(screen.getByRole("button", { name: "더 보기" }));
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]).toMatchObject({ offset: 1, ranked_at });
+  expect(sent[0]!.ranked_at).toBeNull();
+});
 
 test("앞의 조건을 함께 보내고, 실제로 바뀐 것만 말한다", async () => {
   const sent = show(

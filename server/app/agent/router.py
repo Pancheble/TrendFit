@@ -1,22 +1,26 @@
 """대화로 상품과 화장품을 찾고 코디 부르기. 앞에서 말한 조건에 바뀐 것만 반영하고 다시 찾는다.
 
 조건은 화면이 들고 있다가 늘 함께 보낸다. 서버는 한 말도 조건도 저장하지 않고, 주소에
-남지 않게 본문으로 받는다. 로그인하지 않아도 된다. 로그인했으면 코디를 고를 때 취향을
-쓰지만, 해석기에는 누구인지 넘기지 않는다.
+남지 않게 본문으로 받는다. 로그인하지 않아도 된다. 로그인했으면 코디를 고를 때와 상품의
+순서에 취향을 쓰지만, 해석기에는 누구인지 넘기지 않는다. 답하기(talk.py)를 켰을 때만
+취향 요약을 넘긴다.
 
 찾기는 말로 찾기(search/router.py)를 그대로 부른다. 그래서 등록된 상품만 나오고,
 종류와 색과 가격은 DB의 지금 값으로 다시 거른다. 코디는 outfit.py가, 화장품은
 cosmetics.py가 부른다.
 """
 
+from datetime import datetime
+from functools import partial
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.agent import cosmetics, limit, listen, outfit
+from app.agent import cosmetics, limit, listen, outfit, talk
 from app.agent.change import (
     FIELDS,
     LISTS,
@@ -33,8 +37,10 @@ from app.catalog.router import ProductDetail, ProductOut, get_product
 from app.cosmetics.conditions import Conditions
 from app.cosmetics.names import TERMS
 from app.db import SessionDep
+from app.reco import personal
+from app.reco.profile import Profile
 from app.search.reader import LONGEST, SearchConditions
-from app.search.router import SearchIn, SearchOut, search
+from app.search.router import SearchIn, SearchOut, look
 from app.shop.auth import OptionalUser
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -54,6 +60,9 @@ class ChatIn(BaseModel):
     cosmetics: Conditions = Conditions()
     tool: Tool = Tool.PRODUCTS  # 지금 하던 일. "20만 원 이하로"가 어느 쪽인지 가른다
     offset: Annotated[int, Field(ge=0, le=10_000)] = 0
+    # 더 볼 때 앞쪽에서 받은 것을 그대로 돌려보낸다. 그사이의 행동으로 순서가 바뀌면 같은
+    # 상품이 또 나오거나 빠진다
+    ranked_at: AwareDatetime | None = None
     # 화면에 보이는 상품. "이 바지"를 여기서 찾는다
     shown: Annotated[list[UUID], Field(max_length=500)] = []
     pick: UUID | None = None  # 화면에서 눌러 고정한 상품. 한 말 없이 코디를 부른다
@@ -102,6 +111,8 @@ class ChatOut(BaseModel):
     limited: bool  # 오늘 말할 수 있는 횟수를 다 써서 읽지 않았다
     tool: Tool  # 무엇을 불렀는지
     products: SearchOut | None  # 코디를 불렀거나 조건이 하나도 없으면 찾지 않는다
+    ranked_at: datetime | None  # 이때까지의 행동으로 상품의 순서를 정했다
+    reply: str | None  # LLM이 한 말. 꺼져 있거나 보일 수 없는 말이면 null이다
     options: list[ChatOption]  # 비어 있지 않으면 무엇을 풀지 묻는 것이다
     composed: ChatOutfit | None  # 코디를 불렀을 때만 있다
     recommended: ChatCosmetics | None  # 화장품을 찾았을 때만 있다
@@ -122,8 +133,22 @@ def chat(
             session, user, request.client.host if request.client else ""
         )
     )
+    talking = bool(said.strip() and not limited and listen.model() and talk.on())
+    as_of, profile = None, None
+    if user:
+        as_of = session.scalars(select(func.clock_timestamp())).one()
+        if body.offset and body.ranked_at:
+            as_of = min(as_of, body.ranked_at)
+        profile = personal.load(session, user.id, as_of, summary=talking)
+        session.commit()  # LLM을 기다리는 동안 DB 연결을 붙잡지 않는다
     heard = (
-        understand(said, body.conditions, tool, body.outfit.budget)
+        understand(
+            said,
+            body.conditions,
+            tool,
+            body.outfit.budget,
+            talk.background(profile) if talking else None,
+        )
         if said.strip() and not limited
         else Heard(body.conditions, tool, SAME, (), sample=False, failed=False)
     )
@@ -145,7 +170,7 @@ def chat(
                 else outfit.compose(session, user.id if user else None, conditions)
             )
         case Tool.PRODUCTS:
-            products = _products(session, heard.conditions, body.offset)
+            products = _products(session, heard.conditions, body.offset, profile)
             options = (
                 _looser(session, heard.conditions)
                 if products and products.total == 0
@@ -178,6 +203,8 @@ def chat(
         limited=limited,
         tool=heard.tool,
         products=products,
+        ranked_at=as_of if products else None,
+        reply=heard.reply,
         options=options,
         composed=composed,
         recommended=recommended,
@@ -193,11 +220,18 @@ def _detail(session: Session, product_id: UUID) -> ProductDetail | None:
 
 
 def _products(
-    session: Session, conditions: SearchConditions, offset: int = 0
+    session: Session,
+    conditions: SearchConditions,
+    offset: int = 0,
+    profile: Profile | None = None,
 ) -> SearchOut | None:
     if conditions == NOTHING:
         return None
-    return search(session, SearchIn(**conditions.model_dump(), offset=offset))
+    return look(
+        session,
+        SearchIn(**conditions.model_dump(), offset=offset),
+        partial(personal.scores, session, profile) if profile else None,
+    )
 
 
 def _looser(session: Session, conditions: SearchConditions) -> list[ChatOption]:

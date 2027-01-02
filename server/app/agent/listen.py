@@ -6,6 +6,7 @@
 
 해석기가 받는 것은 `Asked`뿐이다. DB 연결, 회원, 주문, 상품의 이름과 설명은 넘기지 않는다.
 돌려주는 것은 `Change`뿐이고, 형식에 맞지 않거나 늦으면 버리고 조건을 그대로 둔다.
+답하기(talk.py)를 켰을 때만 취향 요약을 더 받고 짧은 답을 더 돌려준다.
 """
 
 import json
@@ -17,6 +18,7 @@ from enum import Enum, auto
 from typing import Any, NamedTuple
 
 from app import llm
+from app.agent import talk
 from app.agent.change import (
     FIELDS,
     LISTS,
@@ -51,6 +53,7 @@ class Asked(NamedTuple):
     conditions: SearchConditions  # 지금까지의 조건
     tool: Tool  # 지금 하던 일
     budget: int | None  # 코디의 예산. 무엇을 고정했는지는 넘기지 않는다
+    profile: talk.Sent | None = None  # 취향 요약. null이면 답을 받지 않는다
 
 
 class Heard(NamedTuple):
@@ -62,6 +65,7 @@ class Heard(NamedTuple):
     failed: bool
     cosmetics: tuple[CosmeticChange, ...] = ()
     detail: Thing | None = None  # 어느 상품인지는 아직 찾지 않았다
+    reply: str | None = None  # LLM이 한 말. null이면 정해 둔 글만 보인다
 
 
 def model() -> str | None:
@@ -88,13 +92,15 @@ def understand(
     before: SearchConditions,
     tool: Tool = Tool.PRODUCTS,
     budget: int | None = None,
+    profile: talk.Sent | None = None,
 ) -> Heard:
     try:
         hidden, found = hide(said)
         conditions = before.model_copy(update={"text": hide(before.text)[0]})
-        asked = Asked(hidden, conditions, tool, budget)
+        asked = Asked(hidden, conditions, tool, budget, profile)
         reply = _pool.submit(ask, asked).result(timeout=TIMEOUT)
-        change = Change.model_validate_json(reply.text)
+        text, words = _split(reply.text) if profile else (reply.text, None)
+        change = Change.model_validate_json(text)
         after = apply(before, change)
         # 사람이 하지 않은 말을 했다고 보여 주지 않는다
         unused = [word for word in change.unused if word in hidden]
@@ -109,11 +115,35 @@ def understand(
             False,
             change.cosmetics,
             change.detail and _said(change.detail, hidden),
+            _checked(words, hidden, [conditions, after], change.tool, profile),
         )
     except Exception as failure:  # noqa: BLE001  무엇이 잘못돼도 조건은 그대로다
         # 한 말이 로그에 남지 않게 종류만 적는다
         logger.warning("대화 읽기 실패: %s", type(failure).__name__)
         return Heard(before, tool, SAME, (), False, True)
+
+
+def _split(text: str) -> tuple[str, object]:
+    """조건의 변화와 손님에게 하는 말을 나눈다."""
+    found = json.loads(text)
+    words = found.pop("reply", None)
+    return json.dumps(found), words
+
+
+def _checked(
+    words: object,
+    said: str,
+    conditions: list[SearchConditions],
+    tool: Tool,
+    profile: talk.Sent | None,
+) -> str | None:
+    """보여도 되는 말만 남긴다. 상세와 화장품은 등록된 정보만 말해야 해서 쓰지 않는다."""
+    if not profile or words is None or tool not in (Tool.PRODUCTS, Tool.OUTFIT):
+        return None
+    if why := talk.trouble(words, said, conditions, profile):
+        logger.warning("대화의 답을 버림: %s", why)
+        return None
+    return " ".join(str(words).split())
 
 
 def _said(thing: Thing, said: str) -> Thing:
@@ -163,9 +193,11 @@ def _by_llm(name: str, asked: Asked) -> llm.Answer:
         "tool": asked.tool,
         "budget": asked.budget,
     }
+    if asked.profile:
+        data["profile"] = asked.profile
     answer = llm.ask(
         name,
-        INSTRUCTIONS,
+        talk.TALKING if asked.profile else INSTRUCTIONS,
         json.dumps(data, ensure_ascii=False),
         max_tokens=MAX_TOKENS,
         timeout=TIMEOUT,

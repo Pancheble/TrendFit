@@ -162,8 +162,10 @@ EXAMPLES: list[tuple[str, dict[str, Any], str, dict[str, Any]]] = [
 ]
 
 
-def _example(said: str, before: dict[str, Any], doing: str, answer: Any) -> str:
-    asked = {"said": said, "conditions": before, "tool": doing, "budget": None}
+def example(
+    said: str, before: dict[str, Any], doing: str, answer: Any, **more: Any
+) -> str:
+    asked = {"said": said, "conditions": before, "tool": doing, "budget": None, **more}
     now = next((t for t in ("outfit", "cosmetics", "detail") if t in answer), doing)
     lines = (
         json.dumps(one, ensure_ascii=False) for one in (asked, {"tool": now, **answer})
@@ -242,5 +244,5 @@ INSTRUCTIONS = f"""\
 
 # 예
 입력과 답이다.
-{chr(10).join(_example(*one) for one in EXAMPLES)}
+{chr(10).join(example(*one) for one in EXAMPLES)}
 """
