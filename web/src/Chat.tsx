@@ -1,7 +1,8 @@
 // 대화로 상품과 화장품을 찾고 코디 부르기. 조건은 화면이 들고 있다가 한 말과 함께 보내고, 서버가 고친 것을 받는다
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
+import { fetchMe } from "./Account";
 import {
   api,
   type Chat as Answer,
@@ -219,6 +220,7 @@ function explain(
 }
 
 export function Chat() {
+  const me = useQuery({ queryKey: ["me"], queryFn: fetchMe });
   const [answer, setAnswer] = useState<Answer>();
   // 상품과 코디를 오가도 다른 쪽에서 보던 것이 남는다
   const [products, setProducts] = useState<Answer["products"]>(null);
@@ -415,9 +417,16 @@ export function Chat() {
         {!started && (
           <p className={note}>
             앞에서 말한 조건을 기억하고, 바뀐 것만 고쳐서 찾아요. 찾은 상품에
-            어울리는 코디도 부르고, 화장품은 성분으로 찾아요. 주문이나 회원
-            정보는 다루지 않아요. 한 말은 외부 AI가 읽을 수 있으니 개인 정보는
-            적지 마세요.
+            어울리는 코디도 부르고, 화장품은 성분으로 찾아요. 주문하거나 회원
+            정보를 바꿀 수는 없어요. 한 말은 외부 AI가 읽을 수 있으니 개인
+            정보는 적지 마세요.
+            {me.data && (
+              <>
+                {" "}
+                좋아하거나 피하는 색, 핏, 무늬 같은 취향 요약도 함께 보낼 수
+                있어요. 요약에 이름이나 언제 어떤 상품을 봤는지는 넣지 않아요.
+              </>
+            )}
           </p>
         )}
         {sample && (

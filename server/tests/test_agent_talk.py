@@ -471,10 +471,18 @@ def test_조건이_없어_찾지_않으면_찾는다는_말을_버린다(
     assert chat(client, "아무거나")["reply"] == "어떤 옷을 찾으세요?"
 
 
-def test_기록이_적으면_횟수를_부풀린_말도_버린다() -> None:
-    said = "자주 고르시는 남색으로 찾아볼게요."
-    assert talk.trouble(said, "", [], MINE) is None
-    assert talk.trouble(said, "", [], MINE._replace(history="적음")) == "부풀림"
+def test_기록이_충분해도_횟수를_부풀린_답은_버리고_정해_둔_글만_보인다(
+    session: Session, shop: Shop, talking: Talking
+) -> None:
+    client, user = me(session, "me")
+    like(session, user, *shop["navy bottom"][:6])
+    talking.words = "자주 고르시는 남색으로 찾아볼게요."
+    found = chat(client, "바지", conditions=PANTS)
+    assert talking.heard[0]["history"] == "있음"
+    assert (found["reply"], found["failed"]) == (None, False)
+    for history in ("있음", "적음", "없음"):
+        mine = MINE._replace(history=history)
+        assert talk.trouble(talking.words, "", [], mine) == "부풀림"
 
 
 def test_지시문의_예는_모두_검사를_통과한다() -> None:
