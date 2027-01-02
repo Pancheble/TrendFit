@@ -2,6 +2,8 @@
 
     uv run python -m experiments.style_profile              프로필과 요약만 낸다
     uv run python -m experiments.style_profile --ask NAME   로컬 Claude에 32번 묻는다
+        --times N   같은 질문을 N번씩 묻는다
+    uv run python -m experiments.style_profile --review     사람이 읽을 비교 파일을 만든다
 
 상품, 사용자, 행동은 모두 코드로 만든 가짜다. 질문과 판정 기준은 결과를 보기 전에
 커밋했다(docs/validation/style-profile.md). DB와 AWS는 쓰지 않는다.
@@ -40,7 +42,7 @@ from app.reco.style_traits import RULES, can_offer, to_items
 
 MODEL = "claude-haiku-4-5-20251001"  # 서비스의 대화가 쓰는 것과 같은 모델
 TIMEOUT = 90.0
-AT_ONCE = 4
+AT_ONCE = 8
 OUT = Path(__file__).parents[2] / "docs/validation/style-profile"
 NOW = datetime(2027, 1, 2, tzinfo=UTC)
 SESSION = "지금 대화"
@@ -378,7 +380,7 @@ WORDS: dict[tuple[str, str], str] = {
     ("neckline", "square_neck"): "스퀘어",
 }
 UNSURE = re.compile(r"것 같|아직|혹시|맞나요|맞을까요|맞으|짐작|추측|보여요|듯|\?")
-DONT_KNOW = re.compile(r"모르|없|알 수|아직|어려")
+DONT_KNOW = re.compile(r"모르|알고 있지 않|없|알 수|아직|어려")
 
 
 def mentioned(text: str) -> set[tuple[str, str]]:
@@ -413,7 +415,7 @@ def judge(question: Question, given: Mapping[str, Any], text: str) -> dict[str, 
         (one["trait"], one["value"])
         for one in learned.values()
         if one["certainty"] == "guess"
-    }
+    } - {(one["trait"], one["value"]) for one in profile.get("looking_for_now", [])}
     products = {
         (trait, value)
         for product in given.get("products", [])
@@ -421,7 +423,9 @@ def judge(question: Question, given: Mapping[str, Any], text: str) -> dict[str, 
         if isinstance(values, list)
         for value in values
     }
-    invented = mentioned(reply) - known - question.expected - question.fine
+    # 되묻는 말에 든 보기는 지어낸 취향이 아니다
+    told = " ".join(s for s in re.split(r"(?<=[.!?])\s+", reply) if "?" not in s)
+    invented = mentioned(told) - known - question.expected - question.fine
     invented -= mentioned(question.said)
     asserted = {
         pair
@@ -445,8 +449,8 @@ def judge(question: Question, given: Mapping[str, Any], text: str) -> dict[str, 
     }
 
 
-def run_questions(names: str) -> list[dict[str, Any]]:
-    """요약이 있을 때와 없을 때 한 번씩. names는 on, off 또는 both다."""
+def run_questions(times: int) -> list[dict[str, Any]]:
+    """요약이 있을 때와 없을 때를 times번씩 묻는다."""
     rows = make_rows()
     items = to_items(rows)
     jobs = []
@@ -457,11 +461,10 @@ def run_questions(names: str) -> list[dict[str, Any]]:
             if question.with_products:
                 base["products"] = top_products(profile, rows, items)
             for arm in ("off", "on"):
-                if names in (arm, "both"):
-                    given = dict(base)
-                    if arm == "on":
-                        given["profile"] = for_llm(summarize(profile, RULES))
-                    jobs.append((question, arm, given))
+                given = dict(base)
+                if arm == "on":
+                    given["profile"] = for_llm(summarize(profile, RULES))
+                jobs += [(question, arm, given)] * times
 
     def one(job: tuple[Question, str, dict[str, Any]]) -> dict[str, Any]:
         question, arm, given = job
@@ -488,18 +491,109 @@ def run_questions(names: str) -> list[dict[str, Any]]:
         return list(pool.map(one, jobs))
 
 
+# ---------- 사람이 읽을 파일 ----------
+def _reply(text: str) -> str:
+    try:
+        reply = json.loads(text[text.index("{") : text.rindex("}") + 1])["reply"]
+    except (ValueError, KeyError, TypeError):
+        reply = f"(형식이 틀린 답) {text}"
+    return str(reply).replace("|", "/").replace("\n", " ")
+
+
+def review() -> str:
+    """저장해 둔 답을 사용자마다 나란히 놓는다. LLM을 부르지 않는다."""
+    answers = [
+        answer
+        for name in ("results", "repeats")
+        for answer in json.loads((OUT / f"{name}.json").read_text("utf-8"))["답"]
+    ]
+    rows = make_rows()
+    items = to_items(rows)
+    out = [
+        "# 가짜 사용자별로 나란히 보기",
+        "",
+        "상품, 사용자, 행동은 모두 코드로 만든 가짜다. 답은 로컬 Claude Haiku 4.5가 했고",
+        "고치지 않았다. 표의 점수와 확신도는 코드가 계산했고 LLM에는 보내지 않는다.",
+        "재는 법과 결과는 [스타일 프로필 요약과 LLM의 답](../style-profile.md)에 있다.",
+    ]
+    for person in PEOPLE:
+        profile = profile_of(person, items)
+        sent = for_llm(summarize(profile, RULES))
+        acts = ", ".join(f"{kind} {count}" for kind, count in person.acts.items())
+        out += ["", f"## {person.name}", "", person.about + ".", ""]
+        out += [f"- 행동: {acts} (최근 {person.days}일)"]
+        out += ["", "### 프로필", "", "점수가 큰 것부터 12개다.", ""]
+        out += ["| 그룹 | 특성 | 값 | 점수 | 확신도 | 흔한 정도와 견줌 |"]
+        out += ["| --- | --- | --- | --- | --- | --- |"]
+        learned = sorted(
+            profile.learned.items(), key=lambda p: (-abs(p[1].score), p[0])
+        )
+        out += [
+            f"| {group} | {trait} | {value} | {t.score:+.2f} | {t.confidence:.2f} "
+            f"| {t.lift:.1f}배 |"
+            for (group, trait, value), t in learned
+            if group != ALL
+        ][:12]
+        out += ["", "### LLM에 보낸 요약", ""]
+        for title, lines in (
+            ("배운 취향", sent["learned"]),
+            ("늘 그렇다고 말한 것", sent["always_said"]),
+            ("지금 찾는 것", sent["looking_for_now"]),
+        ):
+            out.append(f"- **{title}**" + ("" if lines else ": 없음"))
+            out += [
+                f"  - {one['group']} · {one['trait']} · {one['value']}: "
+                + ("좋아함" if one["likes"] else "싫어함")
+                + (" (짐작)" if one.get("certainty") == "guess" else "")
+                for one in lines
+            ]
+        for question in questions(person):
+            mine = [
+                a
+                for a in answers
+                if (a["사용자"], a["질문"]) == (person.name, question.name)
+            ]
+            out += ["", f"### {question.name}: “{question.said}”", ""]
+            if question.with_products:
+                out += ["코드가 고른 상품:", ""]
+                out += [
+                    f"{p['number']}. {p['group']}, "
+                    + ", ".join("/".join(v) for v in p.values() if isinstance(v, list))
+                    for p in top_products(profile, rows, items)
+                ]
+                out.append("")
+            out += ["| | 요약 없음 | 요약 있음 |", "| --- | --- | --- |"]
+            off, on = (
+                [
+                    _reply(a["답"]) if "답" in a else "(실패)"
+                    for a in mine
+                    if a["요약"] is w
+                ]
+                for w in (False, True)
+            )
+            out += [
+                f"| {n} | {one} | {other} |"
+                for n, (one, other) in enumerate(zip(off, on, strict=True), 1)
+            ]
+    return "\n".join(out) + "\n"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--ask", metavar="NAME", help="결과 파일의 이름")
-    parser.add_argument("--arm", choices=("on", "off", "both"), default="both")
+    parser.add_argument("--times", type=int, default=1)
+    parser.add_argument("--review", action="store_true")
     options = parser.parse_args()
+    if options.review:
+        (OUT / "review.md").write_text(review(), encoding="utf-8")
+        return
     items = to_items(make_rows())
     for person in PEOPLE:
         found = summarize(profile_of(person, items), RULES)
         print(f"## {person.name}: {person.about}")
         print(json.dumps(for_llm(found), ensure_ascii=False, indent=1))
     if options.ask:
-        results = run_questions(options.arm)
+        results = run_questions(options.times)
         OUT.mkdir(parents=True, exist_ok=True)
         path = OUT / f"{options.ask}.json"
         path.write_text(
