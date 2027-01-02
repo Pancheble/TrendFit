@@ -144,6 +144,8 @@ def items_of(session: Session, ids: Collection[UUID]) -> dict[str, Item]:
 
 
 def _usual(session: Session) -> Common:
+    # ponytail: 상품 전체를 말할 때마다 읽는다. 상품 10,200개에 0.2초다. 답하기를 늘 켜
+    # 두게 되면 몇 분 동안 기억해 둔다
     return common(
         to_item(product_id, attributes)
         for product_id, attributes in session.execute(

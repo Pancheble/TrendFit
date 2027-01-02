@@ -37,6 +37,7 @@
 * [트렌드 판정 백테스트](validation/trend-backtest.md)
 * [코디 조합 실험](validation/outfit-beam.md)
 * [대화로 찾는 AI 검색의 조건 정확도](validation/chat.md)
+* [대화에 취향 요약 연결하기](validation/chat-profile.md)
 * [화장품 논문 근거 대조](validation/cosmetic-papers.md)
 * [과제 요건 대응](validation/requirements.md)
 

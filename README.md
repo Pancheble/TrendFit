@@ -148,7 +148,11 @@ eval "$(aws configure export-credentials --profile <프로필> --format env)"
 AGENT_MODEL=global.anthropic.claude-haiku-4-5-20251001-v1:0 docker compose up
 ```
 
-LLM에는 한 말, 지금까지의 조건, 하던 일, 코디 예산만 보내고 이메일과 전화번호는 가린다. LLM을 부르는 말은 한 사람이 하루에 정한 횟수까지만 받는다(`server/app/agent/limit.py`). 조건을 얼마나 맞게 고치는지는 아래 명령으로 잰다. 결과는 [docs/validation/chat.md](docs/validation/chat.md)에 있다.
+LLM에는 한 말, 지금까지의 조건, 하던 일, 코디 예산만 보내고 이메일과 전화번호는 가린다. LLM을 부르는 말은 한 사람이 하루에 정한 횟수까지만 받는다(`server/app/agent/limit.py`). `AGENT_TALK=1`을 함께 주면 취향 요약을 보고 짧게 답하는 LLM을 한 번 더 동시에 부른다(`server/app/agent/talk.py`, 기본은 꺼짐).
+
+로그인했고 행동 기록이 있으면 조건에 맞는 상품 안에서 순서만 취향에 맞춘다(`server/app/reco/personal.py`). LLM과 상관없이 늘 켜져 있다.
+
+조건을 얼마나 맞게 고치는지는 아래 명령으로 잰다. 결과는 [docs/validation/chat.md](docs/validation/chat.md)에 있다.
 
 ```bash
 cd server && uv run python -m experiments.chat
