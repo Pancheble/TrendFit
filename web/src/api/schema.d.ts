@@ -2746,6 +2746,7 @@ export interface operations {
         parameters: {
             query?: {
                 category?: components["schemas"]["Shelf"] | null;
+                menu?: string | null;
                 brand?: string | null;
                 color?: components["schemas"]["ColorName"] | null;
                 min_price?: number | null;

@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import selectinload
 
 from app.catalog.marketplace import LABELS
+from app.catalog.menu import MENUS, on_menu
 from app.catalog.models import (
     Measurements,
     Product,
@@ -112,6 +113,8 @@ class ProductDetail(ProductOut):
 def list_products(
     session: SessionDep,
     category: ShelfIn | None = None,
+    # 화면 메뉴의 대분류(top)나 소분류(top.hoodie). menu.py
+    menu: str | None = None,
     brand: str | None = None,
     color: ColorName | None = None,
     min_price: Annotated[int | None, Query(ge=0)] = None,
@@ -128,6 +131,10 @@ def list_products(
     scope = [visible()]
     if category:
         scope.append(attributes["category"].astext.in_(categories_of(category)))
+    if menu:
+        if menu not in MENUS:
+            raise HTTPException(422, "없는 메뉴예요")
+        scope.append(on_menu(menu))
     if sale:
         scope.append(Product.list_price > Product.price)
 

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { api } from "./api/client";
 import { pageLabels, shelfOf } from "./labels";
 import { Chip, Chips, navCategories, ProductCard } from "./ProductList";
+import { useSide } from "./side";
 
 /** 만든 때와 언제 바뀌는지. 모아서 갱신하니 "실시간"이라고 하지 않는다 */
 export function RankedAt({
@@ -33,11 +34,13 @@ export function Ranking() {
   const category = navCategories.find(
     (c) => c === shelfOf(params.get("category") ?? ""),
   );
+  const side = useSide();
+  const clothes_for = category === "beauty" ? undefined : side;
   const ranking = useQuery({
-    queryKey: ["ranking", category],
+    queryKey: ["ranking", category, clothes_for],
     queryFn: async () => {
       const { data } = await api.GET("/api/products", {
-        params: { query: { ranked: true, category } },
+        params: { query: { ranked: true, category, clothes_for } },
       });
       if (!data) throw new Error("랭킹을 불러오지 못했어요");
       return data;

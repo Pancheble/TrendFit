@@ -2,14 +2,10 @@ import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, type Clicked, type ListQuery, type Product } from "./api/client";
-import {
-  colorLabels,
-  colorsOf,
-  pageLabels,
-  shelfOf,
-  sideLabels,
-} from "./labels";
+import { colorLabels, colorsOf, pageLabels, shelfOf } from "./labels";
 import { outside, won } from "./LookCart";
+import { findMenu } from "./menu";
+import { useSide } from "./side";
 import { HeartButton } from "./wish";
 
 // 가격대는 [가장 싼 값, 가장 비싼 값]. 양 끝을 포함한다. 홈의 가격대별 상품
@@ -84,18 +80,27 @@ const cosmetics: unknown[] = ["beauty", "lip"];
 export function ProductList({ page }: { page?: "new" | "sale" }) {
   const { brand: brandHome } = useParams();
   const [params, setParams] = useSearchParams();
+  const side = useSide();
+  const menu = findMenu(params.get("menu"), side);
   const filters = {
+    menu: menu?.value,
     category: known(pageLabels, shelfOf(params.get("category") ?? "")),
     brand: brandHome ?? params.get("brand") ?? undefined,
     color: known(colorLabels, params.get("color")),
     min_price: price(params.get("min_price")),
     max_price: price(params.get("max_price")),
     in_stock: params.get("in_stock") === "true" || undefined,
-    clothes_for: known(sideLabels, params.get("clothes_for")),
   };
+  // 남녀는 오른쪽 아래에서 고른다. 화장품은 나누지 않는다
+  const clothes_for = cosmetics.includes(filters.category) ? undefined : side;
   const defaultSort = page === "new" ? "new" : "popular";
   const sort = known(sortLabels, params.get("sort")) ?? defaultSort;
-  const query: ListQuery = { ...filters, sort, sale: page === "sale" };
+  const query: ListQuery = {
+    ...filters,
+    clothes_for,
+    sort,
+    sale: page === "sale",
+  };
 
   const products = useInfiniteQuery({
     queryKey: ["products", query],
@@ -127,88 +132,26 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
   }
 
   const filtered = Object.entries(filters).some(
-    ([key, value]) => value !== undefined && !(key === "brand" && brandHome),
+    ([key, value]) =>
+      key !== "menu" && value !== undefined && !(key === "brand" && brandHome),
   );
   const title =
     brandHome ??
     (page === "new" ? "신상" : page === "sale" ? "세일" : undefined) ??
+    menu?.label ??
     (filters.category ? pageLabels[filters.category] : "전체 상품");
-  const categoryChoices = [undefined, ...navCategories];
   const colors = colorsOf(filters.category);
-  /** 고른 색이 새 종류에 없으면 푼다. 안 그러면 보이지 않는 조건으로 0개가 된다 */
-  const keptSide = (category: typeof filters.category) =>
-    cosmetics.includes(category) ? undefined : filters.clothes_for;
-  const keptColor = (category: typeof filters.category) =>
-    filters.color && colorsOf(category).includes(filters.color)
-      ? filters.color
-      : undefined;
 
   return (
-    <main className="mx-auto max-w-[1080px] px-4 py-5 md:grid md:grid-cols-[208px_minmax(0,1fr)] md:gap-10 md:py-8">
-      <nav aria-label="상품 종류" className="hidden md:block">
-        {categoryChoices.map((category) => (
-          <button
-            key={category ?? "all"}
-            type="button"
-            aria-pressed={filters.category === category}
-            className="block h-11 w-full rounded-lg px-3 text-left text-sm aria-pressed:bg-neutral-100 aria-pressed:font-bold"
-            onClick={() =>
-              update({
-                category,
-                brand: undefined,
-                color: keptColor(category),
-                clothes_for: keptSide(category),
-              })
-            }
-          >
-            {category ? pageLabels[category] : "전체"}
-          </button>
-        ))}
-      </nav>
+    <main className="mx-auto max-w-[1080px] px-4 py-5 pb-24 md:py-8">
       <div className="flex min-w-0 flex-col gap-4 md:gap-6">
         <h1 className="text-2xl font-extrabold tracking-tight md:text-[32px]">
           {title}
         </h1>
-        <Chips label="상품 종류" className="md:hidden">
-          {categoryChoices.map((category) => (
-            <Chip
-              key={category ?? "all"}
-              pressed={filters.category === category}
-              onClick={() =>
-                update({
-                  category,
-                  brand: undefined,
-                  color: keptColor(category),
-                  clothes_for: keptSide(category),
-                })
-              }
-            >
-              {category ? pageLabels[category] : "전체"}
-            </Chip>
-          ))}
-        </Chips>
         {filters.category === "beauty" && (
           <Link to="/cosmetics" className="self-start text-sm underline">
             넣고 뺄 성분으로 찾기
           </Link>
-        )}
-        {!cosmetics.includes(filters.category) && (
-          <Chips label="성별">
-            {(["female", "male"] as const).map((side) => (
-              <Chip
-                key={side}
-                pressed={filters.clothes_for === side}
-                onClick={() =>
-                  update({
-                    clothes_for:
-                      filters.clothes_for === side ? undefined : side,
-                  })
-                }
-              >
-                {sideLabels[side]}
-              </Chip>
-            ))}
-          </Chips>
         )}
         <Chips label="가격">
           {priceBands.map(([name, min, max]) => {
@@ -342,7 +285,10 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
                   className={outlineButton}
                   onClick={() => {
                     const sorted = params.get("sort");
-                    setParams(sorted ? { sort: sorted } : {});
+                    setParams({
+                      ...(menu && { menu: menu.value }),
+                      ...(sorted && { sort: sorted }),
+                    });
                   }}
                 >
                   필터 모두 풀기
@@ -353,7 +299,7 @@ export function ProductList({ page }: { page?: "new" | "sale" }) {
             )}
           </div>
         )}
-        <ul className="-mx-4 grid grid-cols-2 gap-x-0.5 gap-y-6 md:mx-0 md:grid-cols-3 md:gap-y-7">
+        <ul className="-mx-4 grid grid-cols-2 gap-x-0.5 gap-y-6 md:mx-0 md:grid-cols-4 md:gap-y-7">
           {items?.map((product, i) => (
             <ProductCard
               key={product.id}
