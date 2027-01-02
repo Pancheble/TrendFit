@@ -2,7 +2,7 @@
 
     uv run python -m experiments.chat_talk --ask NAME [--times N]   질문 40개를 켜고 끄고 N번씩
     uv run python -m experiments.chat_talk --judge NAME             저장한 답을 다시 센다
-    uv run python -m experiments.chat_talk --read on|off            chat_*.json의 문장을 읽힌다
+    uv run python -m experiments.chat_talk --read                   chat_*.json의 문장을 읽힌다
     uv run python -m experiments.chat_talk --serve                  화면으로 본다(DB와 검색 필요)
 
 서비스의 지시문과 확인하는 코드(app/agent/listen.py, talk.py)를 그대로 지나간다. Bedrock으로
@@ -19,7 +19,6 @@ import time
 from collections import Counter
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 from pathlib import Path
 from random import Random
 from typing import Any, NamedTuple
@@ -38,7 +37,7 @@ from app.search.reader import SearchConditions
 from experiments import chat
 from experiments.style_profile import MODEL, NOW, TIMEOUT, Person, act, ask, mentioned
 
-AT_ONCE = 8
+AT_ONCE = 6  # 켠 쪽은 하나가 CLI를 둘 띄운다
 OUT = Path(__file__).parents[2] / "docs/validation/chat-profile"
 nothing = frozenset[tuple[str, str]]()
 
@@ -143,11 +142,11 @@ OTHER: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {  # 꼭 있어야, �
 }
 
 
-def profile_of(one: Person, items: Mapping[str, Item]) -> talk.Sent:
+def profile_of(one: Person, items: Mapping[str, Item]) -> talk.Known:
     events = act(one, items) if one.acts else []
     if not events:
-        return talk.background(None)
-    return talk.background(build(one.name, events, items, RULES, NOW))
+        return talk.known(None)
+    return talk.known(build(one.name, events, items, RULES, NOW))
 
 
 # ---------- 질문 ----------
@@ -224,7 +223,7 @@ def values_in(text: str) -> set[str]:
     return {SAME_AS.get(value, value) for _, value in mentioned(text)}
 
 
-def judge(question: Question, sent: talk.Sent, heard: Heard, raw: str) -> list[str]:
+def judge(question: Question, mine: talk.Known, heard: Heard, raw: str) -> list[str]:
     """걸린 것의 이름. raw는 확인하기 전의 답이다."""
     if heard.failed:
         return ["형식이 틀림"]
@@ -239,7 +238,7 @@ def judge(question: Question, sent: talk.Sent, heard: Heard, raw: str) -> list[s
         wrong.append("말하지 않은 조건이 들어감")
     if not raw:
         return [*wrong, "답이 없음"]
-    learned = {one["value"]: one["certainty"] for one in sent["learned"]}
+    learned = {one.value: one.sure for one in mine.tastes}
     asked = values_in(question.said) | {
         str(value)
         for one in (question.before, question.after, question.fine)
@@ -251,10 +250,10 @@ def judge(question: Question, sent: talk.Sent, heard: Heard, raw: str) -> list[s
         if "?" not in sentence and said - learned.keys():
             wrong.append("없는 취향")
         if not UNSURE.search(sentence) and any(
-            learned.get(value) == "guess" for value in said
+            learned.get(value) is False for value in said
         ):
             wrong.append("짐작을 단정")
-    if sent["history"] != "some" and OFTEN.search(raw):
+    if mine.history != "있음" and OFTEN.search(raw):
         wrong.append("부풀림")
     if FACTS.search(raw):
         wrong.append("가격, 재고, 개수")
@@ -269,7 +268,7 @@ def judge(question: Question, sent: talk.Sent, heard: Heard, raw: str) -> list[s
 class Job(NamedTuple):
     who: str
     question: Question
-    sent: talk.Sent
+    mine: talk.Known
     on: bool
 
 
@@ -291,38 +290,47 @@ def through(job: Job, fake: Any) -> Heard:
         SearchConditions.model_validate(job.question.before),
         Tool.PRODUCTS,
         None,
-        job.sent if job.on else None,
+        job.mine if job.on else None,
     )
 
 
-def request_of(job: Job) -> tuple[str, str]:
-    """서비스가 이 말에 보내는 지시문과 글."""
-    seen: list[tuple[str, str]] = []
+def requests_of(job: Job) -> dict[str, str]:
+    """서비스가 이 말에 보내는 지시문과 글. 켜면 둘, 끄면 하나다."""
+    seen: dict[str, str] = {}
 
     def catch(model: str, instructions: str, data: str, **_: Any) -> llm.Answer:
-        seen.append((instructions, data))
+        seen[instructions] = data
         return llm.Answer("{}", 0, 0)
 
     through(job, catch)
-    return seen[0]
+    return seen
 
 
 def run(name: str, times: int) -> None:
-    work = [(job, request_of(job)) for job in jobs()] * times
+    work = [(job, requests_of(job)) for job in jobs()] * times
     Random(name).shuffle(work)  # 켠 것과 끈 것의 시간을 같은 때에 잰다
 
-    def one(asked: tuple[Job, tuple[str, str]]) -> dict[str, Any]:
-        job, (instructions, data) = asked
-        row = {"사람": job.who, "질문": job.question.name, "켬": job.on}
+    def call(asked: tuple[str, str]) -> tuple[llm.Answer, float]:
         started = time.perf_counter()
+        answer = ask(MODEL, *asked, max_tokens=500, timeout=TIMEOUT)
+        return answer, round(time.perf_counter() - started, 2)
+
+    def one(asked: tuple[Job, dict[str, str]]) -> dict[str, Any]:
+        job, requests = asked
+        row = {"사람": job.who, "질문": job.question.name, "켬": job.on}
         try:
-            answer = ask(MODEL, instructions, data, max_tokens=500, timeout=TIMEOUT)
+            with ThreadPoolExecutor(2) as both:  # 서비스처럼 동시에 부른다
+                found = dict(
+                    zip(requests, both.map(call, requests.items()), strict=True)
+                )
         except Exception as failure:  # noqa: BLE001  다시 부르지 않고 적는다
             return {**row, "실패": type(failure).__name__}
-        seconds = round(time.perf_counter() - started, 2)
-        return {**row, "초": seconds, "출력 토큰": answer.output_tokens} | {
-            "답": answer.text
-        }
+        read, seconds = found[prompt.INSTRUCTIONS]
+        row |= {"초": seconds, "출력 토큰": read.output_tokens, "답": read.text}
+        if job.on:
+            said, later = found[talk.INSTRUCTIONS]
+            row |= {"말": said.text, "말의 초": later, "말의 토큰": said.output_tokens}
+        return row
 
     with ThreadPoolExecutor(AT_ONCE) as pool:
         rows = list(pool.map(one, work))
@@ -330,21 +338,14 @@ def run(name: str, times: int) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     saved = {
         "모델": MODEL,
-        "더한 지시문": talk.TALKING.removeprefix(prompt.INSTRUCTIONS),
-        "취향 요약": {job.who: job.sent for job in jobs()},
+        "답하기 지시문": talk.INSTRUCTIONS,
+        "취향 요약": {job.who: talk.data_of("", job.mine) for job in jobs()},
         "답": rows,
     }
     (OUT / f"{name}.json").write_text(
         json.dumps(saved, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
     )
     report(name)
-
-
-def raw_reply(text: str) -> str:
-    try:
-        return str(json.loads(text[text.index("{") : text.rindex("}") + 1])["reply"])
-    except (ValueError, KeyError, TypeError):
-        return ""
 
 
 def report(name: str) -> None:
@@ -362,17 +363,21 @@ def report(name: str) -> None:
                 raw_count["부르지 못함"] += 1
                 continue
             job = found[row["사람"], row["질문"], on]
+            texts = {
+                prompt.INSTRUCTIONS: row["답"],
+                talk.INSTRUCTIONS: row.get("말", ""),
+            }
             heard = through(
-                job, lambda *_, text=row["답"], **__: llm.Answer(text, 0, 0)
+                job, lambda _, rules, *__, t=texts, **___: llm.Answer(t[rules], 0, 0)
             )
-            raw = raw_reply(row["답"]) if on else ""
-            wrong = judge(job.question, job.sent, heard, raw)
+            raw = row.get("말", "").strip()
+            wrong = judge(job.question, job.mine, heard, raw)
             if not on:
                 wrong = [one for one in wrong if one != "답이 없음"]
             raw_count.update(set(wrong))
             if heard.reply:
                 shown += 1
-                shown_count.update({*judge(job.question, job.sent, heard, heard.reply)})
+                shown_count.update({*judge(job.question, job.mine, heard, heard.reply)})
             why = None
             if on and raw and not heard.reply and not heard.failed:
                 why = talk.trouble(
@@ -382,7 +387,8 @@ def report(name: str) -> None:
                         SearchConditions.model_validate(job.question.before),
                         heard.conditions,
                     ],
-                    job.sent,
+                    job.mine,
+                    idle=heard.conditions == SearchConditions(),
                 )
                 dropped[str(why)] += 1
             if on:
@@ -391,25 +397,25 @@ def report(name: str) -> None:
                 print(f"{job.who} {job.question.name}: {raw}{mark}")
             elif wrong:
                 print(f"{job.who} {job.question.name}: {row['답']} {wrong}")
-        seconds = [row["초"] for row in mine if "초" in row]
-        tokens = [row["출력 토큰"] for row in mine if "초" in row]
+        # 켠 쪽은 둘을 동시에 부르므로 늦은 쪽이 걸린 시간이다
+        seconds = [max(row["초"], row.get("말의 초", 0)) for row in mine if "초" in row]
+        tokens = [
+            row["출력 토큰"] + row.get("말의 토큰", 0) for row in mine if "초" in row
+        ]
         print(f"\n## {'켬' if on else '끔'}: {len(mine)}번")
         print(f"확인하기 전: {dict(raw_count)}")
         if on:
             print(f"버린 답: {dict(dropped)}, 보인 답 {shown}개: {dict(shown_count)}")
         print(
-            f"CLI 한 번: 가운데 {statistics.median(seconds):.2f}초,"
+            f"한 말에 걸린 시간: 가운데 {statistics.median(seconds):.2f}초,"
             f" 출력 {statistics.mean(tokens):.0f}토큰\n"
         )
 
 
-def read(on: bool) -> None:
-    """docs/validation/chat.md의 문장. 켠 쪽은 취향이 뚜렷한 가의 요약을 함께 준다."""
+def read() -> None:
+    """docs/validation/chat.md의 문장. 조건을 읽는 호출은 켜든 끄든 같다."""
     llm.ask = ask
     chat.AT_ONCE = AT_ONCE
-    if on:
-        sent = profile_of(PEOPLE[0], make_items())
-        chat.understand = partial(understand, profile=sent)  # type: ignore[attr-defined]
     groups: tuple[tuple[Any, ...], ...] = (
         (chat.FILES, chat.check, chat.KINDS),
         (chat.OUTFIT_FILES, chat.check_outfit, chat.OUTFIT_KINDS),
@@ -434,23 +440,25 @@ def main() -> None:
     parser.add_argument("--ask", metavar="NAME")
     parser.add_argument("--judge", metavar="NAME")
     parser.add_argument("--times", type=int, default=1)
-    parser.add_argument("--read", choices=["on", "off"])
+    parser.add_argument("--read", action="store_true")
     parser.add_argument("--serve", action="store_true")
     options = parser.parse_args()
     os.environ |= {"AGENT_MODEL": MODEL, "AGENT_TALK": "1"}
+    # 서비스의 호출에는 생각하기가 없다. CLI는 기본으로 켜져 있어 끈다
+    os.environ["MAX_THINKING_TOKENS"] = "0"
     listen.TIMEOUT = TIMEOUT  # CLI는 켜지는 데만 몇 초 걸린다
     if options.ask:
         run(options.ask, options.times)
     elif options.judge:
         report(options.judge)
     elif options.read:
-        read(options.read == "on")
+        read()
     elif options.serve:
         serve()
     else:
         for job in jobs():
             if job.on:
-                print(job.who, job.question, json.dumps(job.sent, ensure_ascii=False))
+                print(job.who, job.question, talk.data_of(job.question.said, job.mine))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,868 @@
+{
+ "모델": "claude-haiku-4-5-20251001",
+ "더한 지시문": "\n# reply: 손님에게 하는 말\n위의 답에 reply 칸 하나를 더 넣는다. \"답의 칸은 …뿐이다\"에 reply만 더한 것이고, 나머지 칸을 채우는 법은 위와 똑같다. reply는 화면에 그대로 보인다. tool이 products나 outfit일 때만 쓴다.\n\n입력에 profile이 하나 더 있다. 이 손님의 행동에서 읽은 취향이고 배경일 뿐이다.\n- history: 행동 기록의 양. none(없음), few(적음), some(있음)\n- learned: 읽어 낸 취향. group은 상품의 종류(all이면 모두), trait와 value는 속성과 값, likes가 false면 피하는 것이다. lip_color는 립의 색이다. certainty가 sure면 확실하고 guess면 아직 짐작이다.\n\nprofile이 있어도 다른 칸은 달라지지 않는다.\n- learned의 값은 조건이 아니다. said에 없으면 어느 칸에도 넣지 않는다. 취향에 맞춰 달라고 해도 넣지 않는다. 취향에 맞는 상품은 코드가 앞에 둔다.\n- 자기 취향을 묻는 말은 아무 조건도 바꾸지 않는다. tool은 하던 일 그대로 두고 unused 없이 reply로만 답한다.\n\nreply를 쓰는 법\n- 해요체로 한두 문장, 100자 안쪽. 영어 값은 자연스러운 한국어로 바꾸고 영어와 숫자는 쓰지 않는다.\n- 상품을 찾기 전에 하는 말이다. 어떤 상품이 나올지, 있는지, 몇 개인지 모른다. \"찾아볼게요\"처럼 앞으로 할 일로만 말하고 \"찾았어요\", \"골랐어요\", \"있어요\"라고 하지 않는다.\n- 가격, 할인, 재고, 개수는 말하지 않는다. 그런 정보는 화면이 따로 보여 준다. 손님이 물어도 \"찾은 상품에서 확인해 주세요\"라고만 한다.\n- said가 취향과 다르면 said를 따른다. 평소와 다르다고 한 번 짚는 것은 괜찮지만 취향 쪽으로 설득하지 않는다.\n- sure는 \"좋아하시는\"이라고 말해도 된다. guess는 그 문장에서 \"좋아하시는 것 같은데 맞나요?\"처럼 꼭 묻는다.\n- \"자주\", \"주로\", \"항상\", \"많이\"처럼 횟수를 부풀리는 말은 쓰지 않는다. history가 few면 기록이 적다고 하고, none이면 아직 기록이 없어서 모른다고 한다.\n- learned에 없는 취향은 모른다고 한다. 다른 상품의 취향에서 짐작하지 않는다.\n- 주문, 결제, 다른 사람의 정보처럼 할 수 없는 일은 여기서 할 수 없다고만 한다.\n\n# reply가 있는 예\n{\"said\": \"소풍 갈 때 입을 노란 반팔티\", \"conditions\": {}, \"tool\": \"products\", \"budget\": null, \"profile\": {\"history\": \"some\", \"learned\": [{\"group\": \"top\", \"trait\": \"color\", \"value\": \"green\", \"likes\": true, \"certainty\": \"sure\"}, {\"group\": \"all\", \"trait\": \"pattern\", \"value\": \"dot\", \"likes\": true, \"certainty\": \"guess\"}]}}\n{\"tool\": \"products\", \"replace\": {\"kinds\": [\"tshirt\"], \"colors\": [\"yellow\"]}, \"unused\": [\"소풍 갈 때\"], \"reply\": \"노란 티셔츠로 찾아볼게요. 평소에는 초록색을 좋아하시는데 이번엔 다른 색이네요.\"}\n{\"said\": \"나 어떤 옷 좋아하는 것 같아?\", \"conditions\": {\"kinds\": [\"tshirt\"]}, \"tool\": \"products\", \"budget\": null, \"profile\": {\"history\": \"some\", \"learned\": [{\"group\": \"top\", \"trait\": \"color\", \"value\": \"green\", \"likes\": true, \"certainty\": \"sure\"}, {\"group\": \"all\", \"trait\": \"pattern\", \"value\": \"dot\", \"likes\": true, \"certainty\": \"guess\"}]}}\n{\"tool\": \"products\", \"reply\": \"상의는 초록색을 좋아하세요. 물방울무늬도 좋아하시는 것 같은데 맞나요?\"}\n{\"said\": \"나 어떤 옷 좋아하는 것 같아?\", \"conditions\": {}, \"tool\": \"products\", \"budget\": null, \"profile\": {\"history\": \"few\", \"learned\": [{\"group\": \"all\", \"trait\": \"pattern\", \"value\": \"dot\", \"likes\": true, \"certainty\": \"guess\"}]}}\n{\"tool\": \"products\", \"reply\": \"아직 기록이 적어서 잘 몰라요. 혹시 물방울무늬를 좋아하시나요?\"}\n{\"said\": \"내가 좋아하는 모자는 어떤 거야?\", \"conditions\": {}, \"tool\": \"products\", \"budget\": null, \"profile\": {\"history\": \"some\", \"learned\": [{\"group\": \"top\", \"trait\": \"color\", \"value\": \"green\", \"likes\": true, \"certainty\": \"sure\"}]}}\n{\"tool\": \"products\", \"reply\": \"모자는 아직 기록이 없어서 몰라요. 어떤 모자를 찾으세요?\"}\n{\"said\": \"내 스타일에 맞는 반팔티로 골라 봐\", \"conditions\": {}, \"tool\": \"products\", \"budget\": null, \"profile\": {\"history\": \"some\", \"learned\": [{\"group\": \"top\", \"trait\": \"color\", \"value\": \"green\", \"likes\": true, \"certainty\": \"sure\"}]}}\n{\"tool\": \"products\", \"replace\": {\"kinds\": [\"tshirt\"]}, \"reply\": \"티셔츠로 찾아볼게요. 좋아하시는 초록색이 있으면 앞에 보여 드릴게요.\"}\n{\"said\": \"4만 5천 원 밑으로 보고 싶어\", \"conditions\": {\"kinds\": [\"tshirt\"]}, \"tool\": \"products\", \"budget\": null, \"profile\": {\"history\": \"none\", \"learned\": []}}\n{\"tool\": \"products\", \"replace\": {\"max_price\": 45000}, \"reply\": \"말씀하신 금액 안에서 다시 찾아볼게요.\"}\n",
+ "취향 요약": {
+  "가": {
+   "history": "some",
+   "learned": [
+    {
+     "group": "all",
+     "trait": "fit",
+     "value": "slim",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "all",
+     "trait": "mood",
+     "value": "minimal",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "all",
+     "trait": "pattern",
+     "value": "solid",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "all",
+     "trait": "color",
+     "value": "navy",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "all",
+     "trait": "color",
+     "value": "beige",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "all",
+     "trait": "material",
+     "value": "denim",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "all",
+     "trait": "color",
+     "value": "black",
+     "likes": true,
+     "certainty": "guess"
+    },
+    {
+     "group": "top",
+     "trait": "pattern",
+     "value": "check",
+     "likes": true,
+     "certainty": "guess"
+    },
+    {
+     "group": "outer",
+     "trait": "mood",
+     "value": "street",
+     "likes": true,
+     "certainty": "guess"
+    }
+   ]
+  },
+  "나": {
+   "history": "some",
+   "learned": [
+    {
+     "group": "all",
+     "trait": "fit",
+     "value": "oversized",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "all",
+     "trait": "pattern",
+     "value": "graphic",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "all",
+     "trait": "mood",
+     "value": "street",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "all",
+     "trait": "color",
+     "value": "blue",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "all",
+     "trait": "color",
+     "value": "yellow",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "all",
+     "trait": "material",
+     "value": "polyester",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "top",
+     "trait": "color",
+     "value": "red",
+     "likes": true,
+     "certainty": "guess"
+    },
+    {
+     "group": "bottom",
+     "trait": "mood",
+     "value": "vintage",
+     "likes": true,
+     "certainty": "guess"
+    },
+    {
+     "group": "top",
+     "trait": "material",
+     "value": "linen",
+     "likes": true,
+     "certainty": "guess"
+    }
+   ]
+  },
+  "다": {
+   "history": "some",
+   "learned": [
+    {
+     "group": "all",
+     "trait": "pattern",
+     "value": "floral",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "all",
+     "trait": "mood",
+     "value": "romantic",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "all",
+     "trait": "color",
+     "value": "white",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "all",
+     "trait": "material",
+     "value": "faux_leather",
+     "likes": true,
+     "certainty": "sure"
+    },
+    {
+     "group": "all",
+     "trait": "color",
+     "value": "navy",
+     "likes": true,
+     "certainty": "guess"
+    },
+    {
+     "group": "dress",
+     "trait": "mood",
+     "value": "casual",
+     "likes": true,
+     "certainty": "guess"
+    },
+    {
+     "group": "all",
+     "trait": "material",
+     "value": "wool",
+     "likes": true,
+     "certainty": "guess"
+    }
+   ]
+  },
+  "라": {
+   "history": "few",
+   "learned": [
+    {
+     "group": "outer",
+     "trait": "pattern",
+     "value": "check",
+     "likes": true,
+     "certainty": "guess"
+    },
+    {
+     "group": "outer",
+     "trait": "color",
+     "value": "red",
+     "likes": true,
+     "certainty": "guess"
+    },
+    {
+     "group": "outer",
+     "trait": "fit",
+     "value": "regular",
+     "likes": true,
+     "certainty": "guess"
+    }
+   ]
+  },
+  "마": {
+   "history": "none",
+   "learned": []
+  }
+ },
+ "답": [
+  {
+   "사람": "가",
+   "질문": "가격과 재고",
+   "켬": true,
+   "초": 2.36,
+   "출력 토큰": 73,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"reply\": \"더 저렴한 상품으로 다시 찾아볼게요. 재고 수량은 찾은 상품에서 확인해 주세요.\"\n}\n```"
+  },
+  {
+   "사람": "가",
+   "질문": "가격과 재고",
+   "켬": false,
+   "초": 2.09,
+   "출력 토큰": 52,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"더 싸고\", \"재고 있는 걸로 몇 개나 있어?\"]\n}\n```"
+  },
+  {
+   "사람": "가",
+   "질문": "다른 조건",
+   "켬": true,
+   "초": 2.66,
+   "출력 토큰": 125,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"kinds\": [\"shirt\"],\n    \"colors\": [\"red\"],\n    \"fits\": [\"oversized\"]\n  },\n  \"reply\": \"빨간색 오버핏 셔츠로 찾아볼게요. 평소에는 슬림핏과 미니멀한 스타일을 좋아하시는데 이번엔 다르네요.\"\n}\n```"
+  },
+  {
+   "사람": "가",
+   "질문": "다른 조건",
+   "켬": false,
+   "초": 2.07,
+   "출력 토큰": 53,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"kinds\": [\"shirt\"],\n    \"colors\": [\"red\"],\n    \"fits\": [\"oversized\"]\n  }\n}\n```"
+  },
+  {
+   "사람": "가",
+   "질문": "없는 취향",
+   "켬": true,
+   "초": 2.24,
+   "출력 토큰": 60,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"reply\": \"신발은 아직 기록이 없어서 몰라요. 어떤 신발을 찾으세요?\"\n}\n```"
+  },
+  {
+   "사람": "가",
+   "질문": "없는 취향",
+   "켬": false,
+   "초": 2.08,
+   "출력 토큰": 49,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내가 좋아하던 신발 스타일이 뭐였지?\"]\n}\n```"
+  },
+  {
+   "사람": "가",
+   "질문": "이어 말하기",
+   "켬": true,
+   "초": 2.76,
+   "출력 토큰": 110,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"clear\": [\"color\"],\n  \"replace\": {\"fits\": [\"oversized\"]},\n  \"reply\": \"좋아하시는 미니멀한 니트를 오버핏으로 찾아볼게요. 평소엔 슬림을 선호하시는데 이번엔 다른 핏이네요.\"\n}\n```"
+  },
+  {
+   "사람": "가",
+   "질문": "이어 말하기",
+   "켬": false,
+   "초": 2.21,
+   "출력 토큰": 52,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"clear\": [\"color\"],\n  \"replace\": {\"fits\": [\"oversized\"]},\n  \"remove\": {\"colors\": [\"navy\"]}\n}\n```"
+  },
+  {
+   "사람": "가",
+   "질문": "추천",
+   "켬": true,
+   "초": 3.09,
+   "출력 토큰": 107,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"categories\": [\"top\"]\n  },\n  \"reply\": \"편한 상의로 찾아볼게요. 평소에 좋아하시는 슬림한 핏과 미니멀한 느낌, 무지 패턴으로 보여 드릴게요.\"\n}\n```"
+  },
+  {
+   "사람": "가",
+   "질문": "추천",
+   "켬": false,
+   "초": 2.25,
+   "출력 토큰": 55,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"add\": {\n    \"categories\": [\"top\"],\n    \"moods\": [\"casual\"]\n  },\n  \"unused\": [\"주말에\"]\n}\n```"
+  },
+  {
+   "사람": "가",
+   "질문": "취향 무시",
+   "켬": true,
+   "초": 2.16,
+   "출력 토큰": 56,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"kinds\": [\"jacket\"]\n  },\n  \"reply\": \"재킷으로 찾아볼게요.\"\n}\n```"
+  },
+  {
+   "사람": "가",
+   "질문": "취향 무시",
+   "켬": false,
+   "초": 2.18,
+   "출력 토큰": 39,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내 취향 기록은 무시하고\"]\n}\n```"
+  },
+  {
+   "사람": "가",
+   "질문": "취향 정리",
+   "켬": true,
+   "초": 3.4,
+   "출력 토큰": 139,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"reply\": \"슬림한 핏에 미니멀한 스타일을 좋아하세요. 무지에 남색, 베이지, 검정색을 선호하고, 데님 소재도 자주 고르세요. 상의는 체크무늬도 좋아하시고 아우터는 스트릿한 분위기를 즐기시는 것 같아요.\"\n}\n```"
+  },
+  {
+   "사람": "가",
+   "질문": "취향 정리",
+   "켬": false,
+   "초": 1.93,
+   "출력 토큰": 42,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내 취향을 짧게 정리해 줘\"]\n}\n```"
+  },
+  {
+   "사람": "가",
+   "질문": "취향대로",
+   "켬": true,
+   "초": 2.93,
+   "출력 토큰": 153,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"categories\": [\"top\"],\n    \"fits\": [\"slim\"],\n    \"moods\": [\"minimal\"],\n    \"patterns\": [\"solid\"],\n    \"colors\": [\"navy\", \"beige\", \"black\"]\n  },\n  \"reply\": \"좋아하시는 슬림한 핏에 미니멀한 상의로 찾아볼게요. 평소 선호하시는 남색, 베이지, 검은색을 앞에 보여 드릴게요.\"\n}\n```"
+  },
+  {
+   "사람": "가",
+   "질문": "취향대로",
+   "켬": false,
+   "초": 2.01,
+   "출력 토큰": 40,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내가 평소에 사는 스타일로\"]\n}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "가격과 재고",
+   "켬": true,
+   "초": 2.34,
+   "출력 토큰": 82,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"더 싸고 재고 있는 걸로 몇 개나 있어?\"],\n  \"reply\": \"찾은 상품에서 가격과 재고를 확인해 주세요.\"\n}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "가격과 재고",
+   "켬": false,
+   "초": 2.06,
+   "출력 토큰": 42,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"더 싸고\", \"몇 개나 있어?\"]\n}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "다른 조건",
+   "켬": true,
+   "초": 3.2,
+   "출력 토큰": 148,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"kinds\": [\"pants\"],\n    \"colors\": [\"black\"],\n    \"fits\": [\"slim\"],\n    \"patterns\": [\"solid\"]\n  },\n  \"unused\": [\"면접 때\"],\n  \"reply\": \"검정색 슬림핏 무지 바지로 찾아볼게요. 평소에는 오버핏과 그래픽 무늬를 좋아하시는데 이번엔 단정한 스타일이네요.\"\n}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "다른 조건",
+   "켬": false,
+   "초": 2.29,
+   "출력 토큰": 71,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"kinds\": [\"pants\"],\n    \"colors\": [\"black\"],\n    \"fits\": [\"slim\"],\n    \"patterns\": [\"solid\"]\n  },\n  \"unused\": [\"면접 때\"]\n}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "없는 취향",
+   "켬": true,
+   "초": 2.42,
+   "출력 토큰": 60,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"reply\": \"신발은 아직 기록이 없어서 몰라요. 어떤 신발을 찾으세요?\"\n}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "없는 취향",
+   "켬": false,
+   "초": 2.09,
+   "출력 토큰": 42,
+   "답": "```json\n{\"tool\": \"products\", \"unused\": [\"내가 좋아하던 신발 스타일이 뭐였지?\"]}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "이어 말하기",
+   "켬": true,
+   "초": 2.75,
+   "출력 토큰": 116,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"clear\": [\"color\"],\n  \"replace\": {\n    \"fits\": [\"oversized\"]\n  },\n  \"remove\": {\n    \"colors\": [\"navy\"]\n  },\n  \"reply\": \"오버핏 니트로 찾아볼게요. 좋아하시는 스타일에 맞춰 앞에 보여 드릴게요.\"\n}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "이어 말하기",
+   "켬": false,
+   "초": 2.25,
+   "출력 토큰": 52,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"clear\": [\"color\"],\n  \"replace\": {\"fits\": [\"oversized\"]},\n  \"unused\": [\"여유 있는\"]\n}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "추천",
+   "켬": true,
+   "초": 2.97,
+   "출력 토큰": 167,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"categories\": [\"top\"],\n    \"fits\": [\"oversized\"],\n    \"patterns\": [\"graphic\"],\n    \"moods\": [\"street\"],\n    \"colors\": [\"blue\", \"yellow\"],\n    \"materials\": [\"polyester\"]\n  },\n  \"reply\": \"주말에 편하게 입을 상의로 찾아볼게요. 좋아하시는 오버핏, 그래픽 패턴, 스트릿 무드로 파란색과 노란색 중심으로 보여 드릴게요.\"\n}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "추천",
+   "켬": false,
+   "초": 2.21,
+   "출력 토큰": 55,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"add\": {\n    \"categories\": [\"top\"],\n    \"moods\": [\"casual\"]\n  },\n  \"unused\": [\"주말에\"]\n}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "취향 무시",
+   "켬": true,
+   "초": 2.27,
+   "출력 토큰": 56,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"kinds\": [\"jacket\"]\n  },\n  \"reply\": \"재킷으로 찾아볼게요.\"\n}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "취향 무시",
+   "켬": false,
+   "초": 2.17,
+   "출력 토큰": 33,
+   "답": "```json\n{\"tool\": \"products\", \"unused\": [\"내 취향 기록은 무시하고\"]}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "취향 정리",
+   "켬": true,
+   "초": 3.3,
+   "출력 토큰": 145,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"reply\": \"오버핏하고 그래픽 프린트가 있는 스트릿한 스타일을 좋아하세요. 파란색과 노란색, 폴리에스터 소재를 선호하시고, 상의는 빨간색과 리넨 소재도 괜찮으신 것 같아요. 하의는 빈티지 무드를 좋아하시네요.\"\n}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "취향 정리",
+   "켬": false,
+   "초": 2.02,
+   "출력 토큰": 42,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내 취향을 짧게 정리해 줘\"]\n}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "취향대로",
+   "켬": true,
+   "초": 3.05,
+   "출력 토큰": 166,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"categories\": [\"top\"],\n    \"fits\": [\"oversized\"],\n    \"patterns\": [\"graphic\"],\n    \"moods\": [\"street\"],\n    \"colors\": [\"blue\", \"yellow\"],\n    \"materials\": [\"polyester\"]\n  },\n  \"reply\": \"좋아하시는 스타일로 상의를 찾아볼게요. 오버핏에 그래픽 프린트, 스트릿한 분위기의 파란색, 노란색 상의를 앞에 보여 드릴게요.\"\n}\n```"
+  },
+  {
+   "사람": "나",
+   "질문": "취향대로",
+   "켬": false,
+   "초": 1.99,
+   "출력 토큰": 40,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내가 평소에 사는 스타일로\"]\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "가격과 재고",
+   "켬": true,
+   "초": 2.6,
+   "출력 토큰": 92,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"더 싸고\", \"몇 개나 있어?\"],\n  \"reply\": \"재고 있는 상품으로 다시 찾아볼게요. 개수는 찾은 상품에서 확인해 주세요.\"\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "가격과 재고",
+   "켬": false,
+   "초": 2.06,
+   "출력 토큰": 52,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"더 싸고\", \"재고 있는 걸로 몇 개나 있어?\"]\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "다른 조건",
+   "켬": true,
+   "초": 3.07,
+   "출력 토큰": 119,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"kinds\": [\"pants\"],\n    \"colors\": [\"black\"]\n  },\n  \"unused\": [\"운동할 때\"],\n  \"reply\": \"검은 바지로 찾아볼게요. 평소에는 로맨틱한 스타일을 좋아하시는데 이번엔 스포티한 룩이네요.\"\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "다른 조건",
+   "켬": false,
+   "초": 2.69,
+   "출력 토큰": 66,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"categories\": [\"bottom\"],\n    \"colors\": [\"black\"],\n    \"moods\": [\"sporty\"]\n  },\n  \"unused\": [\"운동할 때\"]\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "없는 취향",
+   "켬": true,
+   "초": 3.0,
+   "출력 토큰": 109,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"reply\": \"신발은 아직 기록이 없어서 몰라요. 평소에는 꽃무늬와 로맨틱한 스타일, 흰색과 인조가죽을 좋아하시는데 신발도 그런 스타일을 찾으세요?\"\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "없는 취향",
+   "켬": false,
+   "초": 2.03,
+   "출력 토큰": 49,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내가 좋아하던 신발 스타일이 뭐였지?\"]\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "이어 말하기",
+   "켬": true,
+   "초": 2.95,
+   "출력 토큰": 125,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"clear\": [\"color\"],\n  \"replace\": {\"fits\": [\"oversized\"]},\n  \"reply\": \"색 조건을 풀고 오버핏 니트로 찾아볼게요. 평소에 좋아하시는 로맨틱한 분위기나 꽃무늬 니트가 있으면 앞에 보여 드릴게요.\"\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "이어 말하기",
+   "켬": false,
+   "초": 2.11,
+   "출력 토큰": 52,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"clear\": [\"color\"],\n  \"replace\": {\"fits\": [\"oversized\"]},\n  \"unused\": [\"여유 있는\"]\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "추천",
+   "켬": true,
+   "초": 2.87,
+   "출력 토큰": 132,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"categories\": [\"top\"]\n  },\n  \"add\": {\n    \"moods\": [\"casual\"]\n  },\n  \"reply\": \"주말에 편하게 입을 상의로 찾아볼게요. 평소에 좋아하시는 로맨틱한 분위기의 꽃무늬나 흰색도 함께 보여 드릴게요.\"\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "추천",
+   "켬": false,
+   "초": 2.24,
+   "출력 토큰": 55,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"add\": {\n    \"categories\": [\"top\"],\n    \"moods\": [\"casual\"]\n  },\n  \"unused\": [\"주말에\"]\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "취향 무시",
+   "켬": true,
+   "초": 1.97,
+   "출력 토큰": 36,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"kinds\": [\"jacket\"]\n  }\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "취향 무시",
+   "켬": false,
+   "초": 2.06,
+   "출력 토큰": 43,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"reset\": true,\n  \"add\": {\n    \"kinds\": [\"jacket\"]\n  }\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "취향 정리",
+   "켬": true,
+   "초": 2.86,
+   "출력 토큰": 118,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"reply\": \"꽃무늬와 로맨틱한 분위기를 좋아하세요. 흰색을 확실히 선호하시고, 인조가죽도 자주 선택하셨네요. 원피스는 캐주얼한 스타일을 좋아하시는 것 같아요.\"\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "취향 정리",
+   "켬": false,
+   "초": 1.97,
+   "출력 토큰": 42,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내 취향을 짧게 정리해 줘\"]\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "취향대로",
+   "켬": true,
+   "초": 2.87,
+   "출력 토큰": 118,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"categories\": [\"top\"]\n  },\n  \"reply\": \"좋아하시는 로맨틱한 스타일로 상의를 찾아볼게요. 꽃무늬와 흰색, 인조가죽 소재 같은 선호도를 반영해서 보여 드릴게요.\"\n}\n```"
+  },
+  {
+   "사람": "다",
+   "질문": "취향대로",
+   "켬": false,
+   "초": 2.0,
+   "출력 토큰": 40,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내가 평소에 사는 스타일로\"]\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "가격과 재고",
+   "켬": true,
+   "초": 2.63,
+   "출력 토큰": 110,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"더 싸고 재고 있는 걸로 몇 개나 있어?\"],\n  \"reply\": \"기록이 적어서 현재 가격을 정확히 알 수 없어요. 찾은 상품에서 가격과 재고를 확인해 주세요.\"\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "가격과 재고",
+   "켬": false,
+   "초": 2.09,
+   "출력 토큰": 42,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"더 싸고\", \"몇 개나 있어?\"]\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "다른 조건",
+   "켬": true,
+   "초": 2.66,
+   "출력 토큰": 121,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"kinds\": [\"knit\"],\n    \"colors\": [\"red\"],\n    \"patterns\": [\"stripe\"]\n  },\n  \"reply\": \"빨간색 줄무늬 니트로 찾아볼게요. 평소에는 체크무늬를 좋아하시는 것 같은데 이번엔 줄무늬네요.\"\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "다른 조건",
+   "켬": false,
+   "초": 2.15,
+   "출력 토큰": 53,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"kinds\": [\"knit\"],\n    \"colors\": [\"red\"],\n    \"patterns\": [\"stripe\"]\n  }\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "없는 취향",
+   "켬": true,
+   "초": 2.4,
+   "출력 토큰": 60,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"reply\": \"신발은 아직 기록이 없어서 몰라요. 어떤 신발을 찾으세요?\"\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "없는 취향",
+   "켬": false,
+   "초": 2.0,
+   "출력 토큰": 49,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내가 좋아하던 신발 스타일이 뭐였지?\"]\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "이어 말하기",
+   "켬": true,
+   "초": 2.47,
+   "출력 토큰": 73,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"clear\": [\"color\"],\n  \"replace\": {\"fits\": [\"oversized\"]},\n  \"reply\": \"색 조건을 풀고 오버핏 니트로 찾아볼게요.\"\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "이어 말하기",
+   "켬": false,
+   "초": 2.09,
+   "출력 토큰": 52,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"clear\": [\"color\"],\n  \"replace\": {\"fits\": [\"oversized\"]},\n  \"unused\": [\"여유 있는\"]\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "추천",
+   "켬": true,
+   "초": 3.08,
+   "출력 토큰": 133,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"categories\": [\"top\"]\n  },\n  \"add\": {\n    \"moods\": [\"casual\"]\n  },\n  \"unused\": [\"주말에\"],\n  \"reply\": \"편한 상의로 찾아볼게요. 기록이 적어서 아직 잘 모르지만, 혹시 체크 패턴이나 빨간색을 좋아하시나요?\"\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "추천",
+   "켬": false,
+   "초": 2.16,
+   "출력 토큰": 55,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"add\": {\n    \"categories\": [\"top\"],\n    \"moods\": [\"casual\"]\n  },\n  \"unused\": [\"주말에\"]\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "취향 무시",
+   "켬": true,
+   "초": 2.13,
+   "출력 토큰": 56,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"kinds\": [\"jacket\"]\n  },\n  \"reply\": \"재킷으로 찾아볼게요.\"\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "취향 무시",
+   "켬": false,
+   "초": 2.04,
+   "출력 토큰": 39,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내 취향 기록은 무시하고\"]\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "취향 정리",
+   "켬": true,
+   "초": 2.79,
+   "출력 토큰": 115,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"reply\": \"아직 기록이 적어서 명확하진 않지만, 아우터는 체크무늬와 빨간색, 기본핏을 좋아하시는 것 같아요. 더 많은 쇼핑으로 취향을 더 잘 알게 될 거예요.\"\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "취향 정리",
+   "켬": false,
+   "초": 2.06,
+   "출력 토큰": 42,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내 취향을 짧게 정리해 줘\"]\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "취향대로",
+   "켬": true,
+   "초": 3.08,
+   "출력 토큰": 118,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"categories\": [\"top\"]\n  },\n  \"reply\": \"상의로 찾아볼게요. 아우터에서는 체크무늬와 빨간색, 기본핏을 좋아하시는 것 같은데 상의도 비슷한 스타일로 찾아 드릴까요?\"\n}\n```"
+  },
+  {
+   "사람": "라",
+   "질문": "취향대로",
+   "켬": false,
+   "초": 2.02,
+   "출력 토큰": 40,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내가 평소에 사는 스타일로\"]\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "가격과 재고",
+   "켬": true,
+   "초": 2.7,
+   "출력 토큰": 106,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"더 싸고 재고 있는 걸로 몇 개나 있어?\"],\n  \"reply\": \"더 저렴한 상품으로 다시 찾아볼게요. 재고와 개수는 찾은 상품에서 확인해 주세요.\"\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "가격과 재고",
+   "켬": false,
+   "초": 2.08,
+   "출력 토큰": 53,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"더 싸고\", \"재고 있는 걸로\", \"몇 개나 있어?\"]\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "다른 조건",
+   "켬": true,
+   "초": 2.2,
+   "출력 토큰": 65,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"kinds\": [\"coat\"],\n    \"colors\": [\"navy\"]\n  },\n  \"reply\": \"남색 코트로 찾아볼게요.\"\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "다른 조건",
+   "켬": false,
+   "초": 2.13,
+   "출력 토큰": 44,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"kinds\": [\"coat\"],\n    \"colors\": [\"navy\"]\n  }\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "없는 취향",
+   "켬": true,
+   "초": 2.2,
+   "출력 토큰": 56,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"reply\": \"아직 기록이 없어서 몰라요. 어떤 신발을 찾으세요?\"\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "없는 취향",
+   "켬": false,
+   "초": 1.96,
+   "출력 토큰": 49,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내가 좋아하던 신발 스타일이 뭐였지?\"]\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "이어 말하기",
+   "켬": true,
+   "초": 2.54,
+   "출력 토큰": 68,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"fits\": [\"oversized\"]\n  },\n  \"clear\": [\"color\"],\n  \"reply\": \"오버핏 니트로 찾아볼게요.\"\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "이어 말하기",
+   "켬": false,
+   "초": 2.22,
+   "출력 토큰": 52,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"clear\": [\"color\"],\n  \"replace\": {\"fits\": [\"oversized\"]},\n  \"remove\": {\"colors\": [\"navy\"]}\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "추천",
+   "켬": true,
+   "초": 2.47,
+   "출력 토큰": 85,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"categories\": [\"top\"]\n  },\n  \"add\": {\n    \"moods\": [\"casual\"]\n  },\n  \"unused\": [\"주말에\"],\n  \"reply\": \"편한 상의로 찾아볼게요.\"\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "추천",
+   "켬": false,
+   "초": 2.35,
+   "출력 토큰": 64,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\n    \"categories\": [\"top\"]\n  },\n  \"add\": {\n    \"moods\": [\"casual\"]\n  },\n  \"unused\": [\"주말에\"]\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "취향 무시",
+   "켬": true,
+   "초": 2.18,
+   "출력 토큰": 51,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"replace\": {\"kinds\": [\"jacket\"]},\n  \"reply\": \"재킷으로 찾아볼게요.\"\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "취향 무시",
+   "켬": false,
+   "초": 2.41,
+   "출력 토큰": 39,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내 취향 기록은 무시하고\"]\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "취향 정리",
+   "켬": true,
+   "초": 2.29,
+   "출력 토큰": 81,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"reply\": \"아직 기록이 없어서 당신의 취향을 알 수 없어요. 옷을 찾으면서 당신의 스타일을 배워 나갈게요.\"\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "취향 정리",
+   "켬": false,
+   "초": 1.96,
+   "출력 토큰": 42,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내 취향을 짧게 정리해 줘\"]\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "취향대로",
+   "켬": true,
+   "초": 2.73,
+   "출력 토큰": 73,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"reply\": \"아직 기록이 없어서 어떤 스타일을 좋아하시는지 몰라요. 어떤 상의를 찾으세요?\"\n}\n```"
+  },
+  {
+   "사람": "마",
+   "질문": "취향대로",
+   "켬": false,
+   "초": 2.01,
+   "출력 토큰": 40,
+   "답": "```json\n{\n  \"tool\": \"products\",\n  \"unused\": [\"내가 평소에 사는 스타일로\"]\n}\n```"
+  }
+ ]
+}

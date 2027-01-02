@@ -4,6 +4,7 @@ Bedrock으로 나가는 자리만 바꿔 끼운다. 진짜 LLM은 부르지 않�
 """
 
 import json
+import time
 from collections.abc import Callable
 from typing import Any
 from uuid import UUID, uuid4
@@ -13,16 +14,19 @@ from botocore.exceptions import ReadTimeoutError
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from test_agent import chat, filled
-from test_agent_llm import SAME, Bedrock, bedrock
+from test_agent_llm import MODEL, SAME, Bedrock, bedrock
 from test_cart import member
 from test_search import item
 
+from app import llm
 from app.agent import listen, prompt, talk
 from app.agent.listen import Asked
 from app.catalog.models import Product
+from app.contract import Fit, Material, Mood, Pattern
 from app.db import get_engine
 from app.reco.log import Slot, Swap, mark_swap, record, record_swap
 from app.reco.models import ActionKind, Forgotten
+from app.reco.profile import Line
 from app.search import index
 from app.search.reader import Reply, SearchConditions
 
@@ -254,10 +258,39 @@ def test_립을_골라도_옷의_순서는_그대로다(
 
 
 # ---------- LLM에 보내는 것 ----------
+class Talking(Bedrock):
+    """조건을 읽는 호출과 답하는 호출에 따로 답한다."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.words: Any = "찾아볼게요."
+        self.told: list[dict[str, Any]] = []  # 답하는 호출이 받은 요청
+
+    def converse(self, **request: Any) -> dict[str, Any]:
+        if request["system"] != [{"text": talk.INSTRUCTIONS}]:
+            return super().converse(**request)
+        self.told.append(request)
+        if isinstance(self.words, Exception):
+            raise self.words
+        if callable(self.words):
+            self.words()
+        return {
+            "output": {"message": {"content": [{"text": str(self.words)}]}},
+            "usage": {"inputTokens": 10, "outputTokens": 5},
+        }
+
+    @property
+    def heard(self) -> list[Any]:
+        return [json.loads(r["messages"][0]["content"][0]["text"]) for r in self.told]
+
+
 @pytest.fixture
-def talking(bedrock: Bedrock, monkeypatch: pytest.MonkeyPatch) -> Bedrock:
+def talking(monkeypatch: pytest.MonkeyPatch) -> Talking:
+    fake = Talking()
+    monkeypatch.setenv("AGENT_MODEL", MODEL)
     monkeypatch.setenv("AGENT_TALK", "1")
-    return bedrock
+    monkeypatch.setattr(llm, "_client", lambda timeout: fake)
+    return fake
 
 
 def test_켜지_않으면_기록이_있어도_전과_똑같이_보내고_답이_없다(
@@ -276,55 +309,67 @@ def test_켜지_않으면_기록이_있어도_전과_똑같이_보내고_답이_
         }
     ]
     assert bedrock.requests[0]["system"] == [{"text": prompt.INSTRUCTIONS}]
-    # 켜지 않았는데 답을 섞어 보내면 형식이 틀린 것이다
-    bedrock.answer = {**SAME, "reply": "안녕하세요"}
-    assert chat(client, "안녕")["failed"] is True
 
 
-def test_켜면_취향_요약만_더_보내고_누구인지와_무엇을_했는지는_보내지_않는다(
-    session: Session, shop: Shop, talking: Bedrock
+def test_켜면_취향_요약은_답하는_호출에만_가고_누구인지와_무엇을_했는지는_안_간다(
+    session: Session, shop: Shop, talking: Talking
 ) -> None:
     client, user = me(session, "somebody")
     like(session, user, *shop["navy bottom"][:6])
-    talking.answer = {**SAME, "reply": "남색 바지를 좋아하세요."}
+    talking.words = "하의는 남색을 좋아하세요."
 
     found = chat(client, "내 취향 정리해 줘", conditions=PANTS)
 
-    assert found["reply"] == "남색 바지를 좋아하세요."
+    assert found["reply"] == "하의는 남색을 좋아하세요."
     assert filled(found["conditions"]) == PANTS
-    [data] = talking.data
-    navy = {"group": "bottom", "trait": "color", "value": "navy"}
-    assert data == {
-        "said": "내 취향 정리해 줘",
-        "conditions": PANTS,
-        "tool": "products",
-        "budget": None,
-        "profile": {
-            "history": "some",
-            "learned": [{**navy, "likes": True, "certainty": "sure"}],
-        },
-    }
-    assert talking.requests[0]["system"] == [{"text": talk.TALKING}]
-    assert talk.TALKING.startswith(prompt.INSTRUCTIONS)
-    sent = json.dumps(talking.requests, ensure_ascii=False, default=str)
+    # 조건을 읽는 쪽은 꺼져 있을 때와 같은 것을 받는다
+    assert talking.data == [
+        {
+            "said": "내 취향 정리해 줘",
+            "conditions": PANTS,
+            "tool": "products",
+            "budget": None,
+        }
+    ]
+    assert talking.heard == [
+        {
+            "said": "내 취향 정리해 줘",
+            "history": "있음",
+            "sure": ["하의: 남색 좋아함"],
+            "guess": [],
+        }
+    ]
+    sent = json.dumps(
+        [*talking.requests, *talking.told], ensure_ascii=False, default=str
+    )
     for hidden in (str(user), "somebody", *map(str, shop["navy bottom"]), "purchase"):
         assert hidden not in sent
 
 
+def test_말_속의_이메일과_전화번호는_답하는_호출에도_가려서_보낸다(
+    client: TestClient, shop: Shop, talking: Talking
+) -> None:
+    chat(client, "me@example.com 010-1234-5678 로 연락해 줘")
+    assert talking.heard[0]["said"] == talking.data[0]["said"]
+    assert "example.com" not in talking.heard[0]["said"]
+    assert "1234" not in talking.heard[0]["said"]
+
+
 def test_기록이_없거나_적으면_그렇다고_알려_준다(
-    client: TestClient, session: Session, shop: Shop, talking: Bedrock
+    client: TestClient, session: Session, shop: Shop, talking: Talking
 ) -> None:
     chat(client, "안녕")
     fan, user = me(session, "me")
     like(session, user, shop["navy bottom"][0])
     chat(fan, "안녕")
-    assert talking.data[0]["profile"] == {"history": "none", "learned": []}
-    assert talking.data[1]["profile"]["history"] == "few"
-    assert talking.data[1]["profile"]["learned"][0]["certainty"] == "guess"
+    none, few = talking.heard
+    assert (none["history"], none["sure"], none["guess"]) == ("없음", [], [])
+    assert (few["history"], few["sure"]) == ("적음", [])
+    assert "하의: 남색 좋아함" in few["guess"]
 
 
 def test_프로필을_읽은_뒤에도_LLM을_기다리는_동안_DB_연결을_놓는다(
-    session: Session, shop: Shop, talking: Bedrock, monkeypatch: pytest.MonkeyPatch
+    session: Session, shop: Shop, talking: Talking, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     client, user = me(session, "me")
     like(session, user, *shop["navy bottom"])
@@ -340,23 +385,32 @@ def test_프로필을_읽은_뒤에도_LLM을_기다리는_동안_DB_연결을_�
 
 
 # ---------- LLM의 답 ----------
-def test_보일_수_없는_답은_버리고_조건은_읽은_대로_쓴다(
+def test_보일_수_없거나_늦은_답은_버리고_조건은_읽은_대로_쓴다(
     client: TestClient,
     shop: Shop,
-    talking: Bedrock,
+    talking: Talking,
     caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for reply in ("비밀 바지가 12개 있어요.", None, 3, "", "가" * 201):
-        talking.answer = {
-            "tool": "products",
-            "replace": {"colors": ["red"]},
-            "reply": reply,
-        }
+    monkeypatch.setattr(listen, "TIMEOUT", 0.5)
+    talking.answer = {"tool": "products", "replace": {"colors": ["red"]}}
+    for words in (
+        "비밀 바지가 12개 있어요.",
+        "",
+        "가" * 201,
+        ReadTimeoutError(endpoint_url="bedrock"),
+        lambda: time.sleep(1),
+    ):
+        talking.words = words
         found = chat(client, "빨간 걸로", conditions=PANTS)
         assert (found["reply"], found["failed"]) == (None, False)
         assert set(colors(found)) == {"red"}
     assert "비밀" not in caplog.text
 
+
+def test_조건을_읽지_못하면_답도_보이지_않는다(
+    client: TestClient, shop: Shop, talking: Talking
+) -> None:
     for broken in ("네, 찾아볼게요", ReadTimeoutError(endpoint_url="bedrock")):
         talking.answer = broken
         found = chat(client, "빨간 걸로", conditions=PANTS)
@@ -365,25 +419,24 @@ def test_보일_수_없는_답은_버리고_조건은_읽은_대로_쓴다(
 
 
 def test_상세와_화장품에서는_LLM의_말을_쓰지_않는다(
-    client: TestClient, session: Session, talking: Bedrock
+    client: TestClient, talking: Talking
 ) -> None:
-    reply = "좋은 상품이에요."
     for answer in (
         {"tool": "detail", "detail": {}},
         {"tool": "cosmetics", "cosmetics": [{"op": "reset"}]},
     ):
-        talking.answer = {**answer, "reply": reply}
+        talking.answer = answer
         found = chat(client, "이거 어때")
         assert (found["failed"], found["reply"]) == (False, None)
 
 
-SENT: talk.Sent = {
-    "history": "some",
-    "learned": [
-        {"group": "top", "trait": "color", "value": "navy", "certainty": "sure"},
-        {"group": "all", "trait": "fit", "value": "slim", "certainty": "guess"},
-    ],
-}
+MINE = talk.Known(
+    "있음",
+    (
+        Line("top", "color", "navy", True, True),
+        Line(None, "fit", "slim", True, False),
+    ),
+)
 
 
 @pytest.mark.parametrize(
@@ -403,19 +456,31 @@ SENT: talk.Sent = {
 )
 def test_답에_있으면_안_되는_말을_가려낸다(reply: str, why: str | None) -> None:
     now = [SearchConditions.model_validate({"colors": ["red"]})]
-    assert talk.trouble(reply, "바지", now, SENT) == why
+    assert talk.trouble(reply, "바지", now, MINE) == why
+
+
+def test_조건이_없어_찾지_않으면_찾는다는_말을_버린다(
+    client: TestClient, talking: Talking
+) -> None:
+    talking.words = "상의로 찾아볼게요."
+    found = chat(client, "아무거나")
+    assert (found["products"], found["reply"]) == (None, None)
+    talking.words = "어떤 옷을 찾으세요?"
+    assert chat(client, "아무거나")["reply"] == "어떤 옷을 찾으세요?"
 
 
 def test_기록이_적으면_횟수를_부풀린_말도_버린다() -> None:
     said = "자주 고르시는 남색으로 찾아볼게요."
-    assert talk.trouble(said, "", [], SENT) is None
-    assert talk.trouble(said, "", [], {**SENT, "history": "few"}) == "부풀림"
+    assert talk.trouble(said, "", [], MINE) is None
+    assert talk.trouble(said, "", [], MINE._replace(history="적음")) == "부풀림"
 
 
 def test_지시문의_예는_모두_검사를_통과한다() -> None:
-    for said, before, answer, sent in talk.EXAMPLES:
-        now = [
-            SearchConditions.model_validate(one)
-            for one in (before, answer.get("replace", {}))
-        ]
-        assert talk.trouble(answer["reply"], said, now, sent) is None
+    for said, mine, reply in talk.EXAMPLES:
+        assert talk.trouble(reply, said, [], mine) is None, reply
+
+
+def test_특성의_모든_값에_사람이_쓰는_말이_있다() -> None:
+    enums = {"fit": Fit, "pattern": Pattern, "material": Material, "mood": Mood}
+    for trait, values in enums.items():
+        assert {*talk.NAMES[trait]} == {*values}, trait

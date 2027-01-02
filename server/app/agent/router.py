@@ -2,8 +2,8 @@
 
 조건은 화면이 들고 있다가 늘 함께 보낸다. 서버는 한 말도 조건도 저장하지 않고, 주소에
 남지 않게 본문으로 받는다. 로그인하지 않아도 된다. 로그인했으면 코디를 고를 때와 상품의
-순서에 취향을 쓰지만, 해석기에는 누구인지 넘기지 않는다. 답하기(talk.py)를 켰을 때만
-취향 요약을 넘긴다.
+순서에 취향을 쓰지만, 조건을 읽는 해석기에는 취향도 누구인지도 넘기지 않는다.
+답하기(talk.py)를 켰을 때만 답하는 LLM에 취향 요약을 넘긴다.
 
 찾기는 말로 찾기(search/router.py)를 그대로 부른다. 그래서 등록된 상품만 나오고,
 종류와 색과 가격은 DB의 지금 값으로 다시 거른다. 코디는 outfit.py가, 화장품은
@@ -147,7 +147,7 @@ def chat(
             body.conditions,
             tool,
             body.outfit.budget,
-            talk.background(profile) if talking else None,
+            talk.known(profile) if talking else None,
         )
         if said.strip() and not limited
         else Heard(body.conditions, tool, SAME, (), sample=False, failed=False)
