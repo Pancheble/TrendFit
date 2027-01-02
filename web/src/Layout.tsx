@@ -22,7 +22,7 @@ const tabs: [string, string][] = [
 ];
 
 /** 남녀를 골라 보는 화면 */
-const sided = /^\/(products|categories|ranking|new|sale|brands\/[^/]+)$/;
+const sided = /^\/($|(products|categories|ranking|new|sale)$|brands\/[^/]+$)/;
 
 /** 가로로 넘겨 보는 메뉴 한 줄. [주소, 이름, 지금 여기인지] */
 function Row({
@@ -100,9 +100,10 @@ export function Layout() {
   const { pathname, search } = useLocation();
   const side = useSide();
   const params = new URLSearchParams(search);
-  const listing = pathname === "/products";
-  const category = listing ? shelfOf(params.get("category") ?? "") : "";
-  const menu = listing ? findMenu(params.get("menu"), side) : undefined;
+  // 분류 줄은 랭킹에만 있다
+  const ranking = pathname === "/ranking";
+  const category = ranking ? shelfOf(params.get("category") ?? "") : "";
+  const menu = ranking ? findMenu(params.get("menu"), side) : undefined;
   const section = menu?.section ?? sectionOfCategory[category];
   const sections = menuFor(side);
   const subs = sections.find((s) => s.id === section)?.subs;
@@ -140,27 +141,29 @@ export function Layout() {
             className=""
             items={tabs.map(([to, name]) => [to, name, pathname === to])}
           />
-          <Row
-            label="카테고리"
-            className="border-t border-neutral-200"
-            items={[
-              ["/products", "전체", listing && !section && !category],
-              ...sections.map((s): [string, string, boolean] => [
-                `/products?menu=${s.id}`,
-                s.label,
-                section === s.id,
-              ]),
-              ["/products?category=beauty", "뷰티", category === "beauty"],
-            ]}
-          />
+          {ranking && (
+            <Row
+              label="카테고리"
+              className="border-t border-neutral-200"
+              items={[
+                ["/ranking", "전체", !section && !category],
+                ...sections.map((s): [string, string, boolean] => [
+                  `/ranking?menu=${s.id}`,
+                  s.label,
+                  section === s.id,
+                ]),
+                ["/ranking?category=beauty", "뷰티", category === "beauty"],
+              ]}
+            />
+          )}
           {subs && (
             <Row
               label="소분류"
               className="border-t border-neutral-200 bg-neutral-100"
               items={[
-                [`/products?menu=${section}`, "전체", menu?.value === section],
+                [`/ranking?menu=${section}`, "전체", menu?.value === section],
                 ...subs.map((sub): [string, string, boolean] => [
-                  `/products?menu=${sub.id}`,
+                  `/ranking?menu=${sub.id}`,
                   sub.label,
                   menu?.value === sub.id,
                 ]),
@@ -212,7 +215,7 @@ function Quick() {
     <div
       role="group"
       aria-label="바로가기"
-      className="fixed right-4 bottom-20 z-20 flex flex-col items-center gap-2 md:right-5 md:bottom-5"
+      className="fixed right-4 bottom-20 z-20 flex flex-col items-center gap-2 md:right-5 md:bottom-23"
     >
       {seen && (
         <Link

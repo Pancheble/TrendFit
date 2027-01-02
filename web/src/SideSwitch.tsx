@@ -5,11 +5,12 @@ import { setSide, useSide } from "./side";
 
 const choices: Side[] = [undefined, "male", "female"];
 
-/** 상품을 고르는 화면의 오른쪽 아래. 전체, 남성, 여성 */
+/** 상품을 보는 화면의 오른쪽 아래. 전체, 남성, 여성 */
 export function SideSwitch() {
   const side = useSide();
   const navigate = useNavigate();
-  const menu = new URLSearchParams(useLocation().search).get("menu");
+  const { pathname, search } = useLocation();
+  const menu = new URLSearchParams(search).get("menu");
 
   function pick(next: Side) {
     setSide(next);
@@ -17,7 +18,7 @@ export function SideSwitch() {
     const there = menuFor(next).some(
       (s) => s.id === menu || s.subs.some((sub) => sub.id === menu),
     );
-    if (menu && !there) navigate("/products");
+    if (menu && !there) navigate(pathname);
     window.scrollTo({ top: 0 });
   }
 

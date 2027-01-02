@@ -18,6 +18,7 @@ from app.catalog.models import (
     Seller,
     visible,
 )
+from app.catalog.side import Side, on_side
 from app.catalog.sources import SOURCES
 from app.contract import (
     Attributes,
@@ -107,6 +108,59 @@ class ProductDetail(ProductOut):
     source: SourceOut | None
     seller_name: str | None
     sizes: list[SizeOut]
+
+
+NEW_BRANDS = 8  # 한 번에 주는 브랜드
+IN_BRAND = 6  # 데스크톱 한 줄
+ENOUGH = 3  # 이보다 적은 브랜드는 한 줄을 만들지 않는다
+
+
+class BrandNew(BaseModel):
+    brand: str
+    items: list[ProductOut]
+
+
+class NewByBrand(BaseModel):
+    groups: list[BrandNew]
+    next_offset: int | None  # null이면 더 없다
+
+
+@router.get("/new-by-brand")
+def new_by_brand(
+    session: SessionDep,
+    clothes_for: Side = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> NewByBrand:
+    """브랜드마다 새로 들어온 상품. 새 상품이 들어온 브랜드부터다."""
+    filters = [visible(), on_side(clothes_for), Product.image_url.is_not(None)]
+    brands = session.scalars(
+        select(Product.brand)
+        .where(*filters, Product.brand.is_not(None))
+        .group_by(Product.brand)
+        .having(func.count() >= ENOUGH)
+        .order_by(func.max(Product.created_at).desc(), Product.brand)
+        .offset(offset)
+        .limit(NEW_BRANDS + 1)
+    ).all()
+    groups = [
+        BrandNew(
+            brand=brand,
+            items=[
+                ProductOut.model_validate(p)
+                for p in session.scalars(
+                    select(Product)
+                    .where(*filters, Product.brand == brand)
+                    .options(selectinload(Product.sizes))
+                    .order_by(Product.created_at.desc(), Product.id)
+                    .limit(IN_BRAND)
+                )
+            ],
+        )
+        for brand in brands[:NEW_BRANDS]
+        if brand is not None
+    ]
+    more = len(brands) > NEW_BRANDS
+    return NewByBrand(groups=groups, next_offset=offset + NEW_BRANDS if more else None)
 
 
 @router.get("")

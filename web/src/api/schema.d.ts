@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/products/new-by-brand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * New By Brand
+         * @description 브랜드마다 새로 들어온 상품. 새 상품이 들어온 브랜드부터다.
+         */
+        get: operations["new_by_brand_api_products_new_by_brand_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/products": {
         parameters: {
             query?: never;
@@ -1176,6 +1196,13 @@ export interface components {
             /** Shoe Mm */
             shoe_mm: number;
         };
+        /** BrandNew */
+        BrandNew: {
+            /** Brand */
+            brand: string;
+            /** Items */
+            items: components["schemas"]["ProductOut"][];
+        };
         /**
          * Candidate
          * @description 바꾼 뒤. 골라야 지금 모습이 된다.
@@ -1817,6 +1844,13 @@ export interface components {
         /** MySkinType */
         MySkinType: {
             skin_type: components["schemas"]["SkinType"] | null;
+        };
+        /** NewByBrand */
+        NewByBrand: {
+            /** Groups */
+            groups: components["schemas"]["BrandNew"][];
+            /** Next Offset */
+            next_offset: number | null;
         };
         /**
          * Op
@@ -2742,6 +2776,38 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    new_by_brand_api_products_new_by_brand_get: {
+        parameters: {
+            query?: {
+                clothes_for?: ("male" | "female") | null;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewByBrand"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_products_api_products_get: {
         parameters: {
             query?: {
@@ -4573,7 +4639,9 @@ export interface operations {
     };
     get_home_api_home_get: {
         parameters: {
-            query?: never;
+            query?: {
+                clothes_for?: ("male" | "female") | null;
+            };
             header?: never;
             path?: never;
             cookie?: {
@@ -4742,7 +4810,9 @@ export interface operations {
     };
     get_storefront_api_home_storefront_get: {
         parameters: {
-            query?: never;
+            query?: {
+                clothes_for?: ("male" | "female") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4756,6 +4826,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Storefront"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
