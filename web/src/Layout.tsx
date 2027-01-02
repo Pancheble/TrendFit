@@ -1,28 +1,56 @@
 import type { ReactNode } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { Account } from "./Account";
-import { pageLabels, shelfOf } from "./labels";
+import { shelfOf } from "./labels";
+import { findMenu, menuFor, sectionOfCategory } from "./menu";
 import { SearchBox } from "./Search";
 import { lastSeen } from "./seen";
+import { useSide } from "./side";
+import { SideSwitch } from "./SideSwitch";
 import { TryOnStatus } from "./TryOn";
 import { Heart } from "./wish";
 
-// 신발, 가방, 모자, 원피스는 카테고리 화면에서 간다
+// 상품 종류는 아래 줄(카테고리)에서 고른다
 const tabs: [string, string][] = [
   ["/", "추천"],
   ["/ranking", "랭킹"],
   ["/sale", "세일"],
   ["/new", "신상"],
-  ...(["outer", "top", "bottom", "beauty"] as const).map(
-    (category): [string, string] => [
-      `/products?category=${category}`,
-      pageLabels[category],
-    ],
-  ),
   ["/trends", "트렌드"],
   ["/outfits", "코디"],
   ["/chat", "AI 검색"],
 ];
+
+/** 남녀를 골라 보는 화면 */
+const sided = /^\/(products|categories|ranking|new|sale|brands\/[^/]+)$/;
+
+/** 가로로 넘겨 보는 메뉴 한 줄. [주소, 이름, 지금 여기인지] */
+function Row({
+  label,
+  items,
+  className,
+}: {
+  label: string;
+  items: [string, string, boolean][];
+  className: string;
+}) {
+  return (
+    <nav aria-label={label} className={className}>
+      <div className="mx-auto flex max-w-[1080px] gap-6 overflow-x-auto px-4 [scrollbar-width:none]">
+        {items.map(([to, name, here]) => (
+          <Link
+            key={to}
+            to={to}
+            aria-current={here ? "page" : undefined}
+            className="flex h-11 flex-none items-center border-b-2 border-transparent text-[15px] font-medium text-neutral-700 aria-[current=page]:border-neutral-900 aria-[current=page]:font-bold aria-[current=page]:text-neutral-900"
+          >
+            {name}
+          </Link>
+        ))}
+      </div>
+    </nav>
+  );
+}
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -70,11 +98,14 @@ const icons: [string, string, ReactNode][] = [
 
 export function Layout() {
   const { pathname, search } = useLocation();
-  const category = new URLSearchParams(search).get("category");
-  const current =
-    pathname === "/products" && category
-      ? `${pathname}?category=${shelfOf(category)}`
-      : pathname;
+  const side = useSide();
+  const params = new URLSearchParams(search);
+  const listing = pathname === "/products";
+  const category = listing ? shelfOf(params.get("category") ?? "") : "";
+  const menu = listing ? findMenu(params.get("menu"), side) : undefined;
+  const section = menu?.section ?? sectionOfCategory[category];
+  const sections = menuFor(side);
+  const subs = sections.find((s) => s.id === section)?.subs;
 
   return (
     <div className="flex min-h-dvh flex-col text-[#16171b]">
@@ -103,29 +134,47 @@ export function Layout() {
             <Account />
           </div>
         </div>
-        <nav
-          aria-label="주요 메뉴"
-          className="border-neutral-200 bg-white max-md:sticky max-md:top-0 max-md:z-30 max-md:border-b"
-        >
-          <div className="mx-auto flex max-w-[1080px] gap-6 overflow-x-auto px-4 [scrollbar-width:none]">
-            {tabs.map(([to, name]) => (
-              <Link
-                key={to}
-                to={to}
-                aria-current={current === to ? "page" : undefined}
-                className="flex h-11 flex-none items-center border-b-2 border-transparent text-[15px] font-medium text-neutral-700 aria-[current=page]:border-neutral-900 aria-[current=page]:font-bold aria-[current=page]:text-neutral-900"
-              >
-                {name}
-              </Link>
-            ))}
-          </div>
-        </nav>
+        <div className="border-neutral-200 bg-white max-md:sticky max-md:top-0 max-md:z-30 max-md:border-b">
+          <Row
+            label="주요 메뉴"
+            className=""
+            items={tabs.map(([to, name]) => [to, name, pathname === to])}
+          />
+          <Row
+            label="카테고리"
+            className="border-t border-neutral-200"
+            items={[
+              ["/products", "전체", listing && !section && !category],
+              ...sections.map((s): [string, string, boolean] => [
+                `/products?menu=${s.id}`,
+                s.label,
+                section === s.id,
+              ]),
+              ["/products?category=beauty", "뷰티", category === "beauty"],
+            ]}
+          />
+          {subs && (
+            <Row
+              label="소분류"
+              className="border-t border-neutral-200 bg-neutral-100"
+              items={[
+                [`/products?menu=${section}`, "전체", menu?.value === section],
+                ...subs.map((sub): [string, string, boolean] => [
+                  `/products?menu=${sub.id}`,
+                  sub.label,
+                  menu?.value === sub.id,
+                ]),
+              ]}
+            />
+          )}
+        </div>
       </header>
       <div className="flex-1">
         <Outlet />
       </div>
       <Footer />
       {pathname === "/" && <Quick />}
+      {sided.test(pathname) && <SideSwitch />}
       <TryOnStatus />
     </div>
   );
