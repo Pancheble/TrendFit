@@ -80,7 +80,7 @@ test("가격 없는 실제 상품은 품절이 아니라 가격 정보 없음이
     list_price: null,
     stock: 0,
   };
-  renderAt("/products", list([lip, real]));
+  renderAt("/products?category=beauty", list([lip, real]));
 
   expect(await screen.findByText("가격 정보 없음")).toBeTruthy();
   expect(screen.queryByText("품절")).toBeNull();
@@ -88,7 +88,7 @@ test("가격 없는 실제 상품은 품절이 아니라 가격 정보 없음이
 });
 
 test("상품의 이름, 가격, 할인율, 남은 수량이 보이고 상세로 간다", async () => {
-  renderAt("/products", list([lip]));
+  renderAt("/products?category=beauty", list([lip]));
 
   expect(await screen.findByRole("heading", { name: "벨벳 립" })).toBeTruthy();
   expect(screen.getByText("18,000원")).toBeTruthy();
@@ -145,17 +145,18 @@ test("맞는 상품이 없으면 필터를 풀 수 있다. 정렬은 남는다",
   fireEvent.click(
     await screen.findByRole("button", { name: "필터 모두 풀기" }),
   );
-  expect(at.url).toBe("/products?sort=discount");
+  expect(at.url).toBe("/products?category=top&sort=discount");
 });
 
 test("주소의 모르는 값은 버린다", async () => {
   const { requests } = renderAt(
-    "/products?category=sock&sort=x&max_price=abc",
+    "/products?category=top&color=x&sort=x&max_price=abc",
     list([lip]),
   );
   await screen.findByRole("heading", { name: "벨벳 립" });
 
   expect(Object.fromEntries(requests[0]!)).toEqual({
+    category: "top",
     sort: "popular",
     sale: "false",
     offset: "0",
@@ -163,7 +164,7 @@ test("주소의 모르는 값은 버린다", async () => {
 });
 
 test("서버가 실패하면 알리고 다시 불러올 수 있다", async () => {
-  renderAt("/products", () =>
+  renderAt("/products?category=beauty", () =>
     Response.json({ detail: "error" }, { status: 500 }),
   );
 
@@ -202,4 +203,10 @@ test("화장품은 남녀를 나누지 않는다", async () => {
   const { requests } = renderAt("/products?category=beauty", list([lip]));
   await screen.findByRole("heading", { name: "벨벳 립" });
   expect(requests[0]!.has("clothes_for")).toBe(false);
+});
+
+test("조건이 없는 전체 상품 화면은 열지 않고 카테고리로 보낸다", () => {
+  const { requests, at } = renderAt("/products?sort=discount", list([lip]));
+  expect(at.url).toBe("/categories");
+  expect(requests).toHaveLength(0);
 });

@@ -51,13 +51,12 @@ export function NewArrivals() {
               더보기 ›
             </Link>
           </div>
-          <ul className="-mx-4 flex gap-0.5 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-6 md:px-0">
+          <ul className="-mx-4 grid grid-cols-3 gap-x-0.5 gap-y-5 md:mx-0 md:grid-cols-6">
             {items.map((product, i) => (
               <ProductCard
                 key={product.id}
                 product={product}
                 clicked={{ from: "list", position: i + 1 }}
-                className="w-40 flex-none md:w-auto"
               >
                 <span className="pointer-events-none absolute top-1.5 left-1.5 grid size-5 place-items-center rounded bg-neutral-700 text-[11px] font-bold text-white">
                   N<span className="sr-only">신상</span>

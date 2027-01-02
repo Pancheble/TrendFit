@@ -73,14 +73,17 @@ test("랭킹에서 대분류를 누르면 소분류 줄이 있다", () => {
 
 test("남성을 고르면 여성 메뉴가 빠지고, 여성을 고르면 구두가 빠진다", () => {
   open("/ranking?menu=shoes");
-  const side = within(screen.getByRole("group", { name: "남녀 선택" }));
+  const pick = (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name: /^남녀 선택/ }));
+    fireEvent.click(screen.getByRole("button", { name }));
+  };
 
-  fireEvent.click(side.getByRole("button", { name: "남성" }));
+  pick("남성");
   expect(names("카테고리")).not.toContain("스커트");
   expect(names("소분류")).toContain("로퍼");
   expect(names("소분류")).not.toContain("힐");
 
-  fireEvent.click(side.getByRole("button", { name: "여성" }));
+  pick("여성");
   expect(names("카테고리")).toContain("스커트");
   expect(names("소분류")).toContain("플랫/로퍼");
   expect(names("소분류")).not.toContain("구두");
@@ -88,7 +91,7 @@ test("남성을 고르면 여성 메뉴가 빠지고, 여성을 고르면 구두
 
 test("추천 화면에도 남녀 선택이 있다", () => {
   open("/");
-  expect(screen.getByRole("group", { name: "남녀 선택" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^남녀 선택/ })).toBeTruthy();
 });
 
 test("바로가기는 홈에만 있고, 본 상품이 있을 때만 그 상품을 보인다", () => {

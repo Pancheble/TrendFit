@@ -105,7 +105,7 @@ export function TryOnStatus() {
   return (
     <Link
       to={`/tryon/${id}`}
-      className="fixed bottom-20 left-1/2 z-10 -translate-x-1/2 rounded-full bg-neutral-900 px-5 py-3 text-sm font-bold whitespace-nowrap text-white shadow-lg"
+      className="fixed bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-full bg-neutral-900 px-5 py-3 text-sm font-bold whitespace-nowrap text-white shadow-lg"
     >
       <span role="status">
         {status === "done"

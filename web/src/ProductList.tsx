@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { LoadMore } from "./LoadMore";
 import { api, type Clicked, type ListQuery, type Product } from "./api/client";
 import { colorLabels, colorsOf, pageLabels, shelfOf } from "./labels";
@@ -92,7 +92,7 @@ export function ProductList() {
     max_price: price(params.get("max_price")),
     in_stock: params.get("in_stock") === "true" || undefined,
   };
-  // 남녀는 오른쪽 아래에서 고른다. 화장품은 나누지 않는다
+  // 남녀는 메뉴 줄 옆에서 고른다. 화장품은 나누지 않는다
   const clothes_for = cosmetics.includes(filters.category) ? undefined : side;
   const defaultSort = "popular";
   const sort = known(sortLabels, params.get("sort")) ?? defaultSort;
@@ -103,7 +103,12 @@ export function ProductList() {
     sale: false,
   };
 
+  // 조건이 하나도 없는 전체 상품 화면은 두지 않는다
+  const whole =
+    !brandHome && Object.values(filters).every((value) => value === undefined);
+
   const products = useInfiniteQuery({
+    enabled: !whole,
     queryKey: ["products", query],
     queryFn: async ({ pageParam }) => {
       const { data } = await api.GET("/api/products", {
@@ -134,13 +139,20 @@ export function ProductList() {
 
   const filtered = Object.entries(filters).some(
     ([key, value]) =>
-      key !== "menu" && value !== undefined && !(key === "brand" && brandHome),
+      key !== "menu" &&
+      key !== "category" &&
+      value !== undefined &&
+      !(key === "brand" && brandHome),
   );
   const title =
     brandHome ??
     menu?.label ??
-    (filters.category ? pageLabels[filters.category] : "전체 상품");
+    (filters.category
+      ? pageLabels[filters.category]
+      : (filters.brand ?? "상품"));
   const colors = colorsOf(filters.category);
+
+  if (whole) return <Navigate to="/categories" replace />;
 
   return (
     <main className="mx-auto max-w-[1080px] px-4 py-5 pb-24 md:py-8">
@@ -287,6 +299,7 @@ export function ProductList() {
                     const sorted = params.get("sort");
                     setParams({
                       ...(menu && { menu: menu.value }),
+                      ...(filters.category && { category: filters.category }),
                       ...(sorted && { sort: sorted }),
                     });
                   }}

@@ -1,4 +1,4 @@
-// 세일. 가로로 넘기는 특가 줄, 브랜드 특가 묶음, 브랜드별 특가, 전체 특가 순서다.
+// 세일. 할인율 높은 특가, 브랜드 특가 묶음, 브랜드별 특가, 전체 특가 순서다.
 // 남은 수량이나 끝나는 시각은 받은 적이 없어서 만들지 않는다
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -51,13 +51,12 @@ function bundlesOf(items: Product[]) {
 
 function Strip({ items }: { items: Product[] }) {
   return (
-    <ul className="-mx-4 flex gap-0.5 overflow-x-auto px-4 [scrollbar-width:thin] md:mx-0 md:px-0">
+    <ul className="-mx-4 grid grid-cols-2 gap-x-0.5 gap-y-6 md:mx-0 md:grid-cols-5">
       {items.map((product, i) => (
         <ProductCard
           key={product.id}
           product={product}
           clicked={{ from: "list", position: i + 1 }}
-          className="w-40 flex-none md:w-52"
         />
       ))}
     </ul>
@@ -67,7 +66,7 @@ function Strip({ items }: { items: Product[] }) {
 function Bundle({ brand, items }: { brand: string; items: Product[] }) {
   const [main, ...rest] = items as [Product, ...Product[]];
   return (
-    <li className="w-72 flex-none overflow-hidden rounded-xl border border-neutral-200 md:w-80">
+    <li className="min-w-0 overflow-hidden rounded-xl border border-neutral-200">
       <Link
         to={`/products/${main.id}`}
         aria-label={`${brand} ${main.name}`}
@@ -179,7 +178,7 @@ export function Sale() {
       )}
       {bundles.length > 0 && (
         <Section title="브랜드 특가 모음">
-          <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 [scrollbar-width:thin] md:mx-0 md:px-0">
+          <ul className="grid gap-3 md:grid-cols-3">
             {bundles.map(([name, mine]) => (
               <Bundle key={name} brand={name} items={mine} />
             ))}
@@ -191,7 +190,7 @@ export function Sale() {
           title="브랜드별 특가"
           more={`/brands/${encodeURIComponent(brand)}`}
         >
-          <Chips label="브랜드" className="md:!flex-nowrap md:!overflow-x-auto">
+          <Chips label="브랜드">
             {brands.map((one) => (
               <Chip
                 key={one}

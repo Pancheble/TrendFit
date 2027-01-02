@@ -136,11 +136,15 @@ export function Layout() {
           </div>
         </div>
         <div className="border-neutral-200 bg-white max-md:sticky max-md:top-0 max-md:z-30 max-md:border-b">
-          <Row
-            label="주요 메뉴"
-            className=""
-            items={tabs.map(([to, name]) => [to, name, pathname === to])}
-          />
+          {/* 남녀 선택은 메뉴 줄 오른쪽 끝에 붙고, 메뉴만 옆으로 넘어간다 */}
+          <div className="mx-auto flex max-w-[1080px] items-center gap-2">
+            <Row
+              label="주요 메뉴"
+              className="min-w-0 flex-1"
+              items={tabs.map(([to, name]) => [to, name, pathname === to])}
+            />
+            {sided.test(pathname) && <SideSwitch />}
+          </div>
           {ranking && (
             <Row
               label="카테고리"
@@ -177,7 +181,6 @@ export function Layout() {
       </div>
       <Footer />
       {pathname === "/" && <Quick />}
-      {sided.test(pathname) && <SideSwitch />}
       <TryOnStatus />
     </div>
   );
@@ -206,16 +209,16 @@ function Footer() {
   );
 }
 
-const square = "grid size-12 place-items-center rounded-xl shadow-md";
+const square = "grid size-12 place-items-center rounded-full shadow-lg";
 
-/** 홈의 오른쪽 아래 버튼. 좁은 화면에서는 상품을 가리지 않게 둘만 둔다 */
+/** 홈의 오른쪽 아래 버튼. 좁은 화면에서는 최근 본 상품을 숨긴다 */
 function Quick() {
   const seen = lastSeen();
   return (
     <div
       role="group"
       aria-label="바로가기"
-      className="fixed right-4 bottom-20 z-20 flex flex-col items-center gap-2 md:right-5 md:bottom-23"
+      className="fixed right-4 bottom-4 z-20 flex flex-col items-center gap-2 md:right-5 md:bottom-5"
     >
       {seen && (
         <Link
@@ -232,13 +235,6 @@ function Quick() {
           )}
         </Link>
       )}
-      <Link
-        to="/products"
-        aria-label="전체 상품"
-        className={`${square} bg-neutral-900 text-sm font-bold text-white max-md:hidden`}
-      >
-        전체
-      </Link>
       <button
         type="button"
         aria-label="맨 위로"
@@ -251,12 +247,16 @@ function Quick() {
       </button>
       <Link
         to="/chat"
-        className="flex size-15 flex-col items-center justify-center gap-0.5 rounded-xl bg-neutral-900 text-[11px] font-bold text-white shadow-md"
+        aria-label="AI 에이전트에게 메시지 보내기"
+        className={`${square} bg-neutral-900 text-white`}
       >
         <Icon>
-          <path d="M12 4.5c.8 4.7 2.8 6.7 7.5 7.5-4.7.8-6.7 2.8-7.5 7.5-.8-4.7-2.8-6.7-7.5-7.5 4.7-.8 6.7-2.8 7.5-7.5Z" />
+          <path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.6A8.5 8.5 0 1 1 21 11.5Z" />
+          <path
+            d="M8.5 11.5h.01M12.5 11.5h.01M16.5 11.5h.01"
+            strokeWidth="2.4"
+          />
         </Icon>
-        AI 검색
       </Link>
     </div>
   );

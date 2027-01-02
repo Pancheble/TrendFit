@@ -64,7 +64,7 @@ export function Cart() {
         <div className="flex flex-col items-center gap-4 py-20 text-center">
           <p className="text-lg font-bold">장바구니가 비어 있어요</p>
           <Link
-            to="/products"
+            to="/"
             className="flex h-13 items-center rounded-lg bg-neutral-900 px-5 font-bold text-white"
           >
             상품 보러 가기
