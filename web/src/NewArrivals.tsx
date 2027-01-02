@@ -2,6 +2,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api } from "./api/client";
+import { LoadMore } from "./LoadMore";
 import { outlineButton, ProductCard } from "./ProductList";
 import { useSide } from "./side";
 
@@ -66,16 +67,7 @@ export function NewArrivals() {
           </ul>
         </section>
       ))}
-      {groups.hasNextPage && (
-        <button
-          type="button"
-          className={`${outlineButton} self-center`}
-          disabled={groups.isFetchingNextPage}
-          onClick={() => groups.fetchNextPage()}
-        >
-          브랜드 더 보기
-        </button>
-      )}
+      <LoadMore pages={groups} />
     </main>
   );
 }

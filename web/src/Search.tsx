@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { LoadMore } from "./LoadMore";
 import { api, type Conditions, type SearchQuery } from "./api/client";
 import {
   colorLabels,
@@ -467,16 +468,7 @@ export function Search() {
               />
             ))}
           </ul>
-          {!empty && found.hasNextPage && (
-            <button
-              type="button"
-              className={`${outlineButton} self-center`}
-              disabled={found.isFetchingNextPage}
-              onClick={() => found.fetchNextPage()}
-            >
-              더 보기
-            </button>
-          )}
+          {!empty && <LoadMore pages={found} />}
         </div>
       </div>
     </main>

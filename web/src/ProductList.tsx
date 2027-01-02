@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
+import { LoadMore } from "./LoadMore";
 import { api, type Clicked, type ListQuery, type Product } from "./api/client";
 import { colorLabels, colorsOf, pageLabels, shelfOf } from "./labels";
 import { outside, won } from "./LookCart";
@@ -307,16 +308,7 @@ export function ProductList() {
             />
           ))}
         </ul>
-        {products.hasNextPage && (
-          <button
-            type="button"
-            className={`${outlineButton} self-center`}
-            disabled={products.isFetchingNextPage}
-            onClick={() => products.fetchNextPage()}
-          >
-            더 보기
-          </button>
-        )}
+        <LoadMore pages={products} />
       </div>
     </main>
   );
