@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, type ListQuery, type Product } from "./api/client";
 import { Section } from "./HomeSections";
+import { LoadMore } from "./LoadMore";
 import {
   Chip,
   Chips,
@@ -218,16 +219,7 @@ export function Sale() {
               />
             ))}
           </ul>
-          {all.hasNextPage && (
-            <button
-              type="button"
-              className={`${outlineButton} self-center`}
-              disabled={all.isFetchingNextPage}
-              onClick={() => all.fetchNextPage()}
-            >
-              더 보기
-            </button>
-          )}
+          <LoadMore pages={all} />
         </Section>
       )}
     </main>
