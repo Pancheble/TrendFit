@@ -33,7 +33,7 @@ export function Wishlist() {
         <div className="flex flex-col items-center gap-4 py-20 text-center">
           <p className="text-lg font-bold">찜한 상품이 없어요</p>
           <Link
-            to="/products"
+            to="/"
             className="flex h-13 items-center rounded-lg bg-neutral-900 px-5 font-bold text-white"
           >
             상품 보러 가기
@@ -42,7 +42,7 @@ export function Wishlist() {
       )}
       {items.length > 0 && (
         <>
-          <div className="-mr-4 flex gap-3 overflow-x-auto pr-4 [scrollbar-width:none] md:mr-0 md:grid md:grid-cols-6 md:pr-0">
+          <div className="grid grid-cols-3 gap-3 md:grid-cols-6">
             {[null, ...categories].map((folder) => (
               <Folder
                 key={folder ?? "all"}
@@ -89,7 +89,7 @@ function Folder({
     <button
       type="button"
       aria-pressed={pressed}
-      className="group flex w-32 flex-none flex-col gap-2.5 text-left md:w-auto"
+      className="group flex min-w-0 flex-col gap-2.5 text-left"
       onClick={onClick}
     >
       <span className="grid w-full grid-cols-2 gap-1 rounded-[10px] border-2 border-neutral-200 p-1.5 group-aria-pressed:border-neutral-900">

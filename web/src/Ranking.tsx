@@ -73,7 +73,7 @@ export function Ranking() {
                 ? `/products?menu=${menu}`
                 : category
                   ? `/products?category=${category}`
-                  : "/products"
+                  : "/"
             }
             className="flex h-12 items-center rounded-lg bg-neutral-900 px-5 font-bold text-white"
           >

@@ -95,7 +95,7 @@ export function Banner({
   );
   return (
     <Link
-      to={looks.length ? "/outfits" : "/products"}
+      to={looks.length ? "/outfits" : "/ranking"}
       className="relative flex min-h-72 min-w-0 flex-1 flex-col justify-end overflow-hidden rounded-2xl bg-[#d9dee5] p-6 md:min-h-[430px] md:p-10"
     >
       {/* 등록된 상품의 사진이다. 사람이 입은 사진은 만들지 않는다 */}

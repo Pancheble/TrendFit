@@ -392,7 +392,7 @@ function SimilarLink({ line }: { line: CartLine }) {
   });
   return (
     <Link
-      to={product.data ? similar(product.data) : "/products"}
+      to={product.data ? similar(product.data) : "/"}
       className={soldOutOption}
     >
       <Thumb url={line.image_url} />
@@ -561,7 +561,7 @@ export function CheckoutDone() {
             <Link to="/orders" className={secondary}>
               주문 내역
             </Link>
-            <Link to="/products" className={primary}>
+            <Link to="/" className={primary}>
               계속 쇼핑하기
             </Link>
           </div>
