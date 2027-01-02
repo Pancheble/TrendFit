@@ -300,6 +300,13 @@ OUTSIDE = re.compile(
 REQUEST = re.compile(
     r"줘|주세요|줄래|주실|있어|있나|있을까|있는지|볼까|될까|보여|추천|찾"
 )
+# 취향은 빼고 찾으라는 말. 조건이 아니라서 지우고 읽는다. 여기의 "무시"는 OUTSIDE가
+# 아니다. "취향은 무시해"처럼 뒤에 찾는 말이 없는 것은 지우지 않는다
+NO_TASTE = re.compile(
+    r"(?:(?<![가-힣])(?:내|나의|제)\s*)?(?:평소\s*)?(?:취향|(?<=평소 )스타일)"
+    r"(?:\s*(?:기록|데이터|정보))?(?:은|는|을|를|이|가|도)?\s*"
+    r"(?:무시하고(?:서)?|상관\s*(?:없이|말고)|신경\s*(?:쓰지\s*말고|안\s*쓰고)|말고|빼고)"
+)
 # 지금 가격과 견주는 말. 얼마인지 말하지 않아서 읽을 수 없다
 RELATIVE = re.compile(
     r"(?:더|덜|너무|조금|좀)\s*(?:올|내[려리]|늘|줄[여이]|낮|높|싸|싼|저렴|비싸|비싼)"
@@ -352,6 +359,7 @@ SENTENCE = re.compile(r"([^.!?~\n]+|(?<=\d)\.(?=\d))([.!?~\n]*)")
 
 
 def _by_rules(said: str, tool: Tool) -> Change:
+    said = NO_TASTE.sub("", said).strip()
     if found := _detail(said) or _cosmetics(said, tool):
         return found
     if tool in (Tool.COSMETICS, Tool.DETAIL):
@@ -398,6 +406,9 @@ def _sentence(sentence: str, asked: bool, made: dict[str, Any]) -> None:
             if do is Do.REMOVE and part.all:  # "다 지우고"
                 made["reset"] = did = True
             continue
+        # "재킷 아무거나"는 재킷을 빼라는 말이 아니다. "색은 아무거나"만 지운다
+        if do is Do.REMOVE and verb.startswith("아무거나") and not part.topics:
+            do = Do.SHOW
         if do is Do.KEEP:
             did = True
         elif do in (Do.REMOVE, Do.EXCLUDE):
