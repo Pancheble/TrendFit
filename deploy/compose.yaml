@@ -54,6 +54,8 @@ services:
       <<: *app-env
       # 대화로 찾기의 LLM(Bedrock의 모델 이름). 비어 있으면 예시가 읽는다
       AGENT_MODEL: ${AGENT_MODEL:-}
+      # 1이면 취향 요약을 보고 짧게 답한다(docs/tech/deploy.md)
+      AGENT_TALK: ${AGENT_TALK:-}
     healthcheck:
       test: python -c "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/openapi.json')"
       interval: 30s

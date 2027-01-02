@@ -52,6 +52,7 @@ type Turn = {
   cosmetics?: CosmeticConditions;
   tool?: Answer["tool"];
   offset?: number;
+  ranked_at?: string | null; // 더 볼 때만. 앞쪽과 같은 순서로 이어 받는다
   shown?: string[]; // 말할 때 화면에 있던 상품. "이 바지"를 여기서 찾는다
   pick?: string;
 };
@@ -137,7 +138,7 @@ function shelfResult({ found, options, empty }: Shelf): string {
     : "맞는 화장품이 없어요. 조건 하나만 풀어서는 나오지 않아요. 조건을 둘 이상 지워 보세요.";
 }
 
-/** 서버가 실제로 고친 것만 말한다. 앞뒤의 조건을 견줘서 적는다 */
+/** AI가 한 말이 있으면 먼저 보이고, 그 뒤에는 서버가 실제로 고친 것만 앞뒤의 조건을 견줘서 적는다 */
 function explain(
   before: Conditions,
   answer: Answer,
@@ -150,7 +151,10 @@ function explain(
       "오늘 말할 수 있는 횟수를 다 썼어요. 조건은 그대로예요. 칩을 고치면 계속 찾을 수 있어요.",
     ];
   if (failed) return ["말을 읽지 못해서 조건을 그대로 두었어요."];
-  const reply = outfitChanges(last, answer);
+  const reply = [
+    ...(answer.reply ? [answer.reply] : []),
+    ...outfitChanges(last, answer),
+  ];
   const old = worded(before);
   const now = worded(answer.conditions as Conditions);
   let again = false;
@@ -234,6 +238,7 @@ export function Chat() {
     tool: Answer["tool"];
     answer?: Answer;
     shelf?: Shelf;
+    rankedAt?: Answer["ranked_at"]; // 보이는 상품의 순서를 정한 때
   }>({
     conditions: nothing,
     outfit: { pinned: [], budget: null },
@@ -247,6 +252,7 @@ export function Chat() {
     mutationFn: async ({
       said = "",
       offset = 0,
+      ranked_at = null,
       shown = [],
       pick,
       ...edited
@@ -263,6 +269,7 @@ export function Chat() {
           cosmetics,
           tool,
           offset,
+          ranked_at,
           shown,
           pick,
         },
@@ -276,6 +283,7 @@ export function Chat() {
         answer: last,
         shelf: had,
         tool: doing,
+        rankedAt,
       } = latest.current;
       const recommended = next.recommended ?? undefined;
       latest.current = {
@@ -286,6 +294,7 @@ export function Chat() {
         tool: next.tool === "detail" ? doing : next.tool,
         answer: next,
         shelf: recommended ?? had,
+        rankedAt: next.products ? next.ranked_at : rankedAt,
       };
       if (offset && recommended) {
         setShelf((shown) => ({
@@ -643,7 +652,11 @@ export function Chat() {
               className={`${outlineButton} self-center`}
               disabled={isPending}
               onClick={() =>
-                mutate({ offset: products.items.length, tool: "products" })
+                mutate({
+                  offset: products.items.length,
+                  ranked_at: latest.current.rankedAt,
+                  tool: "products",
+                })
               }
             >
               더 보기

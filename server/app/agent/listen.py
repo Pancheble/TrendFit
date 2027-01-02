@@ -6,17 +6,21 @@
 
 해석기가 받는 것은 `Asked`뿐이다. DB 연결, 회원, 주문, 상품의 이름과 설명은 넘기지 않는다.
 돌려주는 것은 `Change`뿐이고, 형식에 맞지 않거나 늦으면 버리고 조건을 그대로 둔다.
+답하기(talk.py)를 켰으면 손님에게 할 말을 다른 LLM 호출로 동시에 받는다. 취향 요약은 그
+호출에만 넘긴다.
 """
 
 import json
 import logging
 import os
 import re
-from concurrent.futures import ThreadPoolExecutor
+import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from enum import Enum, auto
 from typing import Any, NamedTuple
 
 from app import llm
+from app.agent import talk
 from app.agent.change import (
     FIELDS,
     LISTS,
@@ -62,6 +66,7 @@ class Heard(NamedTuple):
     failed: bool
     cosmetics: tuple[CosmeticChange, ...] = ()
     detail: Thing | None = None  # 어느 상품인지는 아직 찾지 않았다
+    reply: str | None = None  # LLM이 한 말. null이면 정해 둔 글만 보인다
 
 
 def model() -> str | None:
@@ -81,6 +86,8 @@ def ask(asked: Asked) -> Reply:
 # ponytail: 답이 늦으면 버리지만 부른 일은 끝날 때까지 자리를 차지한다. llm.py의 시간
 # 제한이 같아서 오래 쌓이지는 않는다. 한꺼번에 8명 넘게 말하면 뒤의 말은 기다린다
 _pool = ThreadPoolExecutor(8, thread_name_prefix="listen")
+# 답이 늦어도 조건 읽기가 자리를 기다리지 않게 나눈다
+_talkers = ThreadPoolExecutor(8, thread_name_prefix="talk")
 
 
 def understand(
@@ -88,11 +95,20 @@ def understand(
     before: SearchConditions,
     tool: Tool = Tool.PRODUCTS,
     budget: int | None = None,
+    mine: talk.Known | None = None,
 ) -> Heard:
+    """mine을 주면 답도 받는다. 답이 잘못돼도 읽은 조건은 그대로 쓴다."""
+    until = time.monotonic() + TIMEOUT
     try:
         hidden, found = hide(said)
         conditions = before.model_copy(update={"text": hide(before.text)[0]})
         asked = Asked(hidden, conditions, tool, budget)
+        name = model()
+        words = (
+            _talkers.submit(talk.ask, name, hidden, mine, TIMEOUT)
+            if mine and name
+            else None
+        )
         reply = _pool.submit(ask, asked).result(timeout=TIMEOUT)
         change = Change.model_validate_json(reply.text)
         after = apply(before, change)
@@ -109,11 +125,44 @@ def understand(
             False,
             change.cosmetics,
             change.detail and _said(change.detail, hidden),
+            # 상세와 화장품은 등록된 정보만 말해야 해서 LLM의 말을 쓰지 않는다
+            _checked(
+                words,
+                until,
+                hidden,
+                [before, after],
+                mine,
+                idle=change.tool is Tool.PRODUCTS and after == SearchConditions(),
+            )
+            if words and mine and change.tool in (Tool.PRODUCTS, Tool.OUTFIT)
+            else None,
         )
     except Exception as failure:  # noqa: BLE001  무엇이 잘못돼도 조건은 그대로다
         # 한 말이 로그에 남지 않게 종류만 적는다
         logger.warning("대화 읽기 실패: %s", type(failure).__name__)
         return Heard(before, tool, SAME, (), False, True)
+
+
+def _checked(
+    words: Future[str],
+    until: float,
+    said: str,
+    conditions: list[SearchConditions],
+    mine: talk.Known,
+    *,
+    idle: bool,
+) -> str | None:
+    """제때 온, 보여도 되는 말만 돌려준다."""
+    try:
+        reply = words.result(timeout=max(0.0, until - time.monotonic()))
+        why = talk.trouble(reply, said, conditions, mine, idle=idle)
+    except Exception as failure:  # noqa: BLE001  답이 없어도 찾기는 된다
+        reply, why = "", type(failure).__name__
+    if why:
+        # 한 말과 답이 로그에 남지 않게 까닭만 적는다
+        logger.warning("대화의 답을 버림: %s", why)
+        return None
+    return " ".join(reply.split())
 
 
 def _said(thing: Thing, said: str) -> Thing:

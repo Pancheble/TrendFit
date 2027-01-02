@@ -151,6 +151,12 @@ aws ssm start-session --region ap-northeast-2 --document-name AWS-StartInteracti
 
 끄려면 `/trendfit/AGENT_MODEL`을 지우고 배포를 한 번 돌린다.
 
+취향 요약을 보고 짧게 답하게 하려면(#187) 아래 값도 넣고 배포를 한 번 돌린다. 한 말에 LLM을 두 번 동시에 불러서 요청 수가 두 배가 된다. 분당 한도를 먼저 확인한다. 끄려면 이 값만 지우고 배포한다.
+
+```bash
+aws ssm put-parameter --name /trendfit/AGENT_TALK --type String --value 1
+```
+
 ### 무신사·에이블리 상품 가져오기
 
 서버 이미지에는 개발용 Chromium과 Playwright가 없다. 수집은 로컬 개발 환경에서 하고, 서버에는 검증한 JSON만 전달한다. 마이그레이션을 먼저 적용하고, 아래 예시는 서버에 전달한 파일이 `/tmp/marketplace.json`일 때 실행한다.

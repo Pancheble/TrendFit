@@ -1335,6 +1335,8 @@ export interface components {
              * @default 0
              */
             offset: number;
+            /** Ranked At */
+            ranked_at?: string | null;
             /**
              * Shown
              * @default []
@@ -1370,6 +1372,10 @@ export interface components {
             limited: boolean;
             tool: components["schemas"]["Tool"];
             products: components["schemas"]["SearchOut"] | null;
+            /** Ranked At */
+            ranked_at: string | null;
+            /** Reply */
+            reply: string | null;
             /** Options */
             options: components["schemas"]["ChatOption"][];
             composed: components["schemas"]["ChatOutfit"] | null;
