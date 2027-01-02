@@ -59,6 +59,17 @@ TOOL_KINDS = {
     "product": "상품 찾기",
     "none": "그대로 둘 말",
 }
+# 취향을 가리키는 말(#189). 정답 모양은 화장품과 상세(check_tools)와 같다
+TASTE_FILES = {
+    "취향 말, 만들면서 본 것": "chat_taste.json",
+    "취향 말, 보지 않고 만든 것": "chat_taste_unseen.json",
+}
+TASTE_KINDS = {
+    "with": "취향과 조건",
+    "ignore": "취향 무시와 조건",
+    "only": "취향만",
+    "none": "그대로 둘 말",
+}
 # LLM에 한꺼번에 보내는 말. listen.py의 자리(8개)보다 적어야 줄을 서지 않는다
 AT_ONCE = 4
 GAP = 1.5  # 초. 계정의 분당 요청 한도가 낮아 띄워 보낸다
@@ -342,6 +353,7 @@ def main() -> None:
         (FILES, check, KINDS),
         (OUTFIT_FILES, check_outfit, OUTFIT_KINDS),
         (TOOL_FILES, check_tools, TOOL_KINDS),
+        (TASTE_FILES, check_tools, TASTE_KINDS),
     ):
         for title, file in files.items():
             if not only or file in only:

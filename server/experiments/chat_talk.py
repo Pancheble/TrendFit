@@ -420,6 +420,7 @@ def read() -> None:
         (chat.FILES, chat.check, chat.KINDS),
         (chat.OUTFIT_FILES, chat.check_outfit, chat.OUTFIT_KINDS),
         (chat.TOOL_FILES, chat.check_tools, chat.TOOL_KINDS),
+        (chat.TASTE_FILES, chat.check_tools, chat.TASTE_KINDS),
     )
     for files, count, kinds in groups:
         for title, file in files.items():
